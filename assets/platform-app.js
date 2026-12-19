@@ -1,0 +1,64 @@
+/* Baseera Platform — app shell, login, router */
+'use strict';
+(function () {
+  const $ = s => document.querySelector(s);
+  const NAV = [['dash', '📊', 'لوحة التحكم'], ['map', '🗺️', 'الخريطة الحية'], ['history', '🛣️', 'سجل المسارات'], ['geofences', '📍', 'المناطق الجغرافية'], ['alerts', '🔔', 'التنبيهات'],
+    ['devices', '📟', 'الأجهزة'], ['onboard', '🔧', 'تركيب جهاز'], ['sims', '📶', 'شرائح SIM'], ['equipment', '🚜', 'المعدات الثقيلة'], ['maintenance', '🛠️', 'الصيانة والاعتمادية'],
+    ['reports', '📈', 'التقارير'], ['customers', '👥', 'العملاء'], ['billing', '🧾', 'الاشتراكات والفواتير'], ['support', '🎧', 'الدعم الفني'], ['settings', '⚙️', 'الإعدادات']];
+  B.store.load();
+
+  function shell() {
+    document.body.innerHTML = `<div class="app"><aside class="side" id="side"><div class="brand"><img src="/icons/icon-192.png" alt=""><div><b>بصيرة</b><small>Baseera Fleet</small></div></div>
+      <nav>${NAV.filter(n => n[0] !== 'customers' || B.state.user?.administrator).map(([k, i, t]) => `<a href="#${k}" data-k="${k}"><span>${i}</span>${t}</a>`).join('')}</nav>
+      <div class="side-f">${B.demo ? '<span class="tag warn">وضع تجريبي</span>' : ''}<button type="button" class="btn ghost sm" id="logout">تسجيل الخروج</button></div></aside>
+      <main><header class="top"><button type="button" class="burger" id="burger" aria-label="القائمة">☰</button><h2 id="title"></h2><span class="grow"></span>
+      <span class="muted" id="upd" aria-live="polite"></span><span class="user">${B.esc(B.state.user?.name || '')}</span></header><div id="view" class="view"></div></main></div>`;
+    $('#logout').onclick = () => B.logout();
+    $('#burger').onclick = () => $('#side').classList.toggle('open');
+    $('#side').addEventListener('click', e => { if (e.target.closest('a')) $('#side').classList.remove('open'); });
+  }
+
+  async function route() {
+    const [k0, qs] = location.hash.slice(1).split('?'); const k = NAV.some(n => n[0] === k0) ? k0 : 'dash';
+    const params = Object.fromEntries(new URLSearchParams(qs || ''));
+    document.querySelectorAll('.side a').forEach(a => a.classList.toggle('on', a.dataset.k === k));
+    $('#title').textContent = NAV.find(n => n[0] === k)[2];
+    V.onTick = null; const el = $('#view'); el.innerHTML = '<div class="empty">جارِ التحميل…</div>';
+    try { await V[k](el, params); } catch (e) { el.innerHTML = `<div class="card empty">تعذّر التحميل: ${B.esc(e.message)}</div>`; }
+  }
+
+  async function tick() {
+    try { await B.refresh(); $('#upd').textContent = 'تحديث ' + new Date().toLocaleTimeString('ar-SA-u-nu-latn'); V.onTick?.(); }
+    catch (e) { $('#upd').textContent = '⚠️ ' + e.message; }
+  }
+
+  async function start(user) {
+    B.state.user = user; shell();
+    try { await B.refresh(); B.state.geofences = await B.api('/geofences').catch(() => []); } catch (e) { B.toast(e.message, 1); }
+    window.addEventListener('hashchange', route); route();
+    clearInterval(B.state.timer); B.state.timer = setInterval(tick, 10000);
+  }
+
+  B.logout = async function (expired) {
+    clearInterval(B.state.timer);
+    if (!B.demo && !expired) await B.api('/session', { method: 'DELETE' }).catch(() => {});
+    B.demo = false; sessionStorage.removeItem('bsr_demo'); login(expired ? 'انتهت الجلسة، سجّل الدخول مرة أخرى' : '');
+  };
+
+  function login(msg) {
+    window.removeEventListener('hashchange', route);
+    document.body.innerHTML = `<div class="login"><form id="lg" class="card"><img src="/icons/icon-192.png" alt="بصيرة" width="72" height="72"><h1>منصة بصيرة</h1><p class="muted">تتبع وإدارة الأساطيل والمعدات</p>
+      <label>البريد الإلكتروني<input name="email" type="email" required autocomplete="username"></label><label>كلمة المرور<input name="password" type="password" required autocomplete="current-password"></label>
+      <button class="btn" type="submit">دخول</button><button type="button" class="btn ghost" id="demo">تجربة المنصة ببيانات تجريبية</button><p id="lg-m" class="err" aria-live="polite">${B.esc(msg || '')}</p></form></div>`;
+    $('#lg').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target); $('#lg-m').textContent = '';
+      try { const u = await B.api('/session', { method: 'POST', body: { email: f.get('email'), password: f.get('password') } }); start(u); }
+      catch (err) { $('#lg-m').textContent = /401|Unauthorized/i.test(err.message) ? 'البريد أو كلمة المرور غير صحيحة' : /TRACCAR_URL|503/.test(err.message) ? 'الخادم غير مُعدّ بعد — جرّب الوضع التجريبي' : 'تعذّر الاتصال: ' + err.message; } };
+    $('#demo').onclick = () => { B.demo = true; sessionStorage.setItem('bsr_demo', '1'); B.api('/session').then(start); };
+  }
+
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); B.installPrompt = e; });
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
+
+  if (sessionStorage.getItem('bsr_demo')) { B.demo = true; B.api('/session').then(start); }
+  else B.api('/session').then(start).catch(() => login());
+})();

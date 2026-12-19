@@ -1,0 +1,226 @@
+/* Baseera Platform — core: API layer, demo backend, storage, helpers */
+'use strict';
+const B = window.B = {};
+B.esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+B.kmh = kn => Math.round((kn || 0) * 1.852);
+B.fmtDate = d => d ? new Date(d).toLocaleString('ar-SA-u-nu-latn', { timeZone: 'Asia/Riyadh', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
+B.fmtDay = d => d ? new Date(d).toLocaleDateString('ar-SA-u-nu-latn', { timeZone: 'Asia/Riyadh' }) : '—';
+B.ago = d => { if (!d) return '—'; const m = Math.round((Date.now() - new Date(d)) / 60000);
+  return m < 1 ? 'الآن' : m < 60 ? `منذ ${m} د` : m < 1440 ? `منذ ${Math.round(m / 60)} س` : `منذ ${Math.round(m / 1440)} يوم`; };
+B.n = (v, d = 0) => (v === undefined || v === null || isNaN(v)) ? '—' : Number(v).toLocaleString('en-US', { maximumFractionDigits: d });
+B.toast = (msg, bad) => { const t = document.createElement('div'); t.className = 'toast' + (bad ? ' bad' : ''); t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), 3500); };
+B.isoLocal = d => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 16); };
+
+/* ---------- Local business data (work orders, inspections, tickets, billing, settings) ---------- */
+B.store = {
+  key: 'bsr_data_v1',
+  data: null,
+  load() {
+    try { this.data = JSON.parse(localStorage.getItem(this.key)) || {}; } catch { this.data = {}; }
+    const d = this.data;
+    d.workOrders ??= []; d.inspections ??= []; d.tickets ??= []; d.invoices ??= []; d.installs ??= [];
+    d.plans ??= [{ id: 'basic', name: 'أساسي — تتبع', price: 45 }, { id: 'pro', name: 'احترافي — تتبع + تقارير + تنبيهات', price: 75 },
+      { id: 'heavy', name: 'معدات ثقيلة — CAN + صيانة', price: 120 }];
+    d.customerPlans ??= {};
+    d.settings ??= { sellerName: 'بصيرة لتقنيات الأساطيل', vatNo: '', crNo: '', gpsHost: 'gps.example.com', apn: '',
+      workHours: 10, lowVoltage: 11.5, invoiceSeq: 1 };
+    return d;
+  },
+  save() { localStorage.setItem(this.key, JSON.stringify(this.data)); },
+  id: p => p + '-' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase(),
+  exportJson() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(this.data, null, 2)], { type: 'application/json' }));
+    a.download = 'baseera-backup-' + new Date().toISOString().slice(0, 10) + '.json'; a.click(); }
+};
+
+/* ---------- API: real Traccar via /api/traccar, or demo ---------- */
+B.api = async function (path, { method = 'GET', query, body } = {}) {
+  if (B.demo) return B.demoApi(method, path, query || {}, body);
+  const qs = new URLSearchParams({ p: path });
+  for (const [k, v] of Object.entries(query || {})) (Array.isArray(v) ? v : [v]).forEach(x => qs.append(k, x));
+  const r = await fetch('/api/traccar?' + qs, { method, credentials: 'same-origin',
+    headers: body ? { 'Content-Type': 'application/json', Accept: 'application/json' } : { Accept: 'application/json' },
+    body: body ? JSON.stringify(body) : undefined });
+  if (r.status === 401 && path !== '/session') { B.logout(true); throw new Error('انتهت الجلسة'); }
+  if (!r.ok) { let m = r.status + ''; try { const j = await r.json(); m = j.error || j.message || m; } catch { try { m = await r.text(); } catch {} } throw new Error(m); }
+  const ct = r.headers.get('content-type') || '';
+  return ct.includes('json') ? r.json() : r.text();
+};
+
+/* ---------- Demo backend (mimics the Traccar API) ---------- */
+(function () {
+  const bases = [[26.4207, 50.0888, 'الدمام'], [27.0046, 49.6460, 'الجبيل'], [26.2794, 50.2083, 'الخبر'], [24.7136, 46.6753, 'الرياض']];
+  const cats = [['truck', 'شاحنة', 'FMC650'], ['truck', 'شاحنة', 'FMB140'], ['crane', 'رافعة', 'FMC650'], ['excavator', 'حفار', 'FMC650'],
+    ['pickup', 'بيك أب', 'FMB920'], ['car', 'سيارة', 'FMB920'], ['tractor', 'رأس تريلا', 'FMB140'], ['van', 'فان', 'VL863'],
+    ['truck', 'شاحنة', 'FMB140'], ['bus', 'حافلة', 'FMB920'], ['excavator', 'لودر', 'FMC650'], ['car', 'سيارة', 'VL863']];
+  const plates = ['أ ب ج 1234', 'د ر س 5521', 'ط ع ق 7710', 'ك ل م 3392', 'ن هـ و 8841', 'ي أ ب 1190', 'ح د ر 6620', 'س ص ط 4407', 'ع ف ق 9935', 'ل م ن 2218', 'هـ و ي 5056', 'ب ح س 7781'];
+  const custs = ['شركة الساحل للمقاولات', 'مؤسسة الجبيل للنقل', 'شركة الساحل للمقاولات', 'مصنع الخليج', 'مؤسسة الجبيل للنقل', 'شركة الساحل للمقاولات',
+    'مؤسسة الجبيل للنقل', 'مصنع الخليج', 'شركة الساحل للمقاولات', 'مصنع الخليج', 'شركة الساحل للمقاولات', 'مؤسسة الجبيل للنقل'];
+  const now = Date.now();
+  const D = B.demoDb = { devices: [], positions: [], geofences: [], notifications: [], maintenance: [], users: [], perms: [], seq: 1000 };
+  cats.forEach((c, i) => {
+    const b = bases[i % 4], id = i + 1, offline = i === 7 || i === 11;
+    D.devices.push({ id, name: plates[i], uniqueId: '86' + String(1234567890123 + i * 7919).slice(0, 13), status: offline ? 'offline' : 'online',
+      lastUpdate: new Date(now - (offline ? (i === 7 ? 30 : 3) * 3600e3 : 20e3)).toISOString(), positionId: id, category: c[0], model: c[2],
+      phone: '0570' + String(100000 + i * 3331).slice(0, 6), contact: ['أحمد', 'خالد', 'سعيد', 'فهد', 'محمد', 'عمر'][i % 6], disabled: false,
+      attributes: { customer: custs[i], assetType: c[1], simOperator: ['STC', 'Mobily', 'Zain'][i % 3], simRenewal: new Date(now + (i * 9 - 10) * 864e5).toISOString().slice(0, 10),
+        installDate: new Date(now - (60 + i * 5) * 864e5).toISOString().slice(0, 10), speedLimit: 120 / 1.852 } });
+    const moving = !offline && i % 3 !== 2;
+    D.positions.push({ id, deviceId: id, latitude: b[0] + (Math.random() - .5) * .08, longitude: b[1] + (Math.random() - .5) * .08,
+      speed: moving ? (30 + Math.random() * 50) / 1.852 : 0, course: Math.random() * 360, fixTime: D.devices[i].lastUpdate, address: b[2],
+      attributes: { ignition: moving || i % 4 === 2, motion: moving, power: i === 4 ? 10.8 : 24 + Math.random() * 3, battery: 4.1, sat: i === 9 ? 3 : 11,
+        rssi: 4, hours: (1200 + i * 310) * 3600e3, totalDistance: (40000 + i * 9100) * 1000, fuel: c[2] === 'FMC650' ? 40 + i * 3 : undefined,
+        dtcs: i === 3 ? 'P0217 SPN110' : undefined, alarm: i === 6 ? 'powerCut' : undefined } });
+  });
+  D.geofences.push({ id: 1, name: 'مشروع الجبيل الصناعية', area: 'CIRCLE (27.0046 49.6460, 1500)', attributes: {} },
+    { id: 2, name: 'ورشة الدمام', area: 'CIRCLE (26.4207 50.0888, 600)', attributes: {} });
+  D.maintenance.push({ id: 1, name: 'تغيير زيت — 250 ساعة', type: 'hours', start: 1000 * 3600e3, period: 250 * 3600e3, attributes: {} },
+    { id: 2, name: 'صيانة دورية — 10,000 كم', type: 'totalDistance', start: 0, period: 10000e3, attributes: {} });
+  D.devices.forEach(d => { D.perms.push({ deviceId: d.id, maintenanceId: d.category === 'excavator' || d.category === 'crane' ? 1 : 2 }); });
+  D.users.push({ id: 1, name: 'مدير بصيرة', email: 'admin@baseera.sa', administrator: true, readonly: false, userLimit: -1, disabled: false, attributes: {} },
+    { id: 2, name: 'شركة الساحل للمقاولات', email: 'fleet@sahil.sa', administrator: false, readonly: false, userLimit: 5, phone: '0551112222', disabled: false, attributes: {} },
+    { id: 3, name: 'مؤسسة الجبيل للنقل', email: 'ops@jubailtrans.sa', administrator: false, readonly: false, userLimit: 0, phone: '0553334444', disabled: false, attributes: {} },
+    { id: 4, name: 'مصنع الخليج', email: 'it@gulf-factory.sa', administrator: false, readonly: true, userLimit: 0, phone: '0505556666', disabled: false, attributes: {} });
+  D.devices.forEach(d => { const u = D.users.find(u => u.name === d.attributes.customer); if (u) D.perms.push({ userId: u.id, deviceId: d.id }); });
+  const evTypes = ['deviceOverspeed', 'geofenceEnter', 'geofenceExit', 'ignitionOn', 'ignitionOff', 'alarm', 'deviceOffline', 'alarm'];
+  const alarms = ['hardBraking', 'powerCut', 'hardAcceleration', 'tampering'];
+  D.events = [];
+  for (let k = 0; k < 140; k++) {
+    const dv = D.devices[k % 12], t = evTypes[(k * 7) % evTypes.length];
+    D.events.push({ id: k + 1, deviceId: dv.id, type: t, eventTime: new Date(now - (k * 3.7 + 0.2) * 3600e3).toISOString(), geofenceId: t.startsWith('geofence') ? 1 + (k % 2) : 0,
+      attributes: t === 'alarm' ? { alarm: alarms[(k >> 1) % 4] } : t === 'deviceOverspeed' ? { speed: (125 + k % 20) / 1.852 } : {} });
+  }
+  const q = (v) => (v === undefined ? [] : Array.isArray(v) ? v : [v]).map(Number);
+  function route(deviceId, from, to) {
+    const p0 = D.positions.find(p => p.deviceId === deviceId); const out = [];
+    let lat = p0.latitude, lon = p0.longitude, t = new Date(from).getTime(); const end = Math.min(new Date(to).getTime(), Date.now());
+    let dir = Math.random() * 6.28, i = 0;
+    while (t < end && out.length < 1500) {
+      const hr = new Date(t).getUTCHours() + 3; const work = hr % 24 >= 6 && hr % 24 <= 18;
+      const sp = work && (i % 40) > 6 ? 20 + Math.random() * 60 : 0;
+      dir += (Math.random() - .5) * .6; const step = sp / 3600 * 120 / 111;
+      lat += Math.cos(dir) * step; lon += Math.sin(dir) * step;
+      out.push({ deviceId, latitude: lat, longitude: lon, speed: sp / 1.852, course: dir * 57.3 % 360, fixTime: new Date(t).toISOString(), attributes: { ignition: sp > 0 || i % 40 > 3 } });
+      t += work ? 120e3 : 900e3; i++;
+    }
+    return out;
+  }
+  B.demoApi = async function (method, path, query, body) {
+    await new Promise(r => setTimeout(r, 120));
+    const m = path.match(/^\/(\w+)(?:\/(\w+))?/), res = m[1], sub = m[2];
+    if (res === 'session') return method === 'DELETE' ? '' : { id: 1, name: 'مدير بصيرة (تجريبي)', email: 'demo@baseera.sa', administrator: true };
+    if (res === 'server') return { version: 'demo', registration: false };
+    if (res === 'devices') {
+      if (method === 'POST') { const d = { ...body, id: ++D.seq, status: 'unknown', lastUpdate: null, positionId: 0 }; D.devices.push(d); return d; }
+      if (method === 'PUT') { const i = D.devices.findIndex(d => d.id === +sub); D.devices[i] = { ...D.devices[i], ...body }; return D.devices[i]; }
+      if (method === 'DELETE') { D.devices = D.devices.filter(d => d.id !== +sub); return ''; }
+      if (query.userId) return D.devices.filter(d => D.perms.some(p => p.userId === +query.userId && p.deviceId === d.id));
+      return D.devices.map(d => ({ ...d }));
+    }
+    if (res === 'positions') {
+      D.positions.forEach(p => { const dv = D.devices.find(d => d.id === p.deviceId); if (!dv || dv.status !== 'online') return;
+        if (p.speed > 0) { const r = p.course / 57.3; p.latitude += Math.cos(r) * .0012; p.longitude += Math.sin(r) * .0012; p.course = (p.course + (Math.random() - .5) * 30 + 360) % 360;
+          p.speed = Math.max(5, Math.min(140, p.speed * 1.852 + (Math.random() - .5) * 15)) / 1.852; }
+        p.fixTime = dv.lastUpdate = new Date().toISOString(); p.attributes.hours += 10e3; p.attributes.totalDistance += p.speed * 1.852 / 360 * 1000; });
+      return D.positions.map(p => ({ ...p, attributes: { ...p.attributes } }));
+    }
+    if (res === 'reports') {
+      const ids = q(query.deviceId), from = query.from, to = query.to;
+      if (sub === 'route') return route(ids[0], from, to);
+      if (sub === 'events') return D.events.filter(e => ids.includes(e.deviceId) && e.eventTime >= from && e.eventTime <= to && (!query.type || q(query.type).length === 0 || [].concat(query.type).includes(e.type)));
+      if (sub === 'summary') { const days = Math.max(1, (new Date(to) - new Date(from)) / 864e5);
+        return ids.map(id => { const d = D.devices.find(x => x.id === id); const f = 0.4 + ((id * 37) % 50) / 100;
+          return { deviceId: id, deviceName: d?.name, distance: days * 180e3 * f, engineHours: days * 9 * f * 3600e3, maxSpeed: (90 + (id % 20) * 4) / 1.852,
+            averageSpeed: (38 + id % 20) / 1.852, spentFuel: ['crane', 'excavator', 'truck', 'tractor'].includes(d?.category) ? days * 55 * f : days * 12 * f }; }); }
+      return [];
+    }
+    const coll = { geofences: D.geofences, notifications: D.notifications, maintenance: D.maintenance, users: D.users }[res];
+    if (coll) {
+      if (method === 'POST') { const o = { ...body, id: ++D.seq }; coll.push(o); return o; }
+      if (method === 'PUT') { const o = coll.find(x => x.id === +sub); Object.assign(o, body); return o; }
+      if (method === 'DELETE') { coll.splice(coll.findIndex(x => x.id === +sub), 1); return ''; }
+      if (res === 'maintenance' && query.deviceId) return D.maintenance.filter(mm => D.perms.some(p => p.deviceId === +query.deviceId && p.maintenanceId === mm.id));
+      if (res === 'geofences' && query.deviceId) return D.geofences.filter(g => D.perms.some(p => p.deviceId === +query.deviceId && p.geofenceId === g.id));
+      return coll.map(x => ({ ...x }));
+    }
+    if (res === 'permissions') {
+      if (method === 'POST') { D.perms.push(body); return ''; }
+      if (method === 'DELETE') { D.perms = D.perms.filter(p => JSON.stringify(p) !== JSON.stringify(body)); return ''; }
+    }
+    return [];
+  };
+})();
+
+/* ---------- Shared state ---------- */
+B.state = { user: null, devices: [], positions: {}, geofences: [], maintenance: [], timer: null };
+B.refresh = async function () {
+  const [devs, pos] = await Promise.all([B.api('/devices'), B.api('/positions')]);
+  B.state.devices = devs.sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  B.state.positions = Object.fromEntries(pos.map(p => [p.deviceId, p]));
+};
+B.dev = id => B.state.devices.find(d => d.id === +id);
+B.pos = id => B.state.positions[id];
+B.status = d => {
+  const p = B.pos(d.id);
+  if (d.status !== 'online') return { k: 'off', t: d.status === 'unknown' && !d.lastUpdate ? 'لم يتصل بعد' : 'غير متصل' };
+  if (p && B.kmh(p.speed) > 4) return { k: 'move', t: 'يتحرك' };
+  if (p?.attributes?.ignition) return { k: 'idle', t: 'المحرك يعمل — واقف' };
+  return { k: 'stop', t: 'متوقف' };
+};
+B.health = d => {
+  const p = B.pos(d.id), a = p?.attributes || {}, s = B.store.data.settings, out = [];
+  if (!d.lastUpdate) out.push(['warn', 'لم يرسل أي بيانات']);
+  else if (Date.now() - new Date(d.lastUpdate) > 24 * 3600e3) out.push(['bad', 'لا بيانات منذ أكثر من 24 ساعة']);
+  else if (d.status !== 'online') out.push(['warn', 'غير متصل حاليًا']);
+  if (a.power !== undefined && a.power < +s.lowVoltage) out.push(['bad', `جهد منخفض ${B.n(a.power, 1)}V`]);
+  if (a.sat !== undefined && a.sat < 4) out.push(['warn', `إشارة GPS ضعيفة (${a.sat} أقمار)`]);
+  if (a.alarm) out.push(['bad', 'إنذار: ' + (B.ALARM[a.alarm] || a.alarm)]);
+  if (a.dtcs) out.push(['warn', 'أكواد أعطال: ' + a.dtcs]);
+  return out;
+};
+B.EVENT = { deviceOverspeed: 'تجاوز السرعة', geofenceEnter: 'دخول منطقة', geofenceExit: 'خروج من منطقة', ignitionOn: 'تشغيل المحرك',
+  ignitionOff: 'إيقاف المحرك', deviceOffline: 'انقطاع الاتصال', deviceOnline: 'عودة الاتصال', alarm: 'إنذار', maintenance: 'موعد صيانة',
+  deviceFuelDrop: 'انخفاض الوقود', deviceStopped: 'توقف', deviceMoving: 'حركة', driverChanged: 'تغيير السائق', deviceUnknown: 'حالة غير معروفة', commandResult: 'نتيجة أمر' };
+B.ALARM = { powerCut: 'فصل الكهرباء', tampering: 'عبث بالجهاز', sos: 'استغاثة', lowBattery: 'بطارية ضعيفة', hardBraking: 'فرملة قوية',
+  hardAcceleration: 'تسارع قوي', hardCornering: 'انعطاف حاد', powerOff: 'إطفاء الجهاز', jamming: 'تشويش', overspeed: 'سرعة زائدة' };
+B.CATS = { truck: 'شاحنة', tractor: 'رأس تريلا', crane: 'رافعة', excavator: 'معدة حفر/لودر', pickup: 'بيك أب', car: 'سيارة', van: 'فان', bus: 'حافلة', trailer: 'مقطورة', default: 'أخرى' };
+B.HEAVY = ['truck', 'tractor', 'crane', 'excavator', 'trailer'];
+B.devOptions = (sel, all) => (all ? `<option value="">كل المركبات</option>` : '') + B.state.devices.map(d => `<option value="${d.id}" ${+sel === d.id ? 'selected' : ''}>${B.esc(d.name)}</option>`).join('');
+
+/* ---------- Excel / CSV ---------- */
+B.exportSheet = function (rows, name) {
+  if (!rows.length) return B.toast('لا توجد بيانات للتصدير', 1);
+  if (window.XLSX) { const ws = XLSX.utils.json_to_sheet(rows); ws['!views'] = [{ RTL: true }]; const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Baseera'); XLSX.writeFile(wb, name + '.xlsx'); return; }
+  const keys = Object.keys(rows[0]); const csv = '\ufeff' + [keys.join(',')].concat(rows.map(r => keys.map(k => `"${String(r[k] ?? '').replace(/"/g, '""')}"`).join(','))).join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = name + '.csv'; a.click();
+};
+B.readSheet = function (file) {
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    if (/\.csv$/i.test(file.name) || !window.XLSX) {
+      fr.onload = () => { const lines = String(fr.result).replace(/^\ufeff/, '').split(/\r?\n/).filter(Boolean);
+        const split = l => (l.match(/("([^"]|"")*"|[^,]*)(,|$)/g) || []).slice(0, -1).map(c => c.replace(/,$/, '').replace(/^"|"$/g, '').replace(/""/g, '"').trim());
+        const h = split(lines[0]); res(lines.slice(1).map(l => { const c = split(l); return Object.fromEntries(h.map((k, i) => [k, c[i] ?? ''])); })); };
+      fr.onerror = rej; fr.readAsText(file, 'utf-8');
+    } else {
+      fr.onload = () => { const wb = XLSX.read(fr.result, { type: 'array' }); res(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' })); };
+      fr.onerror = rej; fr.readAsArrayBuffer(file);
+    }
+  });
+};
+
+/* ---------- Modal ---------- */
+B.modal = function (title, html, onOk, okText = 'حفظ') {
+  const w = document.createElement('div'); w.className = 'modal-bg';
+  w.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><div class="modal-h"><h3>${B.esc(title)}</h3><button type="button" class="x" aria-label="إغلاق">✕</button></div>
+    <form class="modal-b">${html}<div class="modal-f">${onOk ? `<button class="btn" type="submit">${okText}</button>` : ''}<button type="button" class="btn ghost cancel">إغلاق</button></div></form></div>`;
+  const close = () => w.remove();
+  w.querySelector('.x').onclick = close; w.querySelector('.cancel').onclick = close;
+  w.addEventListener('click', e => { if (e.target === w) close(); });
+  w.querySelector('form').addEventListener('submit', async e => { e.preventDefault(); if (!onOk) return;
+    const btn = w.querySelector('[type=submit]'); btn.disabled = true;
+    try { const keep = await onOk(new FormData(e.target), w); if (keep !== true) close(); } catch (err) { B.toast(err.message || 'خطأ', 1); } finally { btn.disabled = false; } });
+  document.body.appendChild(w); setTimeout(() => w.querySelector('input,select,textarea')?.focus(), 50);
+  return w;
+};

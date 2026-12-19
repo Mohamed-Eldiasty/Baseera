@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>حالة الخدمة | بصيرة Baseera</title><meta name="description" content="متابعة لحظية لحالة منصة بصيرة وخادم استقبال بيانات الأجهزة."><meta name="theme-color" content="#0B3D2E">
+<link rel="icon" href="/icons/icon-192.png"><link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/assets/site.css"></head>
+<body><header class="s"><div class="wrap"><a class="logo" href="/"><img src="/icons/icon-192.png" alt="">بصيرة</a><nav><a href="/index.html" class="">الرئيسية</a><a href="/devices.html" class="">الأجهزة</a><a href="/pricing.html" class="">الباقات</a><a href="/support.html" class="">الدعم</a><a href="/status.html" class="on">حالة الخدمة</a></nav><a class="cta" href="/platform.html">دخول المنصة</a></div></header>
+<div class="hero"><div class="wrap"><h1>حالة الخدمة</h1><p>متابعة لحظية لحالة منصة بصيرة وخادم استقبال بيانات الأجهزة.</p></div></div>
+<main class="wrap">
+<section class="pad"><div class="cards"><div class="c"><h3>الموقع والمنصة</h3><p id="s-web"><span class="tag">…</span></p></div>
+<div class="c"><h3>خادم استقبال الأجهزة</h3><p id="s-gps"><span class="tag">…</span></p><p id="s-lat" style="color:var(--mu)"></p></div>
+<div class="c"><h3>الأجهزة المتصلة</h3><p id="s-dev">—</p></div></div><p id="s-at" style="color:var(--mu);font-size:13px"></p></section></main>
+<footer class="s"><div class="wrap">© <span id="yr"></span> بصيرة لتقنيات الأساطيل — <a href="/privacy.html">سياسة الخصوصية</a></div></footer>
+<script>document.getElementById('yr').textContent=new Date().getFullYear();</script>
+<script>
+async function chk(){const T={up:['up','يعمل بشكل طبيعي'],down:['down','متوقف'],degraded:['warn','أداء منخفض'],'not-configured':['warn','لم يُعدّ بعد'],unknown:['warn','غير معروف']};
+ const tg=k=>`<span class="tag ${T[k]?.[0]||'warn'}">${T[k]?.[1]||k}</span>`;
+ try{const r=await fetch('/api/status');const j=await r.json();document.getElementById('s-web').innerHTML=tg('up');document.getElementById('s-gps').innerHTML=tg(j.gpsServer);
+  document.getElementById('s-lat').textContent=j.latencyMs?('زمن الاستجابة: '+j.latencyMs+' ms'):'';
+  document.getElementById('s-dev').textContent=j.devices?(j.devices.online+' متصل من '+j.devices.total):'—';
+  document.getElementById('s-at').textContent='آخر فحص: '+new Date(j.checkedAt).toLocaleString('ar-SA-u-nu-latn')}
+ catch{document.getElementById('s-web').innerHTML=tg('degraded')}}
+chk();setInterval(chk,60000);
+</script>
+<script src="/assistant.js" defer></script></body></html>

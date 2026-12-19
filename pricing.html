@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>الباقات | بصيرة Baseera</title><meta name="description" content="اشتراك شهري لكل جهاز، يشمل المنصة والتطبيق والتنبيهات والدعم الفني. الأسعار قبل ضريبة القيمة المضافة 15%."><meta name="theme-color" content="#0B3D2E">
+<link rel="icon" href="/icons/icon-192.png"><link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/assets/site.css"></head>
+<body><header class="s"><div class="wrap"><a class="logo" href="/"><img src="/icons/icon-192.png" alt="">بصيرة</a><nav><a href="/index.html" class="">الرئيسية</a><a href="/devices.html" class="">الأجهزة</a><a href="/pricing.html" class="on">الباقات</a><a href="/support.html" class="">الدعم</a><a href="/status.html" class="">حالة الخدمة</a></nav><a class="cta" href="/platform.html">دخول المنصة</a></div></header>
+<div class="hero"><div class="wrap"><h1>باقات بصيرة</h1><p>اشتراك شهري لكل جهاز، يشمل المنصة والتطبيق والتنبيهات والدعم الفني. الأسعار قبل ضريبة القيمة المضافة 15%.</p></div></div>
+<main class="wrap">
+<section class="pad"><div class="cards" id="plans"></div><p style="color:var(--mu);font-size:13px">* سعر الجهاز والتركيب يُحدد حسب نوع المركبة وعدد الوحدات. خصومات للأساطيل الكبيرة.</p></section></main>
+<footer class="s"><div class="wrap">© <span id="yr"></span> بصيرة لتقنيات الأساطيل — <a href="/privacy.html">سياسة الخصوصية</a></div></footer>
+<script>document.getElementById('yr').textContent=new Date().getFullYear();</script>
+<script>
+/* عدّل الأسعار والمميزات من هنا */
+const PLANS=[
+ {name:'أساسي',price:45,tag:'تتبع',f:['خريطة لحظية وسجل مسارات','تنبيهات السرعة والمناطق','تطبيق جوال']},
+ {name:'احترافي',price:75,tag:'الأكثر طلبًا',hl:1,f:['كل مميزات الأساسي','تقارير الاستغلال وسلوك السائق','تنبيهات واتساب','تقرير شهري تلقائي']},
+ {name:'معدات ثقيلة',price:120,tag:'CAN + صيانة',f:['كل مميزات الاحترافي','ساعات المحرك والوقود وأكواد الأعطال','صيانة وقائية وأوامر عمل','مؤشرات الإتاحة MTBF / MTTR']}];
+document.getElementById('plans').innerHTML=PLANS.map(p=>`<div class="c ${p.hl?'hl':''}">${p.hl?'<span class="badge">الأكثر طلبًا</span>':''}<h3>${p.name}</h3><div class="price">${p.price} <small>ر.س / جهاز / شهر</small></div><ul>${p.f.map(x=>`<li>${x}</li>`).join('')}</ul><a class="btn" href="/support.html#demo">اطلب عرض سعر</a></div>`).join('');
+</script>
+<script src="/assistant.js" defer></script></body></html>
