@@ -48,7 +48,7 @@ Status: **Fixed** means changed and tested on this branch.
 | 14 | Medium | Demo and real records shared the same browser storage | Fixed |
 | 15 | Medium | Installation photos are counted but never uploaded | Open |
 | 16 | Medium | `privacy.html` is a published draft with empty placeholders, and promises daily backups that are not set up in this repository | Open |
-| 17 | Medium | Truck productivity by tonnage does not exist in live data | Open |
+| 17 | Medium | Truck productivity by tonnage does not exist in live data | Server side done in phase 6 (`/api/analytics`); screen open |
 | 18 | Medium | Platform A has no English version | Open |
 | 19 | Medium | Packages differ: three on `pricing.html`, four on the home page, and separate prices in the platform | Open |
 | 20 | Medium | No automated tests | Fixed for the API. Phase 2 adds GitHub Actions on every pull request, with PostgreSQL |

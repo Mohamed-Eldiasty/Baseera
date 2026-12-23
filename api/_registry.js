@@ -51,7 +51,10 @@ export function cleanAsset(v = {}) {
   if (year !== null && (!Number.isInteger(year) || year < 1950 || year > 2100)) throw new Bad('invalid year');
   const status = v.status == null ? 'active' : v.status;
   if (!['active', 'inactive'].includes(status)) throw new Bad('invalid status');
-  return { kind, name, plate: str(v.plate, 20), vin: str(v.vin, 17)?.toUpperCase() ?? null, make: str(v.make, 60), model: str(v.model, 60),
+  const positive = (x, max, what) => { if (x == null || x === '') return null; const n = Number(x); if (!Number.isFinite(n) || n < 0 || n > max) throw new Bad('invalid ' + what); return n; };
+  const targetTonnagePerDay = positive(v.targetTonnagePerDay, 1e5, 'tonnage target'), plannedHoursPerDay = positive(v.plannedHoursPerDay, 24, 'planned hours');
+  if (plannedHoursPerDay === 0) throw new Bad('invalid planned hours');
+  return { targetTonnagePerDay, plannedHoursPerDay, kind, name, plate: str(v.plate, 20), vin: str(v.vin, 17)?.toUpperCase() ?? null, make: str(v.make, 60), model: str(v.model, 60),
     year, category: str(v.category, 30), status, notes: str(v.notes, 1000) };
 }
 // Inventory facts only. Status, company, vehicle and SIM change through the lifecycle operations.

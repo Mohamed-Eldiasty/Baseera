@@ -43,8 +43,10 @@
 - [ ] Registry screens (inventory, SIMs, device history) and moving the old onboarding sheet to `/api/registry` import
 - [ ] SIM renewal reminders from `sims.renewal_date`
 - [ ] Installation photo upload
-- [ ] Tonnage: trips, load, target. **Productivity % = actual tonnage / target tonnage x 100**. Operating hours are reported separately as utilization
-- [ ] Reliability definitions agreed: today availability uses calendar hours (24 a day), not planned working hours
+- [x] Tonnage: load records, target per vehicle per day. **Productivity % = actual tonnage / target tonnage x 100**. Operating hours are reported separately as utilization (phase 6: `/api/analytics`)
+- [x] Reliability, utilization, fuel and engine state on the server, with each definition written down (phase 6)
+- [ ] Reliability definitions agreed with the owner: a vehicle with planned hours per day uses them; without, 24 calendar hours a day
+- [ ] Screens: switch the Reliability tab to `/api/analytics` (today's screen divides all downtime, preventive included, by failures for MTTR), add a loads entry form and productivity view
 - [ ] Test FMC650 and VL863 for CAN data before promising it
 
 ## 5. Medium: commercial

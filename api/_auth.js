@@ -9,6 +9,23 @@ export async function traccarGet(req, path) {
   if (!r.ok) throw new Error('Traccar ' + r.status);
   return r.json();
 }
+// Seconds to wait for Traccar (TRACKING_TIMEOUT_SECONDS, 1 to 60, default 15).
+const timeout = () => Math.min(60, Math.max(1, Number(process.env.TRACKING_TIMEOUT_SECONDS) || 15)) * 1000;
+
+// Traccar call with clear errors: 401 when the session is gone, 504 when it is slow, 502 when it is down.
+export async function traccarRead(req, path) {
+  let r;
+  try { r = await fetch(base() + path, { headers: sessionHeaders(req), signal: AbortSignal.timeout(timeout()) }); }
+  catch (e) {
+    if (e.name === 'TimeoutError') throw new Bad('خادم التتبع لا يرد الآن، حاول بعد قليل', 504);
+    throw new Bad('تعذّر الوصول إلى خادم التتبع', 502);
+  }
+  if ([400, 401, 404].includes(r.status)) throw new Bad('Unauthorized', 401);
+  if (r.status === 403) throw new Bad('غير مصرّح', 403);
+  if (!r.ok) { console.error('Traccar', path.split('?')[0], r.status); throw new Bad('خادم التتبع رجّع خطأ', 502); }
+  try { return await r.json(); } catch { throw new Bad('ردّ غير مفهوم من خادم التتبع', 502); }
+}
+
 export async function whoAmI(req) {
   if (!sessionHeaders(req).Cookie) throw new Bad('Unauthorized', 401);
   const me = await traccarGet(req, '/session');

@@ -7,7 +7,7 @@ import { base, readBody, notifyLead, sessionHeaders } from './_lib.js';
 import { storeReady, transaction } from './_store.js';
 import { roleOf, canWrite, canSeeInvoices } from './_roles.js';
 
-const FLEET = ['workOrders', 'inspections', 'installs'];     // visible to whoever can see the vehicle
+const FLEET = ['workOrders', 'inspections', 'installs', 'loads'];     // visible to whoever can see the vehicle
 const SINGLES = ['settings', 'plans', 'customerPlans'];      // administrator only
 const MAX_CHANGES = 200, MAX_IMPORT = 5000;
 
@@ -27,6 +27,9 @@ const CLEAN = {
   inspections: r => { const items = pairs(r.items); return { id: ident(r.id), deviceId: intId(r.deviceId), by: str(r.by, 120), date: date(r.date), items, fails: items.filter(x => !x[1]).length, notes: str(r.notes, 2000) }; },
   installs: r => ({ id: ident(r.id), deviceId: intId(r.deviceId), name: str(r.name, 120), date: date(r.date), done: num(r.done, 0, 100), photos: num(r.photos, 0, 1000),
     installer: str(r.installer, 120), receiver: str(r.receiver, 120), notes: str(r.notes, 2000), checklist: pairs(r.checklist) }),
+  // One load or a day's loads of one vehicle. Tonnage comes from a weighbridge ticket or a manual entry, never from GPS.
+  loads: r => ({ id: ident(r.id), deviceId: intId(r.deviceId), date: date(r.date), tonnage: num(r.tonnage, 0, 1e4), trips: Math.round(num(r.trips ?? 1, 0, 1000)),
+    source: pick(r.source || 'manual', ['manual', 'weighbridge', 'import']), ticketNo: str(r.ticketNo, 40), material: str(r.material, 80), notes: str(r.notes, 1000) }),
   tickets: r => ({ id: ident(r.id), name: str(r.name, 120), phone: str(r.phone, 60), device: str(r.device, 120), priority: pick(r.priority || 'normal', ['normal', 'high', 'urgent']),
     subject: str(r.subject, 160), message: str(r.message, 2000), status: pick(r.status || 'open', ['open', 'progress', 'closed']), date: date(r.date) }),
   settings: r => ({ sellerName: str(r.sellerName, 160), vatNo: str(r.vatNo, 15).replace(/\D/g, ''), crNo: str(r.crNo, 30), gpsHost: str(r.gpsHost, 200), apn: str(r.apn, 100),

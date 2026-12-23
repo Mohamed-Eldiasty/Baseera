@@ -9,9 +9,10 @@ const dbUrl = () => process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
 const file = () => process.env.BASEERA_STORE_FILE || '';
 export const storeReady = () => !!(dbUrl() || file());
 // Registry tables (db/migrations/004). Only these columns are ever read or written.
-// type: id = bigint read as a number, date = 'YYYY-MM-DD', time = ISO timestamp, text/int as they are.
+// type: id = bigint read as a number, num = numeric read as a number, date = 'YYYY-MM-DD', time = ISO timestamp, text/int as they are.
 export const REGISTRY = {
-  assets: { tenantId: 'id', kind: 'text', name: 'text', plate: 'text', vin: 'text', make: 'text', model: 'text', year: 'int', category: 'text', status: 'text', notes: 'text' },
+  assets: { tenantId: 'id', kind: 'text', name: 'text', plate: 'text', vin: 'text', make: 'text', model: 'text', year: 'int', category: 'text', status: 'text', notes: 'text',
+    targetTonnagePerDay: 'num', plannedHoursPerDay: 'num' },
   sims: { iccid: 'text', msisdn: 'text', operator: 'text', apn: 'text', holder: 'text', status: 'text', renewalDate: 'date', notes: 'text' },
   devices: { imei: 'text', model: 'text', serial: 'text', firmware: 'text', status: 'text', tenantId: 'id', assetId: 'id', simId: 'id', traccarId: 'id',
     purchasedAt: 'date', warrantyUntil: 'date', notes: 'text' },
@@ -20,7 +21,7 @@ export const REGISTRY = {
 const UNIQUE = { devices: ['imei', 'simId', 'traccarId'], sims: ['iccid'] };
 const snake = k => k.replace(/[A-Z]/g, c => '_' + c.toLowerCase());
 const selectList = table => ['id::int AS id', ...Object.entries(REGISTRY[table]).map(([k, ty]) =>
-  ty === 'id' ? `${snake(k)}::int AS "${k}"` : ty === 'date' ? `${snake(k)}::text AS "${k}"` : `${snake(k)} AS "${k}"`)].join(', ');
+  ty === 'id' ? `${snake(k)}::int AS "${k}"` : ty === 'num' ? `${snake(k)}::float8 AS "${k}"` : ty === 'date' ? `${snake(k)}::text AS "${k}"` : `${snake(k)} AS "${k}"`)].join(', ');
 const fromRow = r => { for (const k in r) if (r[k] instanceof Date) r[k] = r[k].toISOString(); return r; };
 const checkTable = t => { if (!Object.hasOwn(REGISTRY, t)) throw new Error('unknown table ' + t); };
 const columns = (t, o) => Object.keys(o).filter(k => Object.hasOwn(REGISTRY[t], k));

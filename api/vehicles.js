@@ -6,26 +6,10 @@
 // Traccar decides which vehicles a user sees; this route never widens that.
 import { base, sessionHeaders } from './_lib.js';
 import { storeReady, transaction } from './_store.js';
-import { Bad, fail } from './_auth.js';
+import { Bad, fail, traccarRead as tc } from './_auth.js';
 import { vehicleFrom, positionFrom, summaryOf, attributeMap } from './_tracking.js';
 
 const HISTORY_DAYS = 7, MAX_POINTS = 20000, MAX_EVENTS = 2000;
-// Seconds to wait for Traccar (TRACKING_TIMEOUT_SECONDS, 1 to 60, default 15).
-const timeout = () => Math.min(60, Math.max(1, Number(process.env.TRACKING_TIMEOUT_SECONDS) || 15)) * 1000;
-
-// Traccar call with clear errors: 401 when the session is gone, 504 when it is slow, 502 when it is down.
-async function tc(req, path) {
-  let r;
-  try { r = await fetch(base() + path, { headers: sessionHeaders(req), signal: AbortSignal.timeout(timeout()) }); }
-  catch (e) {
-    if (e.name === 'TimeoutError') throw new Bad('خادم التتبع لا يرد الآن، حاول بعد قليل', 504);
-    throw new Bad('تعذّر الوصول إلى خادم التتبع', 502);
-  }
-  if ([400, 401, 404].includes(r.status)) throw new Bad('Unauthorized', 401);
-  if (r.status === 403) throw new Bad('غير مصرّح', 403);
-  if (!r.ok) { console.error('vehicles: Traccar', path.split('?')[0], r.status); throw new Bad('خادم التتبع رجّع خطأ', 502); }
-  try { return await r.json(); } catch { throw new Bad('ردّ غير مفهوم من خادم التتبع', 502); }
-}
 
 const idOf = v => { const x = Number(v); if (!Number.isInteger(x) || x <= 0) throw new Bad('invalid id'); return x; };
 function span(q, maxDays) {
