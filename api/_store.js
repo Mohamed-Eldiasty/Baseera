@@ -8,6 +8,8 @@ import { dirname } from 'node:path';
 const dbUrl = () => process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
 const file = () => process.env.BASEERA_STORE_FILE || '';
 export const storeReady = () => !!(dbUrl() || file());
+// Days a tracking event is kept (EVENT_KEEP_DAYS, 7 to 3650, default 180).
+const keepDays = () => Math.min(3650, Math.max(7, Number(process.env.EVENT_KEEP_DAYS) || 180));
 export const transaction = (actor, fn) => dbUrl() ? pgTransaction(actor, fn) : fileTransaction(actor, fn);
 
 /* ---------- PostgreSQL ---------- */
@@ -79,6 +81,23 @@ async function pgTransaction(actor, fn) {
       else await c.query('DELETE FROM memberships WHERE user_id=$1', [userId]);
       await audit(tenantId ? (before ? 'update' : 'create') : 'delete', 'memberships', String(userId), before, tenantId ? { tenantId, role } : null);
     },
+    /* ---- tracking events (not audited: they come from devices, not from people) ---- */
+    /* Returns true when the event is new. Events older than EVENT_KEEP_DAYS are cleared now and then. */
+    async saveEvent(e) {
+      const r = await c.query(`INSERT INTO tracking_events (source, source_event_id, device_id, type, event_time, latitude, longitude, speed_kmh, data)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING`, [e.source, e.sourceId, e.deviceId, e.type, e.time, e.latitude, e.longitude, e.speedKmh, JSON.stringify(e.data)]);
+      if (r.rowCount && Math.random() < 0.01) await c.query('DELETE FROM tracking_events WHERE event_time < now() - make_interval(days => $1)', [keepDays()]);
+      return r.rowCount === 1;
+    },
+    /* q: {devices?:[ids], from, to, type?, limit}; devices undefined means every vehicle */
+    async events(q) {
+      const w = ['event_time >= $1', 'event_time < $2'], p = [q.from, q.to];
+      if (q.devices) { p.push(q.devices); w.push('device_id = ANY($' + p.length + '::bigint[])'); }
+      if (q.type) { p.push(q.type); w.push('type=$' + p.length); }
+      p.push(q.limit);
+      return (await c.query(`SELECT source, source_event_id AS "sourceId", device_id::int AS "deviceId", type, event_time AS time, latitude, longitude, speed_kmh AS "speedKmh", data
+        FROM tracking_events WHERE ${w.join(' AND ')} ORDER BY event_time DESC LIMIT $${p.length}`, p)).rows.map(x => ({ ...x, time: x.time.toISOString() }));
+    },
     async auditLog({ limit = 100, collection, record } = {}) {
       const w = [], p = [];
       if (collection) { p.push(collection); w.push('collection=$' + p.length); }
@@ -100,6 +119,7 @@ async function pgTransaction(actor, fn) {
 
 /* ---------- JSON file (one process, one PC) ---------- */
 let queue = Promise.resolve();
+const FILE_EVENTS = 5000;
 function fileTransaction(actor, fn) {
   const path = file(), job = queue.then(async () => {
     let raw = null;
@@ -131,6 +151,13 @@ function fileTransaction(actor, fn) {
       setMember: async (u, tenantId, role) => { const before = db.members[u] || null;
         if (tenantId) db.members[u] = { tenantId, role }; else delete db.members[u];
         log(tenantId ? (before ? 'update' : 'create') : 'delete', 'memberships', String(u), before, tenantId ? { tenantId, role } : null); },
+      // The file keeps the newest FILE_EVENTS events only: it is for one PC, not for history.
+      saveEvent: async e => { db.events ??= [];
+        if (e.sourceId && db.events.some(x => x.source === e.source && x.sourceId === e.sourceId)) return false;
+        dirty = true; db.events.push(e); db.events.sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : 0);
+        if (db.events.length > FILE_EVENTS) db.events.splice(0, db.events.length - FILE_EVENTS); return true; },
+      events: async q => (db.events || []).filter(x => x.time >= q.from && x.time < q.to && (!q.devices || q.devices.includes(x.deviceId)) && (!q.type || x.type === q.type))
+        .reverse().slice(0, q.limit),
       auditLog: async ({ limit = 100, collection, record } = {}) => db.audit.map((x, i) => ({ seq: i + 1, at: x.at, actor: x.actor, action: x.action, collection: x.collection, recordId: x.id, before: x.before ?? null, after: x.after ?? null }))
         .filter(x => (!collection || x.collection === collection) && (!record || x.recordId === record)).reverse().slice(0, limit)
     });
