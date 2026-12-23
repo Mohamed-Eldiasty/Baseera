@@ -17,7 +17,14 @@
       const r = await fetch('/api/lead', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
       const j = await r.json(); if (!r.ok) throw new Error(j.error);
       form.reset(); msg.style.color = '#1f8a4c'; msg.textContent = (ar ? '✅ تم استلام طلبك. رقم الطلب: ' : '✅ Request received. Ref: ') + j.id;
-    } catch { msg.style.color = '#c62828'; msg.textContent = ar ? 'تعذّر الإرسال، حاول مرة أخرى.' : 'Could not send, please try again.'; }
+    } catch {
+      // Fallback: hand the request to the company's WhatsApp so it is never lost
+      const wa = '966556192129';
+      const text = ['Baseera ' + (d.fleetType || 'demo') + ' request', 'Name: ' + d.name, 'Mobile: ' + d.phone, 'Units: ' + (d.units || '-'), 'Details:', d.message].join('\n');
+      msg.style.color = '#1f8a4c';
+      msg.textContent = ar ? 'فتحنا واتساب برسالة فيها طلبك. اضغط إرسال هناك عشان يوصلنا.' : 'WhatsApp opened with your request. Press send there so it reaches us.';
+      location.href = 'https://wa.me/' + wa + '?text=' + encodeURIComponent(text);
+    }
     finally { if (btn) btn.disabled = false; }
   }, true);
 })();
