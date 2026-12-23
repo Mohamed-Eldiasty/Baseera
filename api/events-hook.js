@@ -1,5 +1,5 @@
 // Traccar "event.forward.url" target -> WhatsApp / Telegram / webhook alerts
-import { readBody, sendWhatsApp, sendTelegram, postWebhook } from './_lib.js';
+import { readBody, sameSecret, sendWhatsApp, sendTelegram, postWebhook } from './_lib.js';
 
 const AR = {
   deviceOverspeed: 'تجاوز السرعة', geofenceEnter: 'دخول منطقة', geofenceExit: 'خروج من منطقة',
@@ -12,7 +12,8 @@ const ALARM_AR = { powerCut: 'فصل الكهرباء', tampering: 'عبث با�
   hardBraking: 'فرملة قوية', hardAcceleration: 'تسارع قوي', hardCornering: 'انعطاف حاد', powerOff: 'إطفاء الجهاز', jamming: 'تشويش' };
 
 export default async function handler(req, res) {
-  if (process.env.FORWARD_SECRET && req.query.secret !== process.env.FORWARD_SECRET)
+  if (!process.env.FORWARD_SECRET) return res.status(503).json({ error: 'FORWARD_SECRET is not configured' });
+  if (!sameSecret(req.query.secret, process.env.FORWARD_SECRET))
     return res.status(401).json({ error: 'bad secret' });
   const b = await readBody(req);
   const ev = b.event || {}, dev = b.device || {}, pos = b.position || {};

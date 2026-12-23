@@ -5,7 +5,7 @@
   const NAV = [['dash', '📊', 'لوحة التحكم'], ['map', '🗺️', 'الخريطة الحية'], ['history', '🛣️', 'سجل المسارات'], ['geofences', '📍', 'المناطق الجغرافية'], ['alerts', '🔔', 'التنبيهات'],
     ['devices', '📟', 'الأجهزة'], ['onboard', '🔧', 'تركيب جهاز'], ['sims', '📶', 'شرائح SIM'], ['equipment', '🚜', 'المعدات الثقيلة'], ['maintenance', '🛠️', 'الصيانة والاعتمادية'],
     ['reports', '📈', 'التقارير'], ['customers', '👥', 'العملاء'], ['billing', '🧾', 'الاشتراكات والفواتير'], ['support', '🎧', 'الدعم الفني'], ['settings', '⚙️', 'الإعدادات']];
-  B.store.load();
+  const NEEDS_DATA = ['onboard', 'maintenance', 'customers', 'billing', 'support', 'settings'];
 
   function shell() {
     document.body.innerHTML = `<div class="app"><aside class="side" id="side"><div class="brand"><img src="/icons/icon-192.png" alt=""><div><b>بصيرة</b><small>Baseera Fleet</small></div></div>
@@ -24,16 +24,19 @@
     document.querySelectorAll('.side a').forEach(a => a.classList.toggle('on', a.dataset.k === k));
     $('#title').textContent = NAV.find(n => n[0] === k)[2];
     V.onTick = null; const el = $('#view'); el.innerHTML = '<div class="empty">جارِ التحميل…</div>';
-    try { await V[k](el, params); } catch (e) { el.innerHTML = `<div class="card empty">تعذّر التحميل: ${B.esc(e.message)}</div>`; }
+    try {
+      if (B.store.remote) await B.store.pull().catch(e => { if (!B.store.loaded && NEEDS_DATA.includes(k)) throw e; });
+      if (location.hash.slice(1).split('?')[0] !== k0) return; // user moved on while loading
+      await V[k](el, params); } catch (e) { el.innerHTML = `<div class="card empty">تعذّر التحميل: ${B.esc(e.message)}</div>`; }
   }
 
   async function tick() {
-    try { await B.refresh(); $('#upd').textContent = 'تحديث ' + new Date().toLocaleTimeString('ar-SA-u-nu-latn'); V.onTick?.(); }
+    try { await B.refresh(); if (B.store.remote && B.store.loaded && B.store.changes().length) B.store.flush(); $('#upd').textContent = 'تحديث ' + new Date().toLocaleTimeString('ar-SA-u-nu-latn'); V.onTick?.(); }
     catch (e) { $('#upd').textContent = '⚠️ ' + e.message; }
   }
 
   async function start(user) {
-    B.state.user = user; shell();
+    B.state.user = user; await B.store.init(); shell();
     try { await B.refresh(); B.state.geofences = await B.api('/geofences').catch(() => []); } catch (e) { B.toast(e.message, 1); }
     window.addEventListener('hashchange', route); route();
     clearInterval(B.state.timer); B.state.timer = setInterval(tick, 10000);
@@ -42,7 +45,7 @@
   B.logout = async function (expired) {
     clearInterval(B.state.timer);
     if (!B.demo && !expired) await B.api('/session', { method: 'DELETE' }).catch(() => {});
-    B.demo = false; sessionStorage.removeItem('bsr_demo'); login(expired ? 'انتهت الجلسة، سجّل الدخول مرة أخرى' : '');
+    B.demo = false; B.store.mode = 'local'; B.store.synced = new Map(); B.store.rev++; B.store.data = B.store.defaults({}); sessionStorage.removeItem('bsr_demo'); login(expired ? 'انتهت الجلسة، سجّل الدخول مرة أخرى' : '');
   };
 
   function login(msg) {

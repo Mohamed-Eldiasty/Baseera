@@ -1,22 +1,20 @@
 // Secure proxy: browser -> /api/traccar?p=/devices -> Traccar server.
 // Login keeps the Traccar session in an HttpOnly cookie (never readable by page scripts).
-import { base } from './_lib.js';
+import { base, sessionHeaders } from './_lib.js';
 
 const ALLOWED = ['/session', '/server', '/devices', '/positions', '/reports', '/events', '/geofences',
   '/notifications', '/maintenance', '/users', '/permissions', '/groups', '/drivers', '/commands',
   '/attributes', '/statistics', '/calendars'];
 
-function getCookie(req, name) {
-  const m = (req.headers.cookie || '').match(new RegExp('(?:^|; )' + name + '=([^;]+)'));
-  return m ? decodeURIComponent(m[1]) : '';
-}
+const SECURE = process.env.BASEERA_LOCAL ? '' : ' Secure;'; // local server runs on http://localhost
 
 export default async function handler(req, res) {
   const B = base();
   if (!B) return res.status(503).json({ error: 'TRACCAR_URL is not configured on Vercel' });
 
   const p = String(req.query.p || '');
-  if (!ALLOWED.some(a => p === a || p.startsWith(a + '/') || p.startsWith(a + '?'))) {
+  // Plain segments only: no "..", "%2e", "?", "\\" or "//", so the path can never climb out of the allowed list
+  if (!/^(\/[A-Za-z0-9_-]+)+$/.test(p) || !ALLOWED.some(a => p === a || p.startsWith(a + '/'))) {
     return res.status(400).json({ error: 'path not allowed' });
   }
   const qs = new URLSearchParams();
@@ -25,9 +23,7 @@ export default async function handler(req, res) {
     (Array.isArray(v) ? v : [v]).forEach(x => qs.append(k, x));
   }
   const url = B + p + (qs.toString() ? '?' + qs : '');
-  const headers = { Accept: req.headers.accept || 'application/json' };
-  const sid = getCookie(req, 'bsr_sid');
-  if (sid) headers.Cookie = 'JSESSIONID=' + sid;
+  const headers = { ...sessionHeaders(req), Accept: req.headers.accept || 'application/json' };
 
   let body;
   if (!['GET', 'HEAD'].includes(req.method)) {
@@ -47,10 +43,10 @@ export default async function handler(req, res) {
   if (p === '/session' && req.method === 'POST' && r.ok) {
     const raw = (r.headers.getSetCookie ? r.headers.getSetCookie() : [r.headers.get('set-cookie') || '']).join(';');
     const m = raw.match(/JSESSIONID=([^;]+)/);
-    if (m) res.setHeader('Set-Cookie', `bsr_sid=${m[1]}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000`);
+    if (m) res.setHeader('Set-Cookie', `bsr_sid=${m[1]}; Path=/; HttpOnly;${SECURE} SameSite=Lax; Max-Age=2592000`);
   }
   if (p === '/session' && req.method === 'DELETE') {
-    res.setHeader('Set-Cookie', 'bsr_sid=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0');
+    res.setHeader('Set-Cookie', `bsr_sid=; Path=/; HttpOnly;${SECURE} SameSite=Lax; Max-Age=0`);
   }
 
   res.status(r.status);

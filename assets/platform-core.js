@@ -12,22 +12,103 @@ B.toast = (msg, bad) => { const t = document.createElement('div'); t.className =
   document.body.appendChild(t); setTimeout(() => t.remove(), 3500); };
 B.isoLocal = d => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 16); };
 
-/* ---------- Local business data (work orders, inspections, tickets, billing, settings) ---------- */
+/* ---------- Business data (work orders, inspections, installs, tickets, invoices, plans, settings) ----------
+   remote: shared by everyone through /api/store (each user only receives what they may see)
+   local : demo mode, or a server with no database yet -> this browser only
+   Screens edit B.store.data and call save(); save() works out what changed and sends just those records. */
 B.store = {
-  key: 'bsr_data_v1',
-  data: null,
-  load() {
-    try { this.data = JSON.parse(localStorage.getItem(this.key)) || {}; } catch { this.data = {}; }
-    const d = this.data;
-    d.workOrders ??= []; d.inspections ??= []; d.tickets ??= []; d.invoices ??= []; d.installs ??= [];
+  LEGACY: 'bsr_data_v1', LISTS: ['workOrders', 'inspections', 'installs', 'tickets', 'invoices', 'leads'], SINGLES: ['settings', 'plans', 'customerPlans'],
+  data: null, mode: 'local', loaded: false, synced: new Map(), rev: 0, pulledAt: 0, flushing: null,
+  get remote() { return this.mode === 'remote'; },
+  get key() { return B.demo ? 'bsr_data_demo' : this.LEGACY; },
+  get pendingKey() { return 'bsr_pending_' + (B.state.user?.id ?? 0); },
+  read(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  write(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
+  defaults(d) {
+    d = d || {};
+    this.LISTS.forEach(k => { if (!Array.isArray(d[k])) d[k] = []; });
     d.plans ??= [{ id: 'basic', name: 'أساسي — تتبع', price: 45 }, { id: 'pro', name: 'احترافي — تتبع + تقارير + تنبيهات', price: 75 },
       { id: 'heavy', name: 'معدات ثقيلة — CAN + صيانة', price: 120 }];
     d.customerPlans ??= {};
-    d.settings ??= { sellerName: 'بصيرة لتقنيات الأساطيل', vatNo: '', crNo: '', gpsHost: 'gps.example.com', apn: '',
-      workHours: 10, lowVoltage: 11.5, invoiceSeq: 1 };
+    d.settings = { sellerName: 'بصيرة لتقنيات الأساطيل', vatNo: '', crNo: '', gpsHost: 'gps.example.com', apn: '', workHours: 10, lowVoltage: 11.5, invoiceSeq: 1, ...(d.settings || {}) };
+    const t = r => String(r.opened || r.date || r.createdAt || '');
+    if (this.remote) this.LISTS.forEach(k => d[k].sort((a, b) => t(a).localeCompare(t(b)) || String(a.no || a.id).localeCompare(String(b.no || b.id))));
     return d;
   },
-  save() { localStorage.setItem(this.key, JSON.stringify(this.data)); },
+  async request(body) {
+    const r = await fetch('/api/store', body ? { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { credentials: 'same-origin' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(j.error || 'HTTP ' + r.status), { status: r.status });
+    return j;
+  },
+  /* Called after sign-in */
+  async init() {
+    this.mode = 'local'; this.loaded = true; this.synced = new Map(); this.rev++; this.data = this.defaults(this.read(this.key));
+    if (B.demo) return;
+    this.mode = 'remote'; this.loaded = false; this.data = this.defaults({});
+    try { await this.pull(true); }
+    catch (e) {
+      if (e.message === 'store-not-configured' || e.status === 404) { this.mode = 'local'; this.loaded = true; this.data = this.defaults(this.read(this.key)); }
+      else B.toast('تعذّر تحميل بيانات المنصة: ' + e.message, 1);
+    }
+  },
+  each(fn) { this.LISTS.forEach(c => c !== 'leads' && this.data[c].forEach(r => fn(c, r.no || r.id, r))); this.SINGLES.forEach(c => fn(c, c, this.data[c])); },
+  changes() { const out = []; this.each((c, id, r) => { if (this.synced.get(c + ':' + id) !== JSON.stringify(r)) out.push({ c, r }); }); return out; },
+  async pull(force) {
+    if (!this.remote || (!force && Date.now() - this.pulledAt < 5000)) return;
+    if (this.loaded && this.changes().length) { await this.flush(); if (this.changes().length) return; }
+    const rev = this.rev, d = await this.request();
+    if (rev !== this.rev) return; // something was edited (or the user changed) while loading
+    this.data = this.defaults(d); this.synced = new Map(); this.each((c, id, r) => this.synced.set(c + ':' + id, JSON.stringify(r)));
+    this.pulledAt = Date.now();
+    if (!this.loaded) { this.loaded = true; this.applyPending(); }
+  },
+  applyPending() { // edits that did not reach the server before the page was closed
+    const p = this.read(this.pendingKey); if (!Array.isArray(p) || !p.length) return;
+    p.forEach(({ c, r }) => { if (this.SINGLES.includes(c)) { this.data[c] = r; return; } const l = this.data[c]; if (!l) return;
+      const i = l.findIndex(x => (x.no || x.id) === (r.no || r.id)); if (i < 0) l.push(r); else l[i] = r; });
+    this.save();
+  },
+  /* Resolves to true once the data is really stored */
+  async save() {
+    this.rev++;
+    if (!this.remote) { const ok = this.write(this.key, this.data); if (!ok) B.toast('تعذّر الحفظ في المتصفح', 1); return ok; }
+    if (!this.loaded) { B.toast('لم تُحمّل البيانات من الخادم بعد، لم يتم الحفظ', 1); return false; }
+    this.write(this.pendingKey, this.changes());
+    return this.flush();
+  },
+  flush() { return this.flushing ??= this.send().finally(() => { this.flushing = null; }); },
+  async send() {
+    const pk = this.pendingKey;
+    for (;;) {
+      const all = this.changes(); if (!all.length) { this.write(pk, null); return true; }
+      const ch = all.slice(0, 100).map(({ c, r }) => ({ c, id: r.no || r.id || c, s: JSON.stringify(r) })).map(x => this.SINGLES.includes(x.c) ? { ...x, id: x.c } : x);
+      const synced = this.synced;
+      try { await this.request({ op: 'put', changes: ch.map(x => ({ c: x.c, r: JSON.parse(x.s) })) }); }
+      catch (e) {
+        if (synced !== this.synced) return false;
+        if (e.status === 401) { B.logout(true); return false; } // kept as pending for the next sign-in
+        if (e.status >= 400 && e.status < 500 && e.status !== 429) { // refused: drop the edit and show what is really stored
+          this.write(pk, null); B.toast('لم يُحفظ: ' + e.message, 1); this.loaded = false; await this.pull(true).catch(() => {}); return false; }
+        B.toast('لم يصل الحفظ للخادم — ستُعاد المحاولة تلقائيًا', 1); return false;
+      }
+      if (synced !== this.synced) return false;
+      ch.forEach(x => synced.set(x.c + ':' + x.id, x.s));
+    }
+  },
+  async addInvoice(v) {
+    if (this.remote) { const { invoice } = await this.request({ op: 'invoice', invoice: v }); this.rev++;
+      this.data.invoices.push(invoice); this.synced.set('invoices:' + invoice.no, JSON.stringify(invoice)); return invoice; }
+    const inv = { no: 'INV-' + new Date().getFullYear() + '-' + String(this.data.settings.invoiceSeq++).padStart(5, '0'), ...v };
+    this.data.invoices.push(inv); await this.save(); return inv;
+  },
+  /* Backup restore. On the shared store it only adds what is missing; it never overwrites. */
+  async restore(d) {
+    if (!d || typeof d !== 'object' || !this.LISTS.some(k => Array.isArray(d[k]))) throw new Error('ملف غير صالح');
+    if (!this.remote) { this.data = this.defaults(d); await this.save(); return null; }
+    const r = await this.request({ op: 'import', data: d }); await this.pull(true); return r;
+  },
+  legacy() { const d = this.read(this.LEGACY); const n = d ? this.LISTS.reduce((s, k) => s + (d[k]?.length || 0), 0) : 0; return n ? { d, n } : null; },
   id: p => p + '-' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase(),
   exportJson() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(this.data, null, 2)], { type: 'application/json' }));
     a.download = 'baseera-backup-' + new Date().toISOString().slice(0, 10) + '.json'; a.click(); }

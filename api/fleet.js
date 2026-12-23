@@ -1,5 +1,6 @@
 // Baseera - secure read-only proxy to Traccar (Vercel Serverless Function / local server)
 // Env vars: TRACCAR_URL (e.g. http://localhost:8082), TRACCAR_TOKEN (Traccar API token), DASHBOARD_KEY (your own secret)
+import { sameSecret } from "./_lib.js";
 const REPORTS = { route: "route", trips: "trips", stops: "stops", summary: "summary", events: "events" };
 const MAX_DAYS = 31;
 export default async function handler(req, res) {
@@ -7,7 +8,7 @@ export default async function handler(req, res) {
   const { TRACCAR_URL, TRACCAR_TOKEN, DASHBOARD_KEY } = process.env;
   if (!TRACCAR_URL || !TRACCAR_TOKEN || !DASHBOARD_KEY) return res.status(500).json({ error: "Server not configured" });
   if (req.method && req.method !== "GET") return res.status(405).json({ error: "Method not allowed" });
-  if (req.headers["x-dashboard-key"] !== DASHBOARD_KEY) return res.status(401).json({ error: "Unauthorized" });
+  if (!sameSecret(req.headers["x-dashboard-key"], DASHBOARD_KEY)) return res.status(401).json({ error: "Unauthorized" });
   const q = new URL(req.url, "http://localhost").searchParams;
   const action = q.get("action") || "devices";
   const base = TRACCAR_URL.replace(/\/+$/, "") + "/api";

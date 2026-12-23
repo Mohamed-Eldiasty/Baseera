@@ -254,7 +254,7 @@ V.onboard = async function (el) {
       const done = CHECK.filter((_, i) => f.get('c' + i)).length;
       B.store.data.installs.push({ id: B.store.id('I'), deviceId: d.id, name: d.name, date: new Date().toISOString(), done, photos: f.getAll('photos').filter(x => x.size).length,
         installer: f.get('installer'), receiver: f.get('receiver'), notes: f.get('notes'), checklist: CHECK.map((c, i) => [c, !!f.get('c' + i)]) });
-      B.store.save(); await B.refresh(); $('#ob-s').textContent = `✅ تم تسجيل ${d.name}. شغّل الجهاز ثم اضغط "اختبار أول إشارة".`; $('#ob-test').disabled = false; log(); V.smsConfig(d);
+      await B.store.save(); await B.refresh(); $('#ob-s').textContent = `✅ تم تسجيل ${d.name}. شغّل الجهاز ثم اضغط "اختبار أول إشارة".`; $('#ob-test').disabled = false; log(); V.smsConfig(d);
     } catch (err) { B.toast(err.message, 1); } };
   $('#ob-test').onclick = async () => { await B.refresh(); const d = B.dev(lastId), p = B.pos(lastId);
     $('#ob-s').textContent = d?.status === 'online' && p ? `✅ وصلت إشارة: ${p.latitude.toFixed(5)}, ${p.longitude.toFixed(5)} — ${B.fmtDate(p.fixTime)}` :
@@ -330,12 +330,12 @@ V.woForm = function (w = {}) {
     <label>تاريخ الإغلاق<input type="datetime-local" name="closed" value="${w.closed ? B.isoLocal(w.closed) : ''}"></label>
     <label>ساعات التوقف<input type="number" step="0.5" min="0" name="downtimeH" value="${w.downtimeH ?? 0}"></label>
     <label>التكلفة (ر.س)<input type="number" step="1" min="0" name="cost" value="${w.cost ?? 0}"></label></div>
-    <label>الوصف<textarea name="desc" rows="3">${esc(w.desc || '')}</textarea></label>`, f => {
-    const o = { ...w, deviceId: +f.get('deviceId'), type: f.get('type'), status: f.get('status'), assignee: f.get('assignee'), opened: new Date(f.get('opened') || Date.now()).toISOString(),
+    <label>الوصف<textarea name="desc" rows="3">${esc(w.desc || '')}</textarea></label>`, async f => {
+    const o = { id: w.id, deviceId: +f.get('deviceId'), type: f.get('type'), status: f.get('status'), assignee: f.get('assignee'), opened: new Date(f.get('opened') || Date.now()).toISOString(),
       closed: f.get('closed') ? new Date(f.get('closed')).toISOString() : (f.get('status') === 'closed' ? new Date().toISOString() : null),
       downtimeH: Math.max(0, +f.get('downtimeH') || 0), cost: Math.max(0, +f.get('cost') || 0), desc: f.get('desc') };
     if (isNew) { o.id = B.store.id('WO'); B.store.data.workOrders.push(o); } else Object.assign(B.store.data.workOrders.find(x => x.id === w.id), o);
-    B.store.save(); B.toast('تم حفظ أمر العمل ✅'); if (location.hash.startsWith('#maintenance')) V.maintenance($('#view'));
+    if (await B.store.save()) B.toast('تم حفظ أمر العمل ✅'); if (location.hash.startsWith('#maintenance')) V.maintenance($('#view'));
   });
 };
 const INSPECT = ['الإطارات والضغط', 'مستوى الزيت', 'مستوى سائل التبريد', 'الأنوار والإشارات', 'الفرامل', 'التسريبات (زيت/هيدروليك)', 'حزام الأمان', 'طفاية الحريق', 'المرايا والزجاج', 'أدوات السلامة / الإنذار الخلفي'];
@@ -376,9 +376,9 @@ V.maintenance = async function (el) {
       const list = f.get('d') ? [B.dev(f.get('d'))] : B.state.devices;
       for (const d of list) await B.api('/permissions', { method: 'POST', body: { deviceId: d.id, maintenanceId: m.id } }).catch(() => {});
       B.toast('تم إنشاء الخطة ✅ — ستصلك تنبيهات عند الاستحقاق'); V.maintenance(el); });
-  $('#in-f').onsubmit = e => { e.preventDefault(); const f = new FormData(e.target); const items = INSPECT.map((c, i) => [c, f.get('i' + i) === '1']); const fails = items.filter(x => !x[1]);
+  $('#in-f').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target); const items = INSPECT.map((c, i) => [c, f.get('i' + i) === '1']); const fails = items.filter(x => !x[1]);
     const rec = { id: B.store.id('IN'), deviceId: +f.get('d'), by: f.get('by'), date: new Date().toISOString(), items, fails: fails.length, notes: f.get('n') };
-    D.inspections.push(rec); B.store.save(); B.toast('تم حفظ الفحص ✅');
+    B.store.data.inspections.push(rec); if (await B.store.save()) B.toast('تم حفظ الفحص ✅');
     if (fails.length && confirm(`يوجد ${fails.length} ملاحظة. فتح أمر عمل تصحيحي؟`)) V.woForm({ deviceId: rec.deviceId, type: 'CM', desc: 'ملاحظات الفحص اليومي: ' + fails.map(x => x[0]).join('، ') + (rec.notes ? ' — ' + rec.notes : '') });
     else V.maintenance(el); };
 };
@@ -436,7 +436,7 @@ V.customers = async function (el) {
       const r = f.get('role');
       const u = await B.api('/users', { method: 'POST', body: { name: f.get('name').trim(), email: f.get('email').trim(), password: f.get('password'), phone: f.get('phone'), readonly: r === 'viewer',
         administrator: false, userLimit: r === 'manager' ? 10 : 0, deviceLimit: -1, disabled: false, attributes: {} } });
-      B.store.data.customerPlans[u.id] = f.get('plan'); B.store.save();
+      B.store.data.customerPlans[u.id] = f.get('plan'); await B.store.save();
       if (f.get('link')) for (const d of B.state.devices.filter(d => d.attributes?.customer === u.name)) await B.api('/permissions', { method: 'POST', body: { userId: u.id, deviceId: d.id } });
       B.toast('تم إنشاء الحساب ✅'); V.customers(el); });
   $('#cu-t').addEventListener('click', async e => {
@@ -455,6 +455,12 @@ V.customers = async function (el) {
 const tlv = arr => { const bytes = []; arr.forEach((v, i) => { const b = new TextEncoder().encode(String(v)); bytes.push(i + 1, b.length, ...b); }); let s = ''; bytes.forEach(x => s += String.fromCharCode(x)); return btoa(s); };
 V.billing = async function (el) {
   const D = B.store.data, S = D.settings;
+  if (!B.state.user?.administrator) { // customers only see their own invoices
+    el.innerHTML = `<section class="card"><h3>فواتيري</h3><div class="scroll"><table id="iv-t"><tr><th>الرقم</th><th>الشهر</th><th>الأجهزة</th><th>الإجمالي</th><th>الحالة</th><th></th></tr>${D.invoices.slice().reverse().map(v => `<tr><td class="mono">${esc(v.no)}</td><td>${esc(v.month)}</td><td>${B.n(v.qty)}</td><td>${B.n(v.total, 2)}</td>
+      <td><span class="tag ${v.paid ? 'ok' : 'warn'}">${v.paid ? 'مدفوعة' : 'غير مدفوعة'}</span></td><td class="act"><button type="button" class="btn sm ghost" data-v="${esc(v.no)}">عرض</button></td></tr>`).join('') || '<tr><td colspan="6" class="empty">لا توجد فواتير</td></tr>'}</table></div></section>`;
+    $('#iv-t').addEventListener('click', e => { const v = D.invoices.find(x => x.no === e.target.dataset.v); if (v) V.invoice(v); });
+    return;
+  }
   const custs = [...new Set(B.state.devices.map(d => d.attributes?.customer).filter(Boolean))];
   el.innerHTML = `<div class="grid2"><section class="card"><h3>الباقات (سعر الجهاز شهريًا قبل الضريبة)</h3><form id="pl-f">${D.plans.map((p, i) => `<div class="fgrid"><label>الباقة<input name="n${i}" value="${esc(p.name)}"></label><label>السعر (ر.س)<input name="p${i}" type="number" min="0" value="${p.price}"></label></div>`).join('')}
     <button class="btn" type="submit">حفظ الباقات</button></form><hr><h3>إصدار فاتورة</h3><form id="iv-f"><div class="fgrid"><label>العميل<select name="c" required>${custs.map(c => `<option>${esc(c)}</option>`).join('')}</select></label>
@@ -463,15 +469,16 @@ V.billing = async function (el) {
     ${S.vatNo ? '' : '<p class="tag warn">أضف الرقم الضريبي لبصيرة من الإعدادات قبل إصدار فواتير حقيقية.</p>'}<p class="muted">الفاتورة تتضمن ضريبة القيمة المضافة 15% ورمز QR (المرحلة الأولى). المرحلة الثانية (الربط مع منصة فاتورة) تحتاج تسجيلًا مع هيئة الزكاة والضريبة والجمارك ونظام فوترة معتمد.</p></section>
     <section class="card"><h3>الفواتير</h3><div class="scroll"><table id="iv-t"><tr><th>الرقم</th><th>العميل</th><th>الشهر</th><th>الأجهزة</th><th>الإجمالي</th><th>الحالة</th><th></th></tr>${D.invoices.slice().reverse().map(v => `<tr><td class="mono">${v.no}</td><td>${esc(v.customer)}</td><td>${v.month}</td><td>${v.qty}</td><td>${B.n(v.total, 2)}</td>
     <td><span class="tag ${v.paid ? 'ok' : 'warn'}">${v.paid ? 'مدفوعة' : 'غير مدفوعة'}</span></td><td class="act"><button type="button" class="btn sm ghost" data-v="${v.no}">عرض</button><button type="button" class="btn sm ghost" data-pay="${v.no}">${v.paid ? 'إلغاء الدفع' : 'تم الدفع'}</button></td></tr>`).join('') || '<tr><td colspan="7" class="empty">لا توجد فواتير</td></tr>'}</table></div></section></div>`;
-  $('#pl-f').onsubmit = e => { e.preventDefault(); const f = new FormData(e.target); D.plans.forEach((p, i) => { p.name = f.get('n' + i); p.price = Math.max(0, +f.get('p' + i) || 0); }); B.store.save(); B.toast('تم الحفظ ✅'); };
-  $('#iv-f').onsubmit = e => { e.preventDefault(); const f = new FormData(e.target), plan = D.plans.find(p => p.id === f.get('p'));
+  $('#pl-f').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target); D.plans.forEach((p, i) => { p.name = f.get('n' + i); p.price = Math.max(0, +f.get('p' + i) || 0); }); if (await B.store.save()) B.toast('تم الحفظ ✅'); };
+  $('#iv-f').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target), plan = D.plans.find(p => p.id === f.get('p'));
     const qty = B.state.devices.filter(d => d.attributes?.customer === f.get('c') && !d.disabled).length; if (!qty) return B.toast('لا توجد أجهزة لهذا العميل', 1);
     const sub = qty * plan.price, vat = Math.round(sub * 0.15 * 100) / 100;
-    const v = { no: 'INV-' + new Date().getFullYear() + '-' + String(S.invoiceSeq++).padStart(5, '0'), date: new Date().toISOString(), customer: f.get('c'), customerVat: f.get('vat'), month: f.get('m'),
+    const v = { date: new Date().toISOString(), customer: f.get('c'), customerVat: f.get('vat'), month: f.get('m'),
       plan: plan.name, unit: plan.price, qty, sub, vat, total: Math.round((sub + vat) * 100) / 100, paid: false };
-    D.invoices.push(v); B.store.save(); V.billing(el); V.invoice(v); };
-  $('#iv-t').addEventListener('click', e => { const v = D.invoices.find(x => x.no === (e.target.dataset.v || e.target.dataset.pay)); if (!v) return;
-    if (e.target.dataset.pay) { v.paid = !v.paid; B.store.save(); V.billing(el); } else V.invoice(v); });
+    const btn = e.target.querySelector('[type=submit]'); btn.disabled = true;
+    try { const inv = await B.store.addInvoice(v); V.billing(el); V.invoice(inv); } catch (err) { btn.disabled = false; B.toast('لم تصدر الفاتورة: ' + err.message, 1); } };
+  $('#iv-t').addEventListener('click', async e => { const v = B.store.data.invoices.find(x => x.no === (e.target.dataset.v || e.target.dataset.pay)); if (!v) return;
+    if (e.target.dataset.pay) { v.paid = !v.paid; await B.store.save(); V.billing(el); } else V.invoice(v); });
 };
 V.invoice = function (v) {
   const S = B.store.data.settings, qr = tlv([S.sellerName, S.vatNo || '000000000000000', v.date, v.total.toFixed(2), v.vat.toFixed(2)]);
@@ -497,31 +504,45 @@ V.support = async function (el) {
     <label>الموضوع<input name="subject" required></label><label>التفاصيل<textarea name="message" rows="3" required></textarea></label><button class="btn" type="submit">إرسال</button></form></section>
     <section class="card"><h3>التذاكر</h3><div class="scroll"><table id="tk-t"><tr><th>الرقم</th><th>الموضوع</th><th>الأولوية</th><th>الحالة</th><th>التاريخ</th></tr>${D.tickets.slice().reverse().map(t => `<tr><td class="mono">${t.id}</td><td>${esc(t.subject)}<br><small>${esc(t.name)} ${t.device ? '· ' + esc(t.device) : ''}</small></td>
     <td><span class="tag ${t.priority === 'urgent' ? 'bad' : t.priority === 'high' ? 'warn' : ''}">${{ normal: 'عادية', high: 'عالية', urgent: 'عاجلة' }[t.priority]}</span></td>
-    <td><select data-id="${t.id}" aria-label="الحالة">${Object.entries(ST).map(([k, v]) => `<option value="${k}" ${t.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select></td><td>${B.fmtDay(t.date)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">لا توجد تذاكر</td></tr>'}</table></div></section></div>`;
+    <td><select data-id="${t.id}" aria-label="الحالة">${Object.entries(ST).map(([k, v]) => `<option value="${k}" ${t.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select></td><td>${B.fmtDay(t.date)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">لا توجد تذاكر</td></tr>'}</table></div></section></div>${B.state.user?.administrator && B.store.remote ? `
+    <section class="card" style="margin-top:16px"><h3>طلبات الموقع (ديمو وعروض أسعار)</h3><div class="scroll"><table><tr><th>الرقم</th><th>الاسم</th><th>الجوال</th><th>الشركة</th><th>الوحدات</th><th>التفاصيل</th><th>الإشعار</th><th>التاريخ</th></tr>${D.leads.slice(-200).reverse().map(l => `<tr><td class="mono">${esc(l.id)}</td><td>${esc(l.name)}</td><td class="mono">${esc(l.phone || l.email)}</td><td>${esc(l.company)}</td><td>${esc(l.units)}</td><td>${esc([l.fleetType, l.package, l.preferredDate, l.message].filter(Boolean).join(' · '))}</td><td><span class="tag ${l.delivered ? 'ok' : 'warn'}">${l.delivered ? 'وصل' : 'محفوظ فقط'}</span></td><td>${B.fmtDate(l.createdAt)}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">لا توجد طلبات</td></tr>'}</table></div></section>` : ''}`;
   $('#tk-f').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target);
     const t = { name: f.get('name'), phone: f.get('phone'), device: B.dev(f.get('d'))?.name || '', priority: f.get('priority'), subject: f.get('subject'), message: f.get('message'), status: 'open', date: new Date().toISOString() };
     t.id = B.store.id('T');
-    if (!B.demo) { try { const r = await fetch('/api/lead', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'support', ...t, message: (t.device ? `[${t.device}] ` : '') + t.message }) });
-      const j = await r.json(); if (j.id) t.id = j.id; } catch {} }
-    D.tickets.push(t); B.store.save(); B.toast('تم إرسال التذكرة ✅ ' + t.id); V.support(el); };
-  $('#tk-t').addEventListener('change', e => { const t = D.tickets.find(x => x.id === e.target.dataset.id); if (t) { t.status = e.target.value; B.store.save(); B.toast('تم التحديث'); } });
+    let sent = B.demo || B.store.remote; // the shared store notifies the team itself
+    if (!sent) { try { const r = await fetch('/api/lead', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'support', ...t, message: (t.device ? `[${t.device}] ` : '') + t.message }) });
+      const j = await r.json(); if (r.ok && j.id) { t.id = j.id; sent = true; } } catch {} }
+    B.store.data.tickets.push(t); const saved = await B.store.save();
+    if (!sent) B.toast('حُفظت التذكرة في هذا المتصفح فقط، ولم تصل لفريق الدعم', 1); else if (saved) B.toast('تم إرسال التذكرة ✅ ' + t.id);
+    V.support(el); };
+  $('#tk-t').addEventListener('change', async e => { const t = B.store.data.tickets.find(x => x.id === e.target.dataset.id); if (t) { t.status = e.target.value; if (await B.store.save()) B.toast('تم التحديث'); } });
 };
 
 /* ---------- Settings ---------- */
 V.settings = async function (el) {
-  const S = B.store.data.settings;
-  el.innerHTML = `<div class="grid2"><section class="card"><h3>إعدادات الشركة والخادم</h3><form id="st-f"><div class="fgrid">
+  const S = B.store.data.settings, admin = !!B.state.user?.administrator, remote = B.store.remote, old = admin && remote ? B.store.legacy() : null;
+  el.innerHTML = `<div class="grid2"><section class="card"${admin ? '' : ' hidden'}><h3>إعدادات الشركة والخادم</h3><form id="st-f"><div class="fgrid">
     <label>اسم المنشأة (للفواتير)<input name="sellerName" value="${esc(S.sellerName)}"></label><label>الرقم الضريبي (15 رقم)<input name="vatNo" pattern="\\d{15}" value="${esc(S.vatNo)}"></label>
     <label>السجل التجاري<input name="crNo" value="${esc(S.crNo)}"></label><label>عنوان خادم GPS (للأجهزة)<input name="gpsHost" value="${esc(S.gpsHost)}" placeholder="gps.yourdomain.com"></label>
     <label>APN الشريحة<input name="apn" value="${esc(S.apn)}" placeholder="من مشغّل الشبكة"></label><label>ساعات العمل اليومية (للاستغلال)<input name="workHours" type="number" min="1" max="24" value="${S.workHours}"></label>
     <label>حد الجهد المنخفض (فولت)<input name="lowVoltage" type="number" step="0.1" min="5" max="30" value="${S.lowVoltage}"></label></div><button class="btn" type="submit">حفظ</button></form></section>
-    <section class="card"><h3>البيانات المحلية</h3><p class="muted">أوامر العمل، الفحوصات، التذاكر، الفواتير محفوظة في هذا المتصفح. خذ نسخة احتياطية بانتظام، أو انقلها لقاعدة بيانات عند التوسع.</p>
-    <div class="toolbar"><button type="button" class="btn ghost" id="st-exp">تنزيل نسخة احتياطية</button><label class="btn ghost">استعادة نسخة<input type="file" id="st-imp" accept=".json" hidden></label></div>
+    <section class="card"><h3>البيانات</h3>${remote ? '<p class="muted">أوامر العمل والفحوصات والتذاكر والفواتير محفوظة على الخادم وتظهر من أي جهاز. استعادة نسخة تضيف السجلات الناقصة فقط ولا تغيّر الموجود.</p>'
+      : B.demo ? '<p class="muted">وضع تجريبي: البيانات في هذا المتصفح فقط.</p>' : '<p class="tag warn">قاعدة البيانات غير مُعدّة: البيانات محفوظة في هذا المتصفح فقط وقد تضيع. راجع README.txt</p>'}
+    ${old ? `<p>يوجد ${old.n} سجل قديم في هذا المتصفح لم يُنقل بعد للخادم. <button type="button" class="btn sm" id="st-mig">نقلها للخادم</button></p>` : ''}
+    <div class="toolbar"><button type="button" class="btn ghost" id="st-exp">تنزيل نسخة احتياطية</button><label class="btn ghost"${admin ? '' : ' hidden'}>استعادة نسخة<input type="file" id="st-imp" accept=".json" hidden></label></div>
     <hr><h3>التطبيق على الجوال</h3><p class="muted">افتح المنصة من متصفح الجوال ← "إضافة إلى الشاشة الرئيسية" لتثبيتها كتطبيق.</p><button type="button" class="btn ghost" id="st-inst" hidden>تثبيت التطبيق</button></section></div>`;
-  $('#st-f').onsubmit = e => { e.preventDefault(); const f = new FormData(e.target);
+  $('#st-f').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target), S = B.store.data.settings;
     ['sellerName', 'vatNo', 'crNo', 'gpsHost', 'apn'].forEach(k => S[k] = String(f.get(k) || '').trim());
-    S.workHours = Math.min(24, Math.max(1, +f.get('workHours') || 10)); S.lowVoltage = Math.min(30, Math.max(5, +f.get('lowVoltage') || 11.5)); B.store.save(); B.toast('تم الحفظ ✅'); };
+    S.workHours = Math.min(24, Math.max(1, +f.get('workHours') || 10)); S.lowVoltage = Math.min(30, Math.max(5, +f.get('lowVoltage') || 11.5)); if (await B.store.save()) B.toast('تم الحفظ ✅'); };
   $('#st-exp').onclick = () => B.store.exportJson();
-  $('#st-imp').onchange = e => { const fr = new FileReader(); fr.onload = () => { try { B.store.data = JSON.parse(fr.result); B.store.save(); B.store.load(); B.toast('تمت الاستعادة ✅'); V.settings(el); } catch { B.toast('ملف غير صالح', 1); } }; fr.readAsText(e.target.files[0]); };
+  const summary = r => r ? `أُضيف ${r.added}، موجود مسبقًا ${r.skipped}${r.invalid ? '، غير صالح ' + r.invalid : ''}` : 'تمت الاستعادة ✅';
+  $('#st-imp').onchange = async e => { const file = e.target.files[0]; if (!file) return;
+    try { let d; try { d = JSON.parse(await file.text()); } catch { throw new Error('ملف غير صالح'); } B.toast(summary(await B.store.restore(d))); V.settings(el); } catch (err) { B.toast(err.message, 1); } };
+  if (old) $('#st-mig').onclick = async e => { if (!confirm(`نقل ${old.n} سجل من هذا المتصفح إلى الخادم؟ تأكد أنها بيانات حقيقية وليست من الوضع التجريبي.`)) return;
+    e.target.disabled = true;
+    try { const r = await B.store.restore(old.d);
+      // the old copy stays in the browser under another name, in case some records were not accepted
+      if (B.store.write(B.store.LEGACY + '_moved', old.d)) B.store.write(B.store.LEGACY, null);
+      B.toast(summary(r)); V.settings(el); } catch (err) { e.target.disabled = false; B.toast('لم يتم النقل: ' + err.message, 1); } };
   if (B.installPrompt) { const b = $('#st-inst'); b.hidden = false; b.onclick = () => B.installPrompt.prompt(); }
 };

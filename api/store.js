@@ -1,0 +1,163 @@
+// Shared business data for the platform. The caller is identified by their Traccar session (HttpOnly cookie).
+//   GET  /api/store                      -> everything this user may see
+//   POST {op:'put', changes:[{c, r}]}    -> create / update records
+//   POST {op:'invoice', invoice}         -> issue an invoice (number assigned here)   [administrator]
+//   POST {op:'import', data}             -> add records from a backup, never overwrites [administrator]
+import { base, readBody, notifyLead, sessionHeaders } from './_lib.js';
+import { storeReady, transaction } from './_store.js';
+
+const FLEET = ['workOrders', 'inspections', 'installs'];     // visible to whoever can see the vehicle
+const SINGLES = ['settings', 'plans', 'customerPlans'];      // administrator only
+const MAX_CHANGES = 200, MAX_IMPORT = 5000;
+
+class Bad extends Error { constructor(msg, code = 400) { super(msg); this.code = code; } }
+const str = (v, n) => String(v ?? '').trim().slice(0, n);
+const num = (v, min, max, d = 0) => { const x = Number(v); return Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : d; };
+const date = v => { const x = new Date(v); if (!v || isNaN(x)) throw new Bad('invalid date'); return x.toISOString(); };
+const pick = (v, list) => { if (!list.includes(v)) throw new Bad('invalid value: ' + str(v, 30)); return v; };
+const ident = v => { const s = String(v ?? ''); if (!/^[A-Za-z0-9-]{1,40}$/.test(s)) throw new Bad('invalid id'); return s; };
+const intId = v => { const x = Number(v); if (!Number.isInteger(x) || x <= 0) throw new Bad('invalid vehicle'); return x; };
+const pairs = v => (Array.isArray(v) ? v : []).slice(0, 40).map(x => [str(x?.[0], 80), !!x?.[1]]);
+
+// Whitelist every field: these records are shown to other users.
+const CLEAN = {
+  workOrders: r => ({ id: ident(r.id), deviceId: intId(r.deviceId), type: pick(r.type, ['PM', 'CM', 'BD', 'INS']), status: pick(r.status, ['open', 'progress', 'waiting', 'closed']),
+    assignee: str(r.assignee, 120), opened: date(r.opened), closed: r.closed ? date(r.closed) : null, downtimeH: num(r.downtimeH, 0, 1e5), cost: num(r.cost, 0, 1e9), desc: str(r.desc, 4000) }),
+  inspections: r => { const items = pairs(r.items); return { id: ident(r.id), deviceId: intId(r.deviceId), by: str(r.by, 120), date: date(r.date), items, fails: items.filter(x => !x[1]).length, notes: str(r.notes, 2000) }; },
+  installs: r => ({ id: ident(r.id), deviceId: intId(r.deviceId), name: str(r.name, 120), date: date(r.date), done: num(r.done, 0, 100), photos: num(r.photos, 0, 1000),
+    installer: str(r.installer, 120), receiver: str(r.receiver, 120), notes: str(r.notes, 2000), checklist: pairs(r.checklist) }),
+  tickets: r => ({ id: ident(r.id), name: str(r.name, 120), phone: str(r.phone, 60), device: str(r.device, 120), priority: pick(r.priority || 'normal', ['normal', 'high', 'urgent']),
+    subject: str(r.subject, 160), message: str(r.message, 2000), status: pick(r.status || 'open', ['open', 'progress', 'closed']), date: date(r.date) }),
+  settings: r => ({ sellerName: str(r.sellerName, 160), vatNo: str(r.vatNo, 15).replace(/\D/g, ''), crNo: str(r.crNo, 30), gpsHost: str(r.gpsHost, 200), apn: str(r.apn, 100),
+    workHours: num(r.workHours, 1, 24, 10), lowVoltage: num(r.lowVoltage, 5, 30, 11.5) }),
+  plans: r => { if (!Array.isArray(r) || !r.length || r.length > 20) throw new Bad('invalid plans'); return r.map(p => ({ id: ident(p?.id), name: str(p.name, 160), price: num(p.price, 0, 1e6) })); },
+  customerPlans: r => Object.fromEntries(Object.entries(r && typeof r === 'object' ? r : {}).filter(([k]) => /^\d{1,10}$/.test(k)).slice(0, 5000).map(([k, v]) => [k, ident(v)]))
+};
+const r2 = x => Math.round(x * 100) / 100;
+function cleanInvoice(v) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(v?.month)) throw new Bad('invalid month');
+  const qty = intId(v.qty), unit = num(v.unit, 0, 1e6), sub = r2(qty * unit), vat = r2(sub * 0.15);
+  if (!str(v.customer, 160)) throw new Bad('customer required');
+  return { date: date(v.date || Date.now()), customer: str(v.customer, 160), customerVat: str(v.customerVat, 20), month: v.month, plan: str(v.plan, 160), unit, qty, sub, vat, total: r2(sub + vat), paid: !!v.paid };
+}
+
+async function traccar(req, path) {
+  const r = await fetch(base() + path, { headers: sessionHeaders(req), signal: AbortSignal.timeout(10000) });
+  if ([400, 401, 404].includes(r.status)) throw new Bad('Unauthorized', 401);
+  if (!r.ok) throw new Error('Traccar ' + r.status);
+  return r.json();
+}
+// Invoices are tied to the customer's account id: customers can rename themselves, so a name is not proof of ownership.
+async function ownerFinder(req) {
+  const users = (await traccar(req, '/users')).filter(u => !u.administrator);
+  return name => { const m = users.filter(u => u.name === name); return m.length === 1 ? m[0].id : null; };
+}
+
+export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!base()) return res.status(503).json({ error: 'TRACCAR_URL is not configured' });
+  if (!storeReady()) return res.status(503).json({ error: 'store-not-configured' });
+  try {
+    const headers = sessionHeaders(req);
+    if (!headers.Cookie) throw new Bad('Unauthorized', 401);
+    const me = await traccar(req, '/session');
+    if (!me?.id) throw new Bad('Unauthorized', 401);
+    const admin = !!me.administrator;
+    const mine = admin ? null : new Set((await traccar(req, '/devices')).map(d => d.id));
+
+    if (req.method === 'GET') return res.status(200).json(await readAll(me, admin, mine));
+    if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+    if (!/^application\/json/i.test(req.headers['content-type'] || '')) throw new Bad('JSON only', 415);
+    const b = await readBody(req);
+    if (b.op === 'put') return res.status(200).json(await put(b.changes, me, admin, mine));
+    if (!admin) throw new Bad('للمدير فقط', 403);
+    if (b.op === 'invoice') return res.status(200).json(await issue(b.invoice, req, me));
+    if (b.op === 'import') return res.status(200).json(await importAll(b.data, req, me));
+    throw new Bad('unknown op');
+  } catch (e) {
+    if (e instanceof Bad) return res.status(e.code).json({ error: e.message });
+    console.error('store:', e.code || '', e.message);
+    if (e.code === '42P01') return res.status(502).json({ error: 'جداول قاعدة البيانات غير منشأة (شغّل db/migrations)' });
+    return res.status(502).json({ error: 'تعذّر الوصول إلى قاعدة البيانات' });
+  }
+}
+
+const readAll = (me, admin, mine) => transaction(me.id, async t => {
+  const out = {}, scope = admin ? undefined : { devices: [...mine] }, own = admin ? undefined : { owner: me.id };
+  for (const c of FLEET) out[c] = await t.all(c, scope);
+  for (const c of ['tickets', 'invoices']) out[c] = await t.all(c, own);
+  out.leads = admin ? await t.all('leads') : [];
+  for (const k of SINGLES) out[k] = await t.get('config', k);
+  if (!admin) { const p = out.customerPlans?.[me.id]; out.customerPlans = p ? { [me.id]: p } : {}; }
+  return out;
+});
+
+async function put(changes, me, admin, mine) {
+  if (!Array.isArray(changes) || !changes.length || changes.length > MAX_CHANGES) throw new Bad('invalid changes');
+  const list = changes.map(x => {
+    const c = x?.c;
+    if (c === 'invoices') return { c, r: { no: ident(x.r?.no), paid: !!x.r?.paid } };
+    if (!Object.hasOwn(CLEAN, c)) throw new Bad('unknown collection');
+    if (!x.r) throw new Bad('missing record');
+    return { c, r: CLEAN[c](x.r) };
+  });
+  const fresh = [];
+  await transaction(me.id, async t => {
+    for (const { c, r } of list) {
+      const single = SINGLES.includes(c);
+      if (!admin && (single || c === 'invoices')) throw new Bad('للمدير فقط', 403);
+      const prev = single ? await t.get('config', c) : await t.get(c, r.no || r.id);
+      if (!admin) {
+        if (c === 'tickets') { if (prev && prev.userId !== me.id) throw new Bad('غير مصرّح', 403); }
+        else if (me.readonly) throw new Bad('حسابك للمشاهدة فقط', 403);
+        else if (!mine.has(r.deviceId) || (prev && !mine.has(prev.deviceId))) throw new Bad('غير مصرّح', 403);
+      }
+      if (single) await t.set('config', c, r, {}, prev);
+      else if (c === 'invoices') { // an issued invoice is fixed: only its payment status can change
+        if (!prev) throw new Bad('invoice not found', 404);
+        await t.set(c, r.no, { ...prev, paid: r.paid }, { owner: prev.customerUserId }, prev);
+      } else if (c === 'tickets') {
+        r.userId = prev ? prev.userId ?? null : me.id; if (!prev) fresh.push(r);
+        await t.set(c, r.id, r, { owner: r.userId }, prev);
+      } else await t.set(c, r.id, r, { device: r.deviceId }, prev);
+    }
+  });
+  for (const x of fresh) await notifyLead({ ...x, type: 'support', message: (x.device ? `[${x.device}] ` : '') + x.message });
+  return { ok: true };
+}
+
+async function issue(input, req, me) {
+  const v = { ...cleanInvoice(input), paid: false };
+  v.customerUserId = (await ownerFinder(req))(v.customer);
+  return transaction(me.id, async t => { // number and invoice are stored together: no gaps, no duplicates
+    for (;;) {
+      const inv = { no: 'INV-' + new Date().getFullYear() + '-' + String(await t.next('invoice')).padStart(5, '0'), ...v };
+      if (await t.add('invoices', inv.no, inv, { owner: inv.customerUserId })) return { ok: true, invoice: inv };
+    }
+  });
+}
+
+async function importAll(d, req, me) {
+  if (!d || typeof d !== 'object') throw new Bad('invalid backup');
+  const list = []; let invalid = 0, maxNo = 0;
+  for (const c of [...FLEET, 'tickets']) for (const x of Array.isArray(d[c]) ? d[c] : []) {
+    try { const r = CLEAN[c](x || {}); if (c === 'tickets') r.userId = Number.isInteger(x.userId) ? x.userId : null;
+      list.push([c, r.id, r, c === 'tickets' ? { owner: r.userId } : { device: r.deviceId }]); } catch { invalid++; }
+  }
+  const invoices = Array.isArray(d.invoices) ? d.invoices : [], find = invoices.length ? await ownerFinder(req) : null;
+  for (const x of invoices) {
+    try { const no = ident(x?.no), r = { no, ...cleanInvoice(x) }; r.customerUserId = find(r.customer);
+      for (const k of ['sub', 'vat', 'total']) r[k] = num(x[k], 0, 1e10, r[k]); // keep the amounts exactly as they were issued
+      list.push(['invoices', no, r, { owner: r.customerUserId }]); maxNo = Math.max(maxNo, +(no.match(/^INV-\d{4}-(\d{1,9})$/)?.[1] || 0)); } catch { invalid++; }
+  }
+  if (list.length > MAX_IMPORT) throw new Bad('too many records', 413);
+  const config = [];
+  for (const k of SINGLES) if (d[k]) { try { config.push([k, CLEAN[k](d[k])]); } catch { invalid++; } }
+  return transaction(me.id, async t => {
+    let added = 0;
+    for (const [c, id, r, meta] of list) if (await t.add(c, id, r, meta, 'import')) added++;
+    for (const [k, r] of config) await t.add('config', k, r, {}, 'import');
+    if (maxNo) await t.raise('invoice', maxNo);
+    return { ok: true, added, skipped: list.length - added, invalid };
+  });
+}

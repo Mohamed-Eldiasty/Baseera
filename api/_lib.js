@@ -1,4 +1,19 @@
 // Shared helpers for Baseera API routes (files starting with _ are not exposed as routes on Vercel)
+import { timingSafeEqual, createHash } from 'node:crypto';
+
+const digest = s => createHash('sha256').update(String(s ?? '')).digest();
+export const sameSecret = (a, b) => !!b && timingSafeEqual(digest(a), digest(b));
+
+export function getCookie(req, name) {
+  const m = (req.headers.cookie || '').match(new RegExp('(?:^|; )' + name + '=([^;]+)'));
+  try { return m ? decodeURIComponent(m[1]) : ''; } catch { return ''; }
+}
+// Headers that identify the signed-in user to Traccar
+export function sessionHeaders(req) {
+  const sid = getCookie(req, 'bsr_sid');
+  return { Accept: 'application/json', ...(/^[\w.\-]+$/.test(sid) ? { Cookie: 'JSESSIONID=' + sid } : {}) };
+}
+
 export function base() {
   const u = (process.env.TRACCAR_URL || '').replace(/\/+$/, '');
   return u ? u + '/api' : '';
@@ -46,4 +61,14 @@ export async function postWebhook(url, data) {
   if (!url) return false;
   const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
   return r.ok;
+}
+
+// Tells the owner about a new demo request / support ticket on every configured channel. Returns true if at least one accepted it.
+export async function notifyLead(d) {
+  const label = d.type === 'demo' ? 'طلب ديمو جديد' : 'تذكرة دعم جديدة';
+  const txt = [`${label} ${d.id}`, `${d.name} | ${d.phone || d.email || ''}`, [d.company, d.units && d.units + ' وحدة', d.package, d.preferredDate].filter(Boolean).join(' | '),
+    `${d.subject || ''} ${d.message || ''}`].map(s => s.trim()).filter(Boolean).join('\n');
+  const r = await Promise.all([postWebhook(process.env.LEAD_WEBHOOK_URL, d), sendWhatsApp(process.env.OWNER_WHATSAPP, txt), sendTelegram(txt)]
+    .map(p => p.catch(() => false)));
+  return r.some(Boolean);
 }

@@ -3,11 +3,13 @@
   const name = document.getElementById('f-name'); if (!name) return;
   const form = name.closest('form'); if (!form) return;
   const val = id => (document.getElementById(id)?.value || '').trim();
-  let msg = form.querySelector('.bsr-msg');
+  let msg = document.getElementById('f-msgout') || form.querySelector('.bsr-msg');
   if (!msg) { msg = document.createElement('p'); msg.className = 'bsr-msg'; msg.setAttribute('aria-live', 'polite'); msg.style.fontWeight = 'bold'; form.appendChild(msg); }
   form.addEventListener('submit', async e => {
     e.preventDefault(); e.stopImmediatePropagation();
-    const d = { type: 'demo', name: val('f-name'), phone: val('f-phone'), units: val('f-units'), fleetType: val('f-type'), message: val('f-msg'), page: location.pathname };
+    const kind = val('f-type');
+    const d = { type: kind === 'support' ? 'support' : 'demo', name: val('f-name'), phone: val('f-phone'), company: val('f-company'), units: val('f-units'), fleetType: kind,
+      package: val('f-pkg'), preferredDate: val('f-date'), message: val('f-msg'), page: location.pathname };
     const ar = document.documentElement.lang !== 'en';
     if (!d.name || !/^(\+?966|0)?5\d{8}$/.test(d.phone.replace(/[\s-]/g, ''))) {
       msg.style.color = '#c62828'; msg.textContent = ar ? 'أدخل الاسم ورقم جوال سعودي صحيح (05XXXXXXXX)' : 'Enter your name and a valid Saudi mobile (05XXXXXXXX)'; return; }

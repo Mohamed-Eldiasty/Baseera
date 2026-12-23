@@ -1,0 +1,54 @@
+# Baseera: Development Roadmap
+
+## ملخص بالعربية
+
+الأولوية: نشر هذه النسخة بأمان، ثم اختيار منصة واحدة، ثم أول جهاز حقيقي (FMC130)، ثم بناء العملاء والصلاحيات.
+
+## 1. Critical: put this branch into use
+
+- [ ] Create the PostgreSQL database and its tables
+- [ ] Set `DATABASE_URL`, `FORWARD_SECRET` and `CRON_SECRET` on Vercel
+- [ ] Add the secret to Traccar's event forwarding address
+- [ ] Try a preview deployment against a test Traccar server
+- [ ] Move old browser records from Settings, on each PC that has them
+- [ ] Make the repository private
+
+## 2. High: one platform, one live device
+
+- [ ] Decide on one platform. Recommendation: keep `platform.html` (individual logins, shared data) and bring over the English version and the best screens from the embedded one, which stays as a demo
+- [ ] Remove sample records from live mode
+- [ ] FMC130: SIM, APN, server address, port 5027, then confirm a real position in Traccar. A device in the field cannot reach a Traccar server at `127.0.0.1`, so it needs a public address
+- [ ] Safer customer accounts (device limit, no vehicle deletion)
+- [ ] Run the tests automatically on every pull request
+
+## 3. High: tenants and roles
+
+- [ ] Tenant, membership and role tables; backend checks for Super Admin, Tenant Admin, Fleet Manager, Maintenance Manager, Dispatcher, Viewer
+- [ ] Move business records to their own tables
+- [ ] Audit log screen
+
+## 4. Medium: fleet, maintenance and analytics
+
+- [ ] Tracking adapter and engine data model (SPN list, units, quality)
+- [ ] Device lifecycle: purchased, in stock, assigned, installed, active, faulty/replaced, retired
+- [ ] Installation photo upload
+- [ ] Tonnage: trips, load, target. **Productivity % = actual tonnage / target tonnage x 100**. Operating hours are reported separately as utilization
+- [ ] Reliability definitions agreed: today availability uses calendar hours (24 a day), not planned working hours
+- [ ] Test FMC650 and VL863 for CAN data before promising it
+
+## 5. Medium: commercial
+
+- [ ] One source for packages and prices
+- [ ] Quotations, contracts, SLA
+- [ ] Billing through a ZATCA-compliant provider
+
+## 6. Regulatory readiness
+
+- [ ] Confirm TGA requirements and data hosting rules with the authority
+- [ ] Obtain the official integration specification, then build the module
+
+## Decisions needed from the owner
+
+1. Which platform continues?
+2. Where will PostgreSQL and Traccar be hosted?
+3. Which legal entity will own the service?
