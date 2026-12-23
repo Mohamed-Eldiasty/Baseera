@@ -23,7 +23,9 @@ export default async function handler(req, res) {
   let stored = null;
   const norm = eventFrom(b);
   if (norm && storeReady()) {
-    try { stored = await transaction(null, t => t.saveEvent(norm)); }
+    try { // the event belongs to the company that has the device in the registry now
+      stored = await transaction(null, async t => t.saveEvent({ ...norm, tenantId: (await t.rows('devices', { traccarId: norm.deviceId }))[0]?.tenantId ?? null }));
+    }
     catch (e) { console.error('event not stored:', e.code || '', e.message); stored = false; }
   }
   const allowed = (process.env.ALERT_TYPES || 'deviceOverspeed,geofenceEnter,geofenceExit,deviceOffline,alarm,maintenance,deviceFuelDrop')

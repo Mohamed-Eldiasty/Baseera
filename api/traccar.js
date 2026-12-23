@@ -43,6 +43,19 @@ export default async function handler(req, res) {
     if (k === 'p') continue;
     (Array.isArray(v) ? v : [v]).forEach(x => qs.append(k, x));
   }
+  // A suspended company reads nothing through here either (positions, reports, events), as in the other routes.
+  // If the store cannot be reached the read goes through: suspension is a business hold, and Traccar still limits what each user sees.
+  if (['GET', 'HEAD'].includes(req.method) && p !== '/session' && p !== '/server' && storeReady()) {
+    const me = await whoIs(B, req);
+    if (me === null) return res.status(502).json({ error: 'Traccar server unreachable' });
+    if (!me) return res.status(401).json({ error: 'Unauthorized' });
+    if (!me.administrator) {
+      let co = null;
+      try { co = await transaction(me.id, t => t.membership(me.id)); }
+      catch (e) { console.error('suspension not checked:', e.message); }
+      if (co?.status === 'suspended') return res.status(403).json({ error: 'حساب الشركة موقوف. تواصل مع إدارة بصيرة' });
+    }
+  }
   // Baseera runs the accounts and vehicles; customers can only change their own areas, alerts and maintenance plans.
   if (!['GET', 'HEAD'].includes(req.method) && p !== '/session') {
     const me = await whoIs(B, req);
@@ -56,9 +69,10 @@ export default async function handler(req, res) {
       }
       const body = typeof req.body === 'string' ? parse(req.body) : req.body;
       const list = Array.isArray(body) ? body : [body];
-      // Links may connect the user's own vehicles to areas, alerts and maintenance plans, never to other users
+      // Links (one or in bulk) may connect the user's own vehicles to areas, alerts and maintenance plans, never to other users
+      const link = p === '/permissions' || p.startsWith('/permissions/');
       const allowed = co?.status !== 'suspended' && canChangeTraccar(roleOf(me, co), p)
-        && (p !== '/permissions' || list.every(x => x && typeof x === 'object' && !('userId' in x) && !('managedUserId' in x)));
+        && (!link || list.every(x => x && typeof x === 'object' && !('userId' in x) && !('managedUserId' in x)));
       if (!allowed) return res.status(403).json({ error: 'غير مصرّح — تواصل مع إدارة بصيرة' });
     }
   }

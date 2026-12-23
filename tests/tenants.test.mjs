@@ -67,10 +67,13 @@ async function suite(t, env) {
     assert.equal((await tenants(admin, { op: 'save', tenant: { id: co, name: 'Company A Group', status: 'active' } })).status, 200);
     assert.equal((await s.call('/api/store', { cookie: disp })).status, 200);
   });
-  await t.test('a user taken out of the company keeps only their own records', async () => {
+  await t.test('a user taken out of the company can only view, and sees none of its records', async () => {
     assert.equal((await tenants(admin, { op: 'member', userId: 5, tenantId: null })).status, 200);
-    assert.deepEqual((await get(disp)).tickets, []);
-    assert.equal((await put(disp, wo('WO-D', 1))).status, 200, 'back to the rules of a single account');
+    const left = await get(disp);
+    assert.deepEqual(left.tickets, []);
+    assert.ok(!left.workOrders.some(x => x.id === 'WO-A' || x.id === 'WO-M'), 'the company\'s work orders stay with the company');
+    assert.equal((await put(disp, wo('WO-D', 1))).status, 403, 'view only, not the wider rules of a single account');
+    assert.equal((await s.call('/api/tenants', { cookie: disp })).json.role, 'viewer');
     assert.deepEqual((await get(a)).tickets.map(x => x.id), ['T-CO'], 'the company keeps its ticket');
   });
   await t.test('the audit log shows company changes, to administrators only', async () => {

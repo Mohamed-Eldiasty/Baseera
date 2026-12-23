@@ -55,9 +55,9 @@ async function suite(t, env) {
     assert.equal((await reg(admin, { op: 'saveDevice', device: { imei: '350000000000030' } })).status, 409);
   });
   await t.test('link matches Traccar devices by IMEI and changes nothing in Traccar', async () => {
-    const r = await ok(admin, { op: 'link' });
+    const before = traccar.seen.length, r = await ok(admin, { op: 'link' });
     assert.deepEqual([r.linked, r.notInTraccar, r.notInRegistry], [2, 1, 0]);
-    assert.ok(!traccar.seen.some(x => !x.startsWith('GET') && x !== 'POST /api/session'), 'only reads');
+    assert.ok(!traccar.seen.slice(before).some(x => !x.startsWith('GET') && x !== 'POST /api/session'), 'only reads');
     assert.deepEqual((await list(admin)).devices.map(d => d.traccarId), [1, 2, null]);
   });
   await t.test('company admins and fleet managers add their own vehicles only', async () => {

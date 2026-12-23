@@ -20,7 +20,7 @@ export default async function handler(req, res) {
     if (req.method !== 'GET') throw new Bad('Method not allowed', 405);
     const me = await whoAmI(req), admin = !!me.administrator;
     const co = admin ? null : await transaction(me.id, t => t.membership(me.id));
-    if (!READERS.includes(roleOf(me, co)) || (!admin && !co)) throw new Bad('غير مصرّح', 403);
+    if (!READERS.includes(roleOf(me, co)) || (!admin && !co?.tenantId)) throw new Bad('غير مصرّح', 403);
     const data = await transaction(me.id, async t => {
       const out = [];
       for (const tenant of await t.tenants(admin ? undefined : co.tenantId))

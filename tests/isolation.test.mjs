@@ -1,0 +1,141 @@
+// A tracking device that moves from one company to another must not take the first company's data with it.
+// Repeats the move step by step and checks every route a company user can reach.
+// Run with: npm test   and   TEST_DATABASE_URL=postgres://... npm test   (creates and replaces a database named baseera_isolation_test)
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { startTraccar, startBaseera, freshDatabase, USERS, DEVICES, POSITIONS } from './helpers.mjs';
+
+async function suite(t, env) {
+  const traccar = await startTraccar();
+  const s = await startBaseera({ TRACCAR_URL: 'http://127.0.0.1:' + traccar.port, FORWARD_SECRET: 'fwd', ...env });
+  t.after(() => { s.stop(); traccar.close(); });
+  const [admin, a, b, disp] = await Promise.all([1, 2, 3, 5].map(s.login));
+  const json = async (cookie, path, body) => { const r = await s.call(path, { cookie, body }); assert.equal(r.status, 200, path + ' ' + JSON.stringify(r.json)); return r.json; };
+  const reg = (cookie, body) => json(cookie, '/api/registry', body);
+  const put = (cookie, changes) => s.call('/api/store', { cookie, body: { op: 'put', changes } });
+  const store = cookie => json(cookie, '/api/store');
+  const day = '2026-12-23', wo = (id, deviceId, cost) => ({ c: 'workOrders', r: { id, deviceId, type: 'BD', status: 'closed', opened: day + 'T06:00:00Z', closed: day + 'T08:00:00Z', downtimeH: 2, cost, desc: 'secret repair note ' + id } });
+  const event = (id, deviceId) => ({ event: { id, type: 'alarm', deviceId, eventTime: day + 'T09:0' + id + ':00Z', attributes: { alarm: 'sos' } }, device: { id: deviceId, name: 'x' }, position: { ...POSITIONS[0], deviceId } });
+  const events = cookie => json(cookie, `/api/vehicles?events=1&from=${day}T00:00:00Z&to=2026-12-24T00:00:00Z`);
+  let coA, coB, dev, truckA, truckB, newTraccarId;
+
+  await t.test('company A has a device in its truck, with records and events', async () => {
+    coA = (await json(admin, '/api/tenants', { op: 'save', tenant: { name: 'Co A' } })).id;
+    coB = (await json(admin, '/api/tenants', { op: 'save', tenant: { name: 'Co B' } })).id;
+    for (const [userId, tenantId, role] of [[2, coA, 'tenant_admin'], [5, coA, 'dispatcher'], [3, coB, 'tenant_admin']])
+      await json(admin, '/api/tenants', { op: 'member', userId, tenantId, role });
+    dev = (await reg(admin, { op: 'saveDevice', device: { imei: '350000000000014', model: 'FMC130' } })).device.id;
+    const sim = (await reg(admin, { op: 'saveSim', sim: { iccid: '8996601234567890123', msisdn: '0550000000' } })).sim.id;
+    await reg(admin, { op: 'attachSim', deviceId: dev, simId: sim });
+    await reg(admin, { op: 'link' });
+    truckA = (await reg(a, { op: 'saveAsset', asset: { name: 'A truck', plate: 'AAA 1111' } })).asset;
+    await reg(admin, { op: 'move', deviceId: dev, to: 'assigned', tenantId: coA });
+    await reg(admin, { op: 'move', deviceId: dev, to: 'installed', assetId: truckA.id, note: 'internal: A pays late' });
+    await reg(admin, { op: 'move', deviceId: dev, to: 'active' });
+    assert.equal((await put(a, [wo('WO-A1', 1, 900), { c: 'loads', r: { id: 'L-A1', deviceId: 1, date: day, tonnage: 30 } },
+      { c: 'inspections', r: { id: 'I-A1', deviceId: 1, by: 'A', date: day, items: [['brakes', false]] } }])).status, 200);
+    assert.equal((await put(admin, [wo('WO-ADM', 1, 50)])).status, 200, 'staff record for A\'s truck');
+    await s.call('/api/events-hook?secret=fwd', { body: event(1, 1) });
+    const mine = await store(a);
+    assert.deepEqual(mine.workOrders.map(x => x.id).sort(), ['WO-A1', 'WO-ADM']);
+    assert.equal((await events(a)).events.length, 1);
+  });
+
+  await t.test('if Traccar refuses the archive, the device does not move', async () => {
+    traccar.devicesReadOnly = true;
+    const r = await s.call('/api/registry', { cookie: admin, body: { op: 'move', deviceId: dev, to: 'in_stock' } });
+    traccar.devicesReadOnly = false;
+    assert.equal(r.status, 502);
+    const d = (await json(admin, '/api/registry')).devices.find(x => x.id === dev);
+    assert.deepEqual([d.status, d.tenantId, d.traccarId], ['active', coA, 1]);
+  });
+
+  await t.test('leaving A keeps A\'s Traccar history as an archive and gives the IMEI a new Traccar device', async () => {
+    const before = traccar.seen.length;
+    const moved = (await reg(admin, { op: 'move', deviceId: dev, to: 'in_stock', note: 'back from A' })).device;
+    newTraccarId = moved.traccarId;
+    assert.ok(newTraccarId && newTraccarId !== 1);
+    const calls = traccar.seen.slice(before);
+    assert.ok(calls.includes('PUT /api/devices/1') && calls.includes('POST /api/devices'), calls.join(', '));
+    assert.match(DEVICES.find(d => d.id === 1).uniqueId, /^350000000000014-archived-\d{12}$/);
+    const fresh = DEVICES.find(d => d.id === newTraccarId);
+    assert.equal(fresh.uniqueId, '350000000000014');
+    assert.equal(fresh.attributes, undefined, 'no alert numbers or customer tags carried over');
+    assert.ok(!USERS[1].devices.includes(newTraccarId), 'company A has no access to the new Traccar device');
+  });
+
+  await t.test('company B gets the device; even with Traccar access to the old id it sees nothing of A', async () => {
+    await reg(admin, { op: 'move', deviceId: dev, to: 'assigned', tenantId: coB });
+    truckB = (await reg(b, { op: 'saveAsset', asset: { name: 'B truck', plate: 'BBB 2222' } })).asset;
+    await reg(admin, { op: 'move', deviceId: dev, to: 'installed', assetId: truckB.id });
+    USERS[2].devices = [2, 1, newTraccarId]; // a staff mistake in Traccar: B also given A's old device
+    USERS[1].devices = [1];
+    await s.call('/api/events-hook?secret=fwd', { body: event(2, newTraccarId) });
+
+    const mine = await store(b);
+    for (const c of ['workOrders', 'inspections', 'loads']) assert.deepEqual(mine[c], [], c);
+    const h = await json(b, '/api/registry?history=' + dev);
+    assert.ok(h.history.length > 0 && h.history.every(x => x.tenantId === coB), 'only B\'s own steps');
+    assert.ok(h.history.every(x => !('note' in x)), 'no staff notes');
+    assert.equal(JSON.stringify(h).includes('8996601234567890123'), false, 'no ICCID');
+    assert.deepEqual((await events(b)).events.map(e => e.deviceId), [newTraccarId], 'only its own events');
+    const an = await json(b, `/api/analytics?from=${day}T00:00:00Z&to=2026-12-24T00:00:00Z`);
+    const old = an.vehicles.find(v => v.deviceId === 1);
+    assert.deepEqual([old.reliability.failures, old.reliability.cost, old.productivity.tonnage ?? 0], [0, 0, 0]);
+  });
+
+  await t.test('company B cannot overwrite or take A\'s records', async () => {
+    assert.equal((await put(b, [wo('WO-A1', 1, 1)])).status, 404);
+    assert.equal((await put(b, [{ ...wo('WO-ADM', newTraccarId, 1) }])).status, 404, 'not by pointing it at its own vehicle either');
+    assert.equal((await put(b, [wo('WO-B1', newTraccarId, 300)])).status, 200);
+  });
+
+  await t.test('company A still sees and edits its own records; never B\'s', async () => {
+    const mine = await store(a);
+    assert.deepEqual(mine.workOrders.map(x => x.id).sort(), ['WO-A1', 'WO-ADM']);
+    assert.equal(mine.workOrders.find(x => x.id === 'WO-A1').cost, 900, 'unchanged');
+    assert.equal((await put(a, [wo('WO-A1', 1, 950)])).status, 200);
+    assert.ok([403, 404].includes((await put(a, [wo('WO-B1', 1, 1)])).status), 'B\'s record id');
+    assert.equal((await store(b)).workOrders.find(x => x.id === 'WO-B1').cost, 300, 'B\'s record unchanged');
+    assert.deepEqual((await events(a)).events.map(e => e.deviceId), [1]);
+  });
+
+  await t.test('company A keeps its records even once its Traccar access to the old device ends', async () => {
+    USERS[1].devices = [];
+    const mine = await store(a);
+    assert.deepEqual(mine.workOrders.map(x => x.id).sort(), ['WO-A1', 'WO-ADM']);
+    assert.deepEqual(mine.loads.map(x => x.id), ['L-A1']);
+    assert.equal((await put(a, [{ ...wo('WO-A1', 1, 960), r: { ...wo('WO-A1', 1, 960).r, desc: 'closed after the contract' } }])).status, 200, 'can still close it');
+    assert.equal((await put(a, [wo('WO-A2', 1, 1)])).status, 403, 'no new records for a vehicle it no longer tracks');
+    USERS[1].devices = [1];
+  });
+  await t.test('a member taken out of the company only views and sees none of the company\'s records', async () => {
+    await json(admin, '/api/tenants', { op: 'member', userId: 5, tenantId: null });
+    assert.equal((await put(disp, [{ c: 'loads', r: { id: 'L-X', deviceId: 1, date: day, tonnage: 1 } }])).status, 403);
+    assert.deepEqual((await store(disp)).workOrders, []);
+    assert.equal((await s.call('/api/traccar?p=/geofences', { cookie: disp, body: { name: 'x', area: 'CIRCLE (1 1, 10)' } })).status, 403);
+    assert.equal((await s.call('/api/registry', { cookie: disp })).json.assets.length, 0);
+    await json(admin, '/api/tenants', { op: 'member', userId: 5, tenantId: coA, role: 'dispatcher' });
+    assert.equal((await put(disp, [{ c: 'loads', r: { id: 'L-X', deviceId: 1, date: day, tonnage: 1 } }])).status, 200, 'back in: dispatcher again');
+  });
+
+  await t.test('links in bulk cannot reach other users', async () => {
+    const r = await s.call('/api/traccar?p=/permissions/bulk', { cookie: a, body: [{ userId: 3, deviceId: 1 }] });
+    assert.equal(r.status, 403);
+    assert.equal((await s.call('/api/traccar?p=/permissions/bulk', { cookie: a, body: [{ managedUserId: 3 }] })).status, 403);
+  });
+
+  await t.test('a suspended company reads nothing, through any route', async () => {
+    await json(admin, '/api/tenants', { op: 'save', tenant: { id: coB, name: 'Co B', status: 'suspended' } });
+    for (const p of ['/devices', '/positions', '/reports/route?deviceId=1&from=2026-12-01T00:00:00Z&to=2026-12-24T00:00:00Z', '/events'])
+      assert.equal((await s.call('/api/traccar?p=' + p.replace('?', '&'), { cookie: b })).status, 403, p);
+    for (const p of ['/api/store', '/api/vehicles', '/api/registry', `/api/analytics?from=${day}T00:00:00Z&to=2026-12-24T00:00:00Z`])
+      assert.equal((await s.call(p, { cookie: b })).status, 403, p);
+    assert.equal((await s.call('/api/traccar?p=/session', { cookie: b })).status, 200, 'can still see who is signed in');
+    assert.equal((await s.call('/api/traccar?p=/positions', { cookie: a })).status, 200, 'other companies are not affected');
+  });
+}
+
+test('isolation: JSON file', t => suite(t, {}));
+test('isolation: PostgreSQL', { skip: !process.env.TEST_DATABASE_URL && 'TEST_DATABASE_URL not set' }, async t =>
+  suite(t, { DATABASE_URL: await freshDatabase(process.env.TEST_DATABASE_URL, 'baseera_isolation_test') }));

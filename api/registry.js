@@ -8,10 +8,12 @@
 //   POST {op:'attachSim', deviceId, simId|null}                       administrator
 //   POST {op:'import', rows:[{imei, model, serial, iccid, msisdn, operator, apn, holder}], status?}   administrator
 //   POST {op:'link'}             administrator: match registry devices to Traccar devices by IMEI (reads Traccar only)
+// When a device leaves a company (back to stock, retired or swapped out), its Traccar device is kept for that company as an
+// archive and the IMEI gets a new, empty Traccar device: see archiveInTraccar.
 import { base, readBody } from './_lib.js';
 import { storeReady, transaction } from './_store.js';
-import { roleOf } from './_roles.js';
-import { Bad, whoAmI, traccarGet, fail } from './_auth.js';
+import { roleOf, companyOf } from './_roles.js';
+import { Bad, whoAmI, traccarGet, traccarRead, traccarSend, fail } from './_auth.js';
 import { id, cleanAsset, cleanDevice, cleanSim, transition, imeiProblem, iccidProblem, ON_ASSET, STATUS_AR, NEXT, clean } from './_registry.js';
 
 const MAX_IMPORT = 3000;
@@ -33,9 +35,9 @@ export default async function handler(req, res) {
   try {
     const me = await whoAmI(req);
     const admin = !!me.administrator;
-    const co = admin ? null : await transaction(me.id, t => t.membership(me.id));
-    if (co?.status === 'suspended') throw new Bad('حساب الشركة موقوف', 403);
-    const role = roleOf(me, co);
+    const m = admin ? null : await transaction(me.id, t => t.membership(me.id));
+    if (m?.status === 'suspended') throw new Bad('حساب الشركة موقوف', 403);
+    const role = roleOf(me, m), co = companyOf(m);
 
     if (req.method === 'GET') {
       const q = req.query || {};
@@ -44,7 +46,9 @@ export default async function handler(req, res) {
         return res.status(200).json(await transaction(me.id, async t => {
           const d = await t.row('devices', deviceId);
           if (!d || (!admin && (!co || d.tenantId !== co.tenantId))) throw new Bad('غير موجود', 404);
-          return { device: admin ? d : forCompany(d), history: await t.rows('device_history', { deviceId }) };
+          const steps = await t.rows('device_history', { deviceId });
+          // A company sees only the steps taken while it had the device, without staff notes (they can name SIMs or other companies)
+          return { device: admin ? d : forCompany(d), history: admin ? steps : steps.filter(h => h.tenantId === co.tenantId).map(({ note, ...h }) => h) };
         }));
       }
       if (admin) return res.status(200).json(await transaction(me.id, async t => ({ role, assets: await t.rows('assets'), devices: await t.rows('devices'), sims: await t.rows('sims'), statuses: STATUS_AR, next: NEXT })));
@@ -106,7 +110,24 @@ async function saveSim({ sim: v = {} }, me) {
 const history = (t, me, d, action, from, to, note) =>
   t.insert('device_history', { deviceId: d.id, actorUserId: me.id, action, fromStatus: from, toStatus: to, tenantId: d.tenantId ?? null, assetId: d.assetId ?? null, note: note || null });
 
-async function move(b, me) {
+// A device that leaves a company must not take that company's tracking history to the next one. Traccar keeps positions,
+// trips, events and reports per Traccar device, so the company's Traccar device stays as it is (its users keep seeing their
+// own history) with the unique id changed so it gets no new data, and the IMEI gets a new Traccar device with no history,
+// no groups, no alert numbers and no users. Retired devices get no new Traccar device.
+// Returns the new Traccar device id (null when retired) and a note for the device history.
+async function archiveInTraccar(req, d, again) {
+  const [old] = await traccarRead(req, `/devices?id=${d.traccarId}`);
+  if (!old) return { traccarId: null, note: `جهاز Traccar رقم ${d.traccarId} غير موجود، فُكّ الربط` };
+  const day = new Date().toISOString().slice(0, 10), stamp = new Date().toISOString().replace(/\D/g, '').slice(0, 12);
+  await traccarSend(req, 'PUT', `/devices/${old.id}`, { ...old, uniqueId: `${old.uniqueId}-archived-${stamp}`, name: `${old.name} (أرشيف ${day})` });
+  if (!again) return { traccarId: null, note: `أُرشف جهاز Traccar رقم ${old.id} للشركة السابقة` };
+  const fresh = await traccarSend(req, 'POST', '/devices', { name: String(old.uniqueId), uniqueId: old.uniqueId, phone: old.phone || null, model: old.model || null, category: old.category || null });
+  return { traccarId: fresh.id, note: `أُرشف جهاز Traccar رقم ${old.id} للشركة السابقة، والجهاز يرسل الآن إلى ${fresh.id}` };
+}
+const leaves = (d, patch) => d.tenantId != null && 'tenantId' in patch && patch.tenantId !== d.tenantId && d.traccarId != null;
+const withNote = (...x) => x.filter(Boolean).join(' — ') || null;
+
+async function move(b, me, req) {
   const deviceId = id(b.deviceId, 'device'), note = clean.str(b.note, 500);
   return transaction(me.id, async t => {
     const d = await t.row('devices', deviceId); if (!d) throw new Bad('غير موجود', 404);
@@ -114,13 +135,15 @@ async function move(b, me) {
     if (b.to === 'assigned') { ctx.tenantId = clean.optId(b.tenantId); if (ctx.tenantId && !(await t.tenants(ctx.tenantId)).length) throw new Bad('الشركة غير موجودة'); }
     if (b.to === 'installed') { const a = clean.optId(b.assetId); ctx.asset = a && await t.row('assets', a); if (a && !ctx.asset) throw new Bad('المركبة غير موجودة'); }
     const { patch, action } = transition(d, b.to, ctx);
-    const after = await t.update('devices', deviceId, patch);
-    await history(t, me, action === 'remove' ? d : after, action, d.status, after.status, note);
+    let archived = null;
+    if (leaves(d, patch)) { archived = await archiveInTraccar(req, d, b.to !== 'retired'); patch.traccarId = archived.traccarId; }
+    const after = await t.update('devices', deviceId, patch).catch(e => { if (archived) console.error('registry: Traccar archived but registry not saved', d.id, d.traccarId, archived.traccarId); throw e; });
+    await history(t, me, action === 'remove' ? d : after, action, d.status, after.status, withNote(note, archived?.note));
     return { ok: true, device: after };
   });
 }
 
-async function replace(b, me) {
+async function replace(b, me, req) {
   const oldId = id(b.oldId, 'device'), newId = id(b.newId, 'device'), note = clean.str(b.note, 500);
   if (oldId === newId) throw new Bad('اختر جهازًا بديلًا مختلفًا');
   return transaction(me.id, async t => {
@@ -129,8 +152,11 @@ async function replace(b, me) {
     if (!ON_ASSET.includes(o.status) || !o.assetId) throw new Bad('الجهاز القديم مش مركّب في مركبة', 409);
     if (!['in_stock', 'assigned'].includes(n.status) || (n.tenantId && n.tenantId !== o.tenantId)) throw new Bad('الجهاز البديل لازم يكون في المخزون أو مخصص لنفس الشركة', 409);
     const sim = b.moveSim !== false && o.simId && !n.simId ? o.simId : null;
-    const freed = await t.update('devices', oldId, { status: 'replaced', assetId: null, tenantId: null, ...(sim ? { simId: null } : {}) });
-    await history(t, me, o, 'replace', o.status, 'replaced', `استُبدل بـ ${n.imei}${note ? ' — ' + note : ''}`);
+    const patch = { status: 'replaced', assetId: null, tenantId: null, ...(sim ? { simId: null } : {}) };
+    const archived = leaves(o, patch) ? await archiveInTraccar(req, o, true) : null;
+    if (archived) patch.traccarId = archived.traccarId;
+    const freed = await t.update('devices', oldId, patch);
+    await history(t, me, o, 'replace', o.status, 'replaced', withNote(`استُبدل بـ ${n.imei}`, note, archived?.note));
     const put = await t.update('devices', newId, { status: 'installed', tenantId: o.tenantId, assetId: o.assetId, ...(sim ? { simId: sim } : {}) });
     await history(t, me, put, 'install', n.status, 'installed', `بدل ${o.imei}${sim ? '، ونُقلت الشريحة' : ''}${note ? ' — ' + note : ''}`);
     return { ok: true, old: freed, device: put };
