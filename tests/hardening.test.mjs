@@ -40,3 +40,17 @@ test('deployment stays within 12 functions, and every rewrite points to one of t
   const cfg = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
   for (const r of cfg.rewrites || []) assert.ok(fns.includes(r.destination.split('?')[0].replace('/api/', '') + '.js'), r.destination);
 });
+
+// The platform's menu, its screens and the server endpoints they call must line up, or a menu item opens a blank page.
+test('every platform menu item has a screen, and the screens call endpoints that exist', async () => {
+  const src = f => readFile(new URL('../' + f, import.meta.url), 'utf8');
+  const app = await src('assets/platform-app.js'), views = (await src('assets/platform-views.js')) + (await src('assets/platform-company.js'));
+  const nav = [...app.match(/const NAV = \[([\s\S]*?)\];/)[1].matchAll(/\['(\w+)'/g)].map(m => m[1]);
+  for (const k of nav) assert.match(views, new RegExp(`V\\.${k} = `), 'screen for ' + k);
+  const html = await src('platform.html'), sw = await src('sw.js');
+  for (const f of ['platform-core', 'platform-views', 'platform-company', 'platform-app']) { assert.ok(html.includes(`/assets/${f}.js`), f); assert.ok(sw.includes(`/assets/${f}.js`), 'offline ' + f); }
+  const { readdir } = await import('node:fs/promises');
+  const fns = (await readdir(new URL('../api/', import.meta.url))).filter(f => !f.startsWith('_')).map(f => f.replace('.js', ''));
+  const rewrites = JSON.parse(await src('vercel.json')).rewrites.map(r => r.source.replace('/api/', ''));
+  for (const [, name] of views.matchAll(/B\.srv\('(\w+)'/g)) assert.ok(fns.includes(name) || rewrites.includes(name), 'endpoint ' + name);
+});

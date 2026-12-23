@@ -51,6 +51,7 @@ async function suite(t, env) {
     [devA, devB, devC] = all.devices.map(d => d.id);
     assert.deepEqual(all.devices.map(d => d.status), ['in_stock', 'in_stock', 'in_stock']);
     assert.equal(all.devices[2].simId, all.sims[0].id);
+    assert.deepEqual(all.next.in_stock, ['assigned', 'faulty', 'retired'], 'the screens offer only allowed lifecycle steps');
     assert.equal((await reg(admin, { op: 'saveDevice', device: { imei: '350000000000030' } })).status, 409);
   });
   await t.test('link matches Traccar devices by IMEI and changes nothing in Traccar', async () => {

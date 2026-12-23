@@ -64,6 +64,13 @@
 - [ ] Confirm TGA requirements and data hosting rules with the authority
 - [ ] Obtain the official integration specification, then build the module
 
+## 7. Screens for phases 3 to 8
+
+- [x] Companies and members with roles, device/SIM/vehicle registry with Excel import and lifecycle steps, live vehicles with engine readings and fault codes (`assets/platform-company.js`)
+- [ ] Maintenance and analytics from `/api/analytics` (replaces the browser's own MTTR maths), daily loads form
+- [ ] Subscriptions and SLA from `/api/accounts`, audit log, readiness checklist
+- [ ] English version of the platform screens (the platform is Arabic only today)
+
 ## Decisions needed from the owner
 
 1. Where will PostgreSQL and Traccar be hosted?

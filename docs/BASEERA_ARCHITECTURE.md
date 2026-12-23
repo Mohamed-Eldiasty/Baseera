@@ -174,6 +174,20 @@ Who does what: Baseera staff (Traccar administrators) manage devices, SIMs and t
 
 **Support SLA**: the server now stamps tickets with `createdAt`, `respondedAt` (the first time staff move it out of "open") and `closedAt` (cleared if reopened). Targets per priority, in calendar hours, default urgent 2 h response / 24 h resolution, high 4 / 48, normal 8 / 72; staff change them with `saveSla`. A ticket closed by the customer before any staff response has no response result. Compliance % counts finished results only; open tickets past their target count as breached.
 
+## Platform screens for the company APIs
+
+`assets/platform-company.js` (loaded after `platform-views.js`) adds three menu items. Each calls the server directly with `B.srv(name)` (`/api/<name>`); `B.api` stays the Traccar proxy.
+
+| Menu item | Endpoint | Who sees it |
+|---|---|---|
+| المركبات وقراءات المحرك | `GET /api/vehicles` | everyone, filtered by the customer picker for staff |
+| سجل الأجهزة والمركبات | `GET/POST /api/registry` | anyone with a company role; import, link and lifecycle steps for staff, vehicles for company admins and fleet managers |
+| الشركات والمستخدمين | `GET/POST /api/tenants` | staff (edit) and company admins (read their members) |
+
+The signed-in user's role comes from `GET /api/tenants` at start (`B.state.role`); without a database the registry and companies items are hidden. The registry's admin `GET` now also returns `next`, the allowed lifecycle steps, so the screen offers only those.
+
+Engine readings are shown as the device sent them: a missing reading stays empty and is never estimated, and an out-of-range value is marked red. In Demo Mode these screens use an in-browser copy built from the demo fleet and show a gold note saying the numbers are simulated and changes stay in the browser.
+
 ## Database
 
 | Table | Purpose |
