@@ -31,3 +31,12 @@ test('sign-in and status hardening', async t => {
     for (const k of ['X-Content-Type-Options', 'X-Frame-Options', 'Referrer-Policy', 'Permissions-Policy']) assert.ok(h.includes(k), k);
   });
 });
+
+// Vercel Hobby deploys at most 12 serverless functions: every api/*.js not starting with "_" is one. A 13th fails the whole deployment.
+test('deployment stays within 12 functions, and every rewrite points to one of them', async () => {
+  const { readdir } = await import('node:fs/promises');
+  const fns = (await readdir(new URL('../api/', import.meta.url))).filter(f => f.endsWith('.js') && !f.startsWith('_'));
+  assert.ok(fns.length <= 12, `${fns.length} functions: ${fns.join(', ')}`);
+  const cfg = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
+  for (const r of cfg.rewrites || []) assert.ok(fns.includes(r.destination.split('?')[0].replace('/api/', '') + '.js'), r.destination);
+});

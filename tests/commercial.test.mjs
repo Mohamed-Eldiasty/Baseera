@@ -81,6 +81,8 @@ async function suite(t, env) {
     assert.equal((await s.call('/api/accounts', { cookie: disp })).status, 403);
     assert.equal((await s.call('/api/accounts', { cookie: a, body: { op: 'billIssue', month: '2026-12' } })).status, 403);
     assert.equal((await s.call('/api/accounts')).status, 401);
+    assert.equal((await s.call('/api/views?view=nope', { cookie: admin })).status, 404);
+    assert.equal((await s.call('/api/views?view=accounts', { cookie: admin })).status, 200, 'the function the paths are rewritten to');
     const mine = (await s.call('/api/accounts', { cookie: a })).json;
     assert.deepEqual(mine.companies.map(c => c.name), ['Co A']); assert.equal(mine.totals, undefined);
     const c = mine.companies[0];

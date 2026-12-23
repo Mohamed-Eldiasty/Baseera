@@ -155,6 +155,8 @@ Who does what: Baseera staff (Traccar administrators) manage devices, SIMs and t
 
 ## Commercial (phase 7)
 
+> `/api/analytics`, `/api/accounts` and `/api/readiness` are served by one function, `api/views.js`, through rewrites in `vercel.json`, because Vercel's Hobby plan deploys at most 12 functions (every `api/*.js` not starting with `_`). A test fails if a 13th is added. A new endpoint goes into `views.js` as another view.
+
 `/api/accounts` covers company subscriptions, the monthly billing run, onboarding progress and support SLA. Staff (Traccar administrators) see every company and run billing; a company admin (`tenant_admin`) sees only their own company, read only.
 
 **Subscriptions** (table `subscriptions`): one live subscription per company (others are cancelled history). Fields: plan (from the existing plans list), cycle (monthly, quarterly, yearly), status (trial, active, past_due, suspended, cancelled), unit price per vehicle per month before VAT (empty = the plan's price), vehicle limit, start and end dates, trial end. Statuses are set by staff; nothing changes them by itself. A trial whose end date passed is flagged (`trialEnded`) and is never billed until staff switch it to active.
