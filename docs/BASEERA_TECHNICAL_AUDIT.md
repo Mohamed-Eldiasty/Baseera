@@ -8,13 +8,13 @@ Date: 23 December 2026. Base commit: `9c4c4c0`. Branch: `claude/stabilization-an
 - أُغلقت ثلاث ثغرات: تنبيهات بلا كلمة سر، تخطي مسارات Traccar، وتقرير شهري مفتوح.
 - نموذج التواصل في الصفحة الرئيسية لم يكن يرسل أي شيء للشركة. تم إصلاحه.
 - يوجد منصتان مختلفتان في المشروع (واحدة داخل `index.html` وأخرى في `platform.html`). يجب اختيار واحدة.
-- لم يُختبر أي شيء على خادم Traccar حقيقي أو على Vercel أو على جهاز GPS.
+- اختُبرت الحسابات على Traccar 6.18.1 حقيقي (نسخة اختبار مؤقتة). لم يُختبر خادمك أنت ولا Vercel ولا جهاز GPS.
 
 ## How this was checked
 
-Server code was read in full. The platform code and the embedded platform's live-data path were read; the rest of the embedded platform (about 2,500 lines) was sampled and opened screen by screen. API tests ran against a stand-in for Traccar and a real PostgreSQL 16. The platform was opened in Chrome as administrator, as two customers, and in demo mode.
+Server code was read in full. The platform code and the embedded platform's live-data path were read; the rest of the embedded platform (about 2,500 lines) was sampled and opened screen by screen. API tests ran against a stand-in for Traccar and a real PostgreSQL 16. Customer accounts were then tested in Chrome against a temporary, real Traccar 6.18.1 server with simulated positions. The platform was opened in Chrome as administrator, as two customers, and in demo mode.
 
-**Not checked:** a real Traccar server, the Vercel deployment and its settings, WhatsApp/Telegram delivery, any GPS device, CAN/J1939 data.
+**Not checked:** the owner's own Traccar server and its data, the Vercel deployment and its settings, WhatsApp/Telegram delivery, any GPS device, CAN/J1939 data.
 
 ## Inventory
 
@@ -41,8 +41,8 @@ Status: **Fixed** means changed and tested on this branch.
 | 7 | High | Customers could open the billing and company-settings screens and edit them in their browser | Fixed on screen and on the server |
 | 8 | High | Platform B, live mode, shows sample records (6 customers, 12,410 SAR monthly revenue, 3 work orders) | Partly fixed: a clear notice is shown. The records should be removed |
 | 9 | High | Platform B, live mode: one `DASHBOARD_KEY` shows every vehicle to whoever holds it | Open. Never give it to a customer |
-| 10 | High | Two platforms with separate data and features | Open: decision needed |
-| 11 | High | Customer accounts are created with unlimited devices and can delete vehicles together with their history | Open |
+| 10 | High | Two platforms with separate data and features | Decided: `platform.html` continues. The embedded one becomes a demo |
+| 11 | High | Customer accounts were created with unlimited devices and could delete vehicles together with their history | Fixed: new accounts are locked, older ones are flagged with a lock button, and the server refuses these changes |
 | 12 | High | Invoices can be issued with no VAT number (the QR then holds zeros). Legal compliance is not verified | Open: do not use for real invoices |
 | 13 | Medium | `start-local.bat` served only the home page and `/api/fleet` | Fixed |
 | 14 | Medium | Demo and real records shared the same browser storage | Fixed |
@@ -51,8 +51,10 @@ Status: **Fixed** means changed and tested on this branch.
 | 17 | Medium | Truck productivity by tonnage does not exist in live data | Open |
 | 18 | Medium | Platform A has no English version | Open |
 | 19 | Medium | Packages differ: three on `pricing.html`, four on the home page, and separate prices in the platform | Open |
-| 20 | Medium | No automated tests | Fixed for the API: 27 checks. No CI yet |
+| 20 | Medium | No automated tests | Fixed for the API: 31 checks. No CI yet |
 | 21 | Low | `/api/status` publishes the number of devices | Open |
+| 23 | High | The administrator did not see vehicles that a customer had added | Fixed: linked at sign-in |
+| 24 | Medium | Traccar errors sent internal Java details to the browser | Fixed |
 | 22 | Low | Map error (`_leaflet_pos`) when switching quickly between map screens in platform B | Open |
 
 ## Regulatory wording

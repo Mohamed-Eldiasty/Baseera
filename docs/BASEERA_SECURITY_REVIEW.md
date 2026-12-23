@@ -14,6 +14,7 @@
 | Input | Each field is on an allowed list with a type and length. Batches save completely or not at all |
 | Invoices | Administrator only. Amounts are calculated on the server and cannot change after issue. Ownership uses the account id, because customers can rename themselves |
 | Website forms | 20 submissions per visitor per hour when the database is set |
+| Customers | Only administrators can change vehicles, links and accounts, or send commands |
 | Local server | Serves site files only: no scripts, data, or project files |
 
 The tests cover one company reading, editing, or taking over another company's records.
@@ -22,12 +23,11 @@ The tests cover one company reading, editing, or taking over another company's r
 
 1. **Make the GitHub repository private.** It is public today.
 2. Retire the shared `DASHBOARD_KEY` live mode, or keep it strictly internal.
-3. Create customer accounts with a device limit and without the right to delete vehicles.
-4. Stop customers from setting alert WhatsApp numbers freely: messages are sent on Baseera's account.
-5. Confirm on the real Traccar server that a customer account sees only its own vehicles, users and notifications.
-6. Limit repeated sign-in attempts, and shorten the 30-day session.
-7. Set up database backups and test restoring one.
-8. Complete the privacy policy with a lawyer: retention period, contact details, hosting location, driver notification.
+3. In the Customers screen, lock every older account marked "يقدر يعدّل المركبات".
+4. Keep Traccar's own web page closed to customers. There, even a locked account can still detach itself from a vehicle.
+5. Limit repeated sign-in attempts, and shorten the 30-day session.
+6. Set up database backups and test restoring one.
+7. Complete the privacy policy with a lawyer: retention period, contact details, hosting location, driver notification.
 
 ## Later
 

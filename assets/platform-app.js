@@ -9,14 +9,26 @@
 
   function shell() {
     document.body.innerHTML = `<div class="app"><aside class="side" id="side"><div class="brand"><img src="/icons/icon-192.png" alt=""><div><b>بصيرة</b><small>Baseera Fleet</small></div></div>
-      <nav>${NAV.filter(n => n[0] !== 'customers' || B.state.user?.administrator).map(([k, i, t]) => `<a href="#${k}" data-k="${k}"><span>${i}</span>${t}</a>`).join('')}</nav>
+      <nav>${NAV.filter(n => !['customers', 'onboard'].includes(n[0]) || B.isAdmin()).map(([k, i, t]) => `<a href="#${k}" data-k="${k}"><span>${i}</span>${t}</a>`).join('')}</nav>
       <div class="side-f">${B.demo ? '<span class="tag warn">وضع تجريبي</span>' : ''}<button type="button" class="btn ghost sm" id="logout">تسجيل الخروج</button></div></aside>
-      <main><header class="top"><button type="button" class="burger" id="burger" aria-label="القائمة">☰</button><h2 id="title"></h2><span class="grow"></span>
+      <main><header class="top"><button type="button" class="burger" id="burger" aria-label="القائمة">☰</button><h2 id="title"></h2><span class="grow"></span>${B.isAdmin() ? '<label class="cust"><span>العميل</span><select id="cust" aria-label="عرض بيانات عميل"></select></label>' : ''}
       <span class="muted" id="upd" aria-live="polite"></span><span class="user">${B.esc(B.state.user?.name || '')}</span></header><div id="view" class="view"></div></main></div>`;
     $('#logout').onclick = () => B.logout();
+    if ($('#cust')) $('#cust').onchange = e => B.pickCustomer(e.target.value);
     $('#burger').onclick = () => $('#side').classList.toggle('open');
     $('#side').addEventListener('click', e => { if (e.target.closest('a')) $('#side').classList.remove('open'); });
   }
+
+  B.fillCustomers = function () {
+    const s = $('#cust'); if (!s) return;
+    s.innerHTML = `<option value="">كل العملاء (${B.state.all.length})</option>${B.state.customers.map(c => `<option value="${c.id}">${B.esc(c.user.name)} (${c.ids.size})</option>`).join('')}<option value="none">مركبات غير موزعة (${B.state.all.filter(d => !B.ownersOf(d.id).length).length})</option>`;
+    s.value = B.state.cust ?? ''; s.classList.toggle('on', B.state.cust !== null);
+  };
+  B.pickCustomer = function (v, view) {
+    B.state.cust = v === '' || v === null ? null : v === 'none' ? 'none' : +v; try { sessionStorage.setItem('bsr_cust', B.state.cust ?? ''); } catch {}
+    B.applyScope(); B.fillCustomers();
+    if (view && location.hash !== '#' + view) location.hash = view; else route();
+  };
 
   async function route() {
     const [k0, qs] = location.hash.slice(1).split('?'); const k = NAV.some(n => n[0] === k0) ? k0 : 'dash';
@@ -31,13 +43,16 @@
   }
 
   async function tick() {
-    try { await B.refresh(); if (B.store.remote && B.store.loaded && B.store.changes().length) B.store.flush(); $('#upd').textContent = 'تحديث ' + new Date().toLocaleTimeString('ar-SA-u-nu-latn'); V.onTick?.(); }
-    catch (e) { $('#upd').textContent = '⚠️ ' + e.message; }
+    try { await B.refresh(); if (B.store.remote && B.store.loaded && B.store.changes().length) B.store.flush(); if ($('#upd')) $('#upd').textContent = 'تحديث ' + new Date().toLocaleTimeString('ar-SA-u-nu-latn'); V.onTick?.(); }
+    catch (e) { if ($('#upd')) $('#upd').textContent = '⚠️ ' + e.message; }
   }
 
   async function start(user) {
     B.state.user = user; await B.store.init(); shell();
-    try { await B.refresh(); B.state.geofences = await B.api('/geofences').catch(() => []); } catch (e) { B.toast(e.message, 1); }
+    B.state.customers = []; B.state.cust = null;
+    if (B.isAdmin()) { let v = null; try { v = sessionStorage.getItem('bsr_cust'); } catch {} B.state.cust = !v ? null : v === 'none' ? 'none' : +v || null;
+      try { await B.loadCustomers(); } catch (e) { B.state.cust = null; B.toast('تعذّر تحميل العملاء: ' + e.message, 1); } }
+    try { await B.refresh(); B.fillCustomers(); B.state.geofences = await B.api('/geofences').catch(() => []); } catch (e) { B.toast(e.message, 1); }
     window.addEventListener('hashchange', route); route();
     clearInterval(B.state.timer); B.state.timer = setInterval(tick, 10000);
   }
@@ -45,7 +60,7 @@
   B.logout = async function (expired) {
     clearInterval(B.state.timer);
     if (!B.demo && !expired) await B.api('/session', { method: 'DELETE' }).catch(() => {});
-    B.demo = false; B.store.mode = 'local'; B.store.synced = new Map(); B.store.rev++; B.store.data = B.store.defaults({}); sessionStorage.removeItem('bsr_demo'); login(expired ? 'انتهت الجلسة، سجّل الدخول مرة أخرى' : '');
+    B.demo = false; B.store.mode = 'local'; B.store.synced = new Map(); B.store.rev++; B.store.data = B.store.defaults({}); sessionStorage.removeItem('bsr_demo'); sessionStorage.removeItem('bsr_cust'); login(expired ? 'انتهت الجلسة، سجّل الدخول مرة أخرى' : '');
   };
 
   function login(msg) {
@@ -55,7 +70,7 @@
       <button class="btn" type="submit">دخول</button><button type="button" class="btn ghost" id="demo">تجربة المنصة ببيانات تجريبية</button><p id="lg-m" class="err" aria-live="polite">${B.esc(msg || '')}</p></form></div>`;
     $('#lg').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target); $('#lg-m').textContent = '';
       try { const u = await B.api('/session', { method: 'POST', body: { email: f.get('email'), password: f.get('password') } }); start(u); }
-      catch (err) { $('#lg-m').textContent = /401|Unauthorized/i.test(err.message) ? 'البريد أو كلمة المرور غير صحيحة' : /TRACCAR_URL|503/.test(err.message) ? 'الخادم غير مُعدّ بعد — جرّب الوضع التجريبي' : 'تعذّر الاتصال: ' + err.message; } };
+      catch (err) { $('#lg-m').textContent = /401|Unauthorized/i.test(err.message) ? 'البريد أو كلمة المرور غير صحيحة' : /غير مصرّح/.test(err.message) ? 'هذا الحساب موقوف. تواصل مع إدارة بصيرة' : /TRACCAR_URL|503/.test(err.message) ? 'الخادم غير مُعدّ بعد — جرّب الوضع التجريبي' : 'تعذّر الاتصال: ' + err.message; } };
     $('#demo').onclick = () => { B.demo = true; sessionStorage.setItem('bsr_demo', '1'); B.api('/session').then(start); };
   }
 

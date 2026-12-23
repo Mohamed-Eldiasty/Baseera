@@ -35,6 +35,19 @@ Website forms -> /api/lead -> PostgreSQL + webhook / WhatsApp / Telegram
 
 View-only accounts can open tickets but cannot change other records.
 
+## Customers
+
+Each customer has a separate account. Baseera staff (administrators) manage everything and choose, from the top bar, whether to see all customers, one customer, or vehicles not assigned to anyone. The choice filters vehicles, map, maintenance, invoices and tickets. Geofences and alert rules are not filtered yet.
+
+| Action | Customer | Administrator |
+|---|---|---|
+| Add, edit, delete, or link vehicles | No | Yes |
+| Create or edit accounts | No | Yes |
+| Send commands to devices | No | Through Traccar (no Baseera screen) |
+| Own geofences, alert rules, maintenance plans | Yes (not view-only) | Yes |
+
+`/api/traccar` enforces this on every change, and the account itself is locked in Traccar (`deviceReadonly`, no sub-users).
+
 ## Database
 
 | Table | Purpose |

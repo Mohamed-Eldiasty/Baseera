@@ -233,13 +233,52 @@ B.api = async function (path, { method = 'GET', query, body } = {}) {
 })();
 
 /* ---------- Shared state ---------- */
-B.state = { user: null, devices: [], positions: {}, geofences: [], maintenance: [], timer: null };
+B.state = { user: null, all: [], devices: [], positions: {}, geofences: [], maintenance: [], customers: [], cust: null, timer: null };
+B.isAdmin = () => !!B.state.user?.administrator;
+/* state.all = every vehicle; state.devices = the ones on screen (all, one customer, or not assigned to anyone) */
 B.refresh = async function () {
-  const [devs, pos] = await Promise.all([B.api('/devices'), B.api('/positions')]);
-  B.state.devices = devs.sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  const [devs, pos] = await Promise.all([B.api('/devices', B.isAdmin() && !B.demo ? { query: { all: true } } : {}), B.api('/positions')]);
+  B.state.all = devs.sort((a, b) => a.name.localeCompare(b.name, 'ar'));
   B.state.positions = Object.fromEntries(pos.map(p => [p.deviceId, p]));
+  B.applyScope();
 };
-B.dev = id => B.state.devices.find(d => d.id === +id);
+
+/* ---------- Customers: each customer has a separate account; the administrator sees all or one ---------- */
+B.loadCustomers = async function () {
+  if (!B.isAdmin()) return;
+  if (!B.demo) { // a vehicle added outside this screen is not visible to the administrator until it is linked
+    const [all, own] = await Promise.all([B.api('/devices', { query: { all: true } }), B.api('/devices')]), have = new Set(own.map(d => d.id));
+    for (const d of all) if (!have.has(d.id)) await B.api('/permissions', { method: 'POST', body: { userId: B.state.user.id, deviceId: d.id } });
+  }
+  const users = (await B.api('/users')).filter(u => !u.administrator);
+  B.state.customers = (await Promise.all(users.map(async user => ({ id: user.id, user, ids: new Set((await B.api('/devices', { query: { userId: user.id } })).map(d => d.id)) }))))
+    .sort((a, b) => a.user.name.localeCompare(b.user.name, 'ar'));
+  if (B.state.cust !== null && B.state.cust !== 'none' && !B.customer()) B.state.cust = null;
+};
+B.customer = (id = B.state.cust) => B.state.customers.find(c => c.id === id);
+B.ownersOf = id => B.state.customers.filter(c => c.ids.has(id));
+B.inScope = deviceId => { const c = B.state.cust; return c === null ? true : c === 'none' ? !B.ownersOf(deviceId).length : !!B.customer()?.ids.has(deviceId); };
+B.applyScope = () => { B.state.devices = B.state.all.filter(d => B.inScope(d.id)); };
+/* Records of one collection, limited to the selected customer */
+B.scoped = function (name) {
+  const l = B.store.data[name], c = B.state.cust; if (c === null) return l;
+  const owner = { tickets: 'userId', invoices: 'customerUserId' }[name]; if (!owner) return l.filter(r => B.inScope(r.deviceId));
+  return l.filter(r => c === 'none' ? !B.customer(r[owner]) : r[owner] === c);
+};
+B.link = async function (c, deviceId, on) {
+  if (c.ids.has(deviceId) === on) return;
+  await B.api('/permissions', { method: on ? 'POST' : 'DELETE', body: { userId: c.id, deviceId } });
+  c.ids[on ? 'add' : 'delete'](deviceId);
+};
+/* The "customer" field of a vehicle decides which account sees it */
+B.assign = async function (d, before) {
+  const name = d.attributes?.customer || ''; if (before !== undefined && before === name) return;
+  for (const c of B.state.customers) {
+    if (name && c.user.name === name) await B.link(c, d.id, true);
+    else if (before && c.user.name === before) await B.link(c, d.id, false);
+  }
+};
+B.dev = id => B.state.all.find(d => d.id === +id);
 B.pos = id => B.state.positions[id];
 B.status = d => {
   const p = B.pos(d.id);

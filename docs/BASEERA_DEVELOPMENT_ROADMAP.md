@@ -2,7 +2,7 @@
 
 ## ملخص بالعربية
 
-الأولوية: نشر هذه النسخة بأمان، ثم اختيار منصة واحدة، ثم أول جهاز حقيقي (FMC130)، ثم بناء العملاء والصلاحيات.
+الأولوية: نشر هذه النسخة بأمان، ثم توحيد العمل على platform.html، ثم أول جهاز حقيقي (FMC130)، ثم بناء العملاء والصلاحيات.
 
 ## 1. Critical: put this branch into use
 
@@ -15,10 +15,13 @@
 
 ## 2. High: one platform, one live device
 
-- [ ] Decide on one platform. Recommendation: keep `platform.html` (individual logins, shared data) and bring over the English version and the best screens from the embedded one, which stays as a demo
+- [x] One platform: `platform.html`
+- [x] Separate customer accounts, customer switcher, locked vehicles
+- [ ] Bring over the English version and the best screens from the embedded platform, which stays as a demo
+- [ ] Several users under one company, sharing tickets and invoices
+- [ ] Filter geofences and alert rules by customer
 - [ ] Remove sample records from live mode
 - [ ] FMC130: SIM, APN, server address, port 5027, then confirm a real position in Traccar. A device in the field cannot reach a Traccar server at `127.0.0.1`, so it needs a public address
-- [ ] Safer customer accounts (device limit, no vehicle deletion)
 - [ ] Run the tests automatically on every pull request
 
 ## 3. High: tenants and roles
@@ -49,6 +52,5 @@
 
 ## Decisions needed from the owner
 
-1. Which platform continues?
-2. Where will PostgreSQL and Traccar be hosted?
-3. Which legal entity will own the service?
+1. Where will PostgreSQL and Traccar be hosted?
+2. Which legal entity will own the service?

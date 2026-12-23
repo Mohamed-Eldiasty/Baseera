@@ -60,6 +60,12 @@ async function suite(t, env) {
     await put(admin, { c: 'invoices', r: { ...v, total: 5, paid: true } });
     const now = (await get(admin)).invoices.find(x => x.no === v.no); assert.deepEqual([now.total, now.paid], [258.75, true]);
   });
+  await t.test('the administrator can bill an account by id and open a ticket for a customer', async () => {
+    const r = await s.call('/api/store', { cookie: admin, body: invoice('any name', { customerUserId: 3 }) }); assert.deepEqual([r.json.invoice.customer, r.json.invoice.customerUserId], ['Company B', 3]);
+    assert.equal((await s.call('/api/store', { cookie: admin, body: invoice('x', { customerUserId: 99 }) })).status, 400);
+    await put(admin, ticket('T-FOR-B', { userId: 3 })); await put(a, ticket('T-SPOOF', { userId: 3 }));
+    assert.deepEqual((await get(b)).tickets.map(x => x.id), ['T-FOR-B']);
+  });
   await t.test('settings and plans: administrator only; customers see only their own plan', async () => {
     const plans = { c: 'customerPlans', r: { 2: 'pro', 3: 'basic' } };
     assert.equal((await put(a, plans)).status, 403);
@@ -122,6 +128,16 @@ test('endpoints are closed by default', async t => {
       assert.equal((await open.call('/api/traccar?p=' + encodeURIComponent(p))).status, 400, p);
     assert.equal(traccar.seen.length, n);
     assert.equal((await open.call('/api/traccar?p=/devices', { cookie: await open.login(2) })).json.length, 1);
+  });
+  await t.test('customers cannot change vehicles, accounts or links; the administrator can', async () => {
+    const a = await open.login(2), v = await open.login(4), adm = await open.login(1), w = (cookie, method, p, body = {}) => open.call('/api/traccar?p=' + p, { cookie, method, body }).then(r => r.status);
+    for (const [m, p, b] of [['DELETE', '/devices/1'], ['PUT', '/devices/1'], ['POST', '/devices'], ['PUT', '/users/2'], ['POST', '/users'], ['POST', '/commands/send'], ['DELETE', '/permissions', { userId: 2, deviceId: 1 }],
+      ['POST', '/permissions', [{ deviceId: 1, geofenceId: 1 }, { userId: 2, deviceId: 2 }]], ['PUT', '/server']]) { assert.equal(await w(a, m, p, b), 403, m + p); assert.notEqual(await w(adm, m, p, b), 403, 'admin ' + m + p); }
+    for (const [p, b] of [['/geofences'], ['/notifications'], ['/permissions', { deviceId: 1, geofenceId: 1 }]]) { assert.equal(await w(a, 'POST', p, b), 200, p); assert.equal(await w(v, 'POST', p, b), 403, 'view-only ' + p); }
+    assert.equal(await w('', 'POST', '/geofences'), 401);
+  });
+  await t.test('Traccar internals never reach the browser', async () => {
+    const r = await open.call('/api/traccar?p=/statistics', { cookie: await open.login(2) }); assert.equal(r.status, 403); assert.ok(!/java|Security/.test(r.text));
   });
   await t.test('a request that reached nobody is reported as failed', async () => {
     const s = await startBaseera({ ...T, BASEERA_STORE_FILE: '/dev/null/x' }); t.after(() => s.stop());

@@ -8,6 +8,13 @@ const ALLOWED = ['/session', '/server', '/devices', '/positions', '/reports', '/
 
 const SECURE = process.env.BASEERA_LOCAL ? '' : ' Secure;'; // local server runs on http://localhost
 
+const parse = s => { try { return JSON.parse(s); } catch { return null; } };
+// The signed-in Traccar user, undefined if there is none, null if Traccar cannot be reached
+async function whoIs(B, req) {
+  try { const r = await fetch(B + '/session', { headers: sessionHeaders(req), signal: AbortSignal.timeout(10000) }); return r.ok ? await r.json() : undefined; }
+  catch { return null; }
+}
+
 export default async function handler(req, res) {
   const B = base();
   if (!B) return res.status(503).json({ error: 'TRACCAR_URL is not configured on Vercel' });
@@ -21,6 +28,19 @@ export default async function handler(req, res) {
   for (const [k, v] of Object.entries(req.query)) {
     if (k === 'p') continue;
     (Array.isArray(v) ? v : [v]).forEach(x => qs.append(k, x));
+  }
+  // Baseera runs the accounts and vehicles; customers can only change their own areas, alerts and maintenance plans.
+  if (!['GET', 'HEAD'].includes(req.method) && p !== '/session') {
+    const me = await whoIs(B, req);
+    if (me === null) return res.status(502).json({ error: 'Traccar server unreachable' });
+    if (!me) return res.status(401).json({ error: 'Unauthorized' });
+    if (!me.administrator) {
+      const body = typeof req.body === 'string' ? parse(req.body) : req.body;
+      const list = Array.isArray(body) ? body : [body];
+      const allowed = ['/geofences', '/notifications', '/maintenance'].some(a => p === a || p.startsWith(a + '/'))
+        || (p === '/permissions' && list.every(x => x && typeof x === 'object' && !('userId' in x) && !('managedUserId' in x)));
+      if (!allowed || me.readonly) return res.status(403).json({ error: 'غير مصرّح — تواصل مع إدارة بصيرة' });
+    }
   }
   const url = B + p + (qs.toString() ? '?' + qs : '');
   const headers = { ...sessionHeaders(req), Accept: req.headers.accept || 'application/json' };
@@ -49,6 +69,13 @@ export default async function handler(req, res) {
     res.setHeader('Set-Cookie', `bsr_sid=; Path=/; HttpOnly;${SECURE} SameSite=Lax; Max-Age=0`);
   }
 
+  if (!r.ok) { // Traccar answers errors with internal Java details: keep them in the server log
+    const why = (await r.text().catch(() => '')).split('\n')[0].slice(0, 300);
+    const denied = /SecurityException/.test(why), dup = /unique|duplicate/i.test(why);
+    if (r.status !== 401 && r.status !== 404) console.error('traccar', req.method, p, r.status, why);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(denied ? 403 : r.status).json({ error: r.status === 401 ? 'Unauthorized' : denied ? 'غير مصرّح' : dup ? 'القيمة مسجّلة مسبقًا (البريد أو IMEI)' : 'رفض خادم التتبع الطلب (' + r.status + ')' });
+  }
   res.status(r.status);
   const ct = r.headers.get('content-type'); if (ct) res.setHeader('Content-Type', ct);
   const cd = r.headers.get('content-disposition'); if (cd) res.setHeader('Content-Disposition', cd);

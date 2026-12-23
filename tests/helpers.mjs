@@ -32,6 +32,7 @@ export async function startTraccar() {
     if (!me) return send(401, {});
     if (u.pathname === '/api/devices') return send(200, DEVICES.filter(d => me.devices.includes(d.id)));
     if (u.pathname === '/api/users') return send(200, me.administrator ? USERS.map(pub) : [pub(me)]);
+    if (u.pathname === '/api/statistics') { res.writeHead(400, { 'Content-Type': 'text/plain' }); return res.end('java.lang.SecurityException: Administrator access required\n\tat org.traccar.X'); }
     send(200, []);
   });
   server.hooks = []; server.seen = seen; server.port = await listen(server); return server;

@@ -50,7 +50,9 @@ async function traccar(req, path) {
 // Invoices are tied to the customer's account id: customers can rename themselves, so a name is not proof of ownership.
 async function ownerFinder(req) {
   const users = (await traccar(req, '/users')).filter(u => !u.administrator);
-  return name => { const m = users.filter(u => u.name === name); return m.length === 1 ? m[0].id : null; };
+  const byName = name => { const m = users.filter(u => u.name === name); return m.length === 1 ? m[0].id : null; };
+  byName.id = id => users.find(u => u.id === id);
+  return byName;
 }
 
 export default async function handler(req, res) {
@@ -99,11 +101,11 @@ async function put(changes, me, admin, mine) {
     if (c === 'invoices') return { c, r: { no: ident(x.r?.no), paid: !!x.r?.paid } };
     if (!Object.hasOwn(CLEAN, c)) throw new Bad('unknown collection');
     if (!x.r) throw new Bad('missing record');
-    return { c, r: CLEAN[c](x.r) };
+    return { c, r: CLEAN[c](x.r), forUser: c === 'tickets' && admin && Number.isInteger(x.r.userId) ? x.r.userId : null };
   });
   const fresh = [];
   await transaction(me.id, async t => {
-    for (const { c, r } of list) {
+    for (const { c, r, forUser } of list) {
       const single = SINGLES.includes(c);
       if (!admin && (single || c === 'invoices')) throw new Bad('للمدير فقط', 403);
       const prev = single ? await t.get('config', c) : await t.get(c, r.no || r.id);
@@ -117,7 +119,7 @@ async function put(changes, me, admin, mine) {
         if (!prev) throw new Bad('invoice not found', 404);
         await t.set(c, r.no, { ...prev, paid: r.paid }, { owner: prev.customerUserId }, prev);
       } else if (c === 'tickets') {
-        r.userId = prev ? prev.userId ?? null : me.id; if (!prev) fresh.push(r);
+        r.userId = prev ? prev.userId ?? null : forUser ?? me.id; if (!prev) fresh.push(r);
         await t.set(c, r.id, r, { owner: r.userId }, prev);
       } else await t.set(c, r.id, r, { device: r.deviceId }, prev);
     }
@@ -128,7 +130,11 @@ async function put(changes, me, admin, mine) {
 
 async function issue(input, req, me) {
   const v = { ...cleanInvoice(input), paid: false };
-  v.customerUserId = (await ownerFinder(req))(v.customer);
+  const find = await ownerFinder(req);
+  if (input.customerUserId != null) { // chosen from the customer list: the account decides the name
+    const u = find.id(input.customerUserId); if (!u) throw new Bad('حساب العميل غير موجود');
+    v.customerUserId = u.id; v.customer = str(u.name, 160);
+  } else v.customerUserId = find(v.customer);
   return transaction(me.id, async t => { // number and invoice are stored together: no gaps, no duplicates
     for (;;) {
       const inv = { no: 'INV-' + new Date().getFullYear() + '-' + String(await t.next('invoice')).padStart(5, '0'), ...v };
