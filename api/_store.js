@@ -8,6 +8,23 @@ import { dirname } from 'node:path';
 const dbUrl = () => process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
 const file = () => process.env.BASEERA_STORE_FILE || '';
 export const storeReady = () => !!(dbUrl() || file());
+// Registry tables (db/migrations/004). Only these columns are ever read or written.
+// type: id = bigint read as a number, date = 'YYYY-MM-DD', time = ISO timestamp, text/int as they are.
+export const REGISTRY = {
+  assets: { tenantId: 'id', kind: 'text', name: 'text', plate: 'text', vin: 'text', make: 'text', model: 'text', year: 'int', category: 'text', status: 'text', notes: 'text' },
+  sims: { iccid: 'text', msisdn: 'text', operator: 'text', apn: 'text', holder: 'text', status: 'text', renewalDate: 'date', notes: 'text' },
+  devices: { imei: 'text', model: 'text', serial: 'text', firmware: 'text', status: 'text', tenantId: 'id', assetId: 'id', simId: 'id', traccarId: 'id',
+    purchasedAt: 'date', warrantyUntil: 'date', notes: 'text' },
+  device_history: { deviceId: 'id', at: 'time', actorUserId: 'id', action: 'text', fromStatus: 'text', toStatus: 'text', tenantId: 'id', assetId: 'id', note: 'text' },
+};
+const UNIQUE = { devices: ['imei', 'simId', 'traccarId'], sims: ['iccid'] };
+const snake = k => k.replace(/[A-Z]/g, c => '_' + c.toLowerCase());
+const selectList = table => ['id::int AS id', ...Object.entries(REGISTRY[table]).map(([k, ty]) =>
+  ty === 'id' ? `${snake(k)}::int AS "${k}"` : ty === 'date' ? `${snake(k)}::text AS "${k}"` : `${snake(k)} AS "${k}"`)].join(', ');
+const fromRow = r => { for (const k in r) if (r[k] instanceof Date) r[k] = r[k].toISOString(); return r; };
+const checkTable = t => { if (!Object.hasOwn(REGISTRY, t)) throw new Error('unknown table ' + t); };
+const columns = (t, o) => Object.keys(o).filter(k => Object.hasOwn(REGISTRY[t], k));
+
 // Days a tracking event is kept (EVENT_KEEP_DAYS, 7 to 3650, default 180).
 const keepDays = () => Math.min(3650, Math.max(7, Number(process.env.EVENT_KEEP_DAYS) || 180));
 export const transaction = (actor, fn) => dbUrl() ? pgTransaction(actor, fn) : fileTransaction(actor, fn);
@@ -98,6 +115,26 @@ async function pgTransaction(actor, fn) {
       return (await c.query(`SELECT source, source_event_id AS "sourceId", device_id::int AS "deviceId", type, event_time AS time, latitude, longitude, speed_kmh AS "speedKmh", data
         FROM tracking_events WHERE ${w.join(' AND ')} ORDER BY event_time DESC LIMIT $${p.length}`, p)).rows.map(x => ({ ...x, time: x.time.toISOString() }));
     },
+    /* ---- registry: where = {column: value or null}; every insert and update is audited except history rows ---- */
+    async rows(table, where = {}) {
+      checkTable(table); const w = [], p = [];
+      for (const k of columns(table, where)) { if (where[k] === null) w.push(snake(k) + ' IS NULL'); else { p.push(where[k]); w.push(`${snake(k)}=$${p.length}`); } }
+      return (await c.query(`SELECT ${selectList(table)} FROM ${table} ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY id ${table === 'device_history' ? 'DESC' : ''}`, p)).rows.map(fromRow);
+    },
+    async row(table, id) { checkTable(table); return fromRow((await c.query(`SELECT ${selectList(table)} FROM ${table} WHERE id=$1 FOR UPDATE`, [id])).rows[0] ?? null); },
+    async insert(table, o) {
+      checkTable(table); const k = columns(table, o);
+      const r = fromRow((await c.query(`INSERT INTO ${table} (${k.map(snake).join(',')}) VALUES (${k.map((_, i) => '$' + (i + 1)).join(',')}) RETURNING ${selectList(table)}`, k.map(x => o[x]))).rows[0]);
+      if (table !== 'device_history') await audit('create', table, String(r.id), null, r);
+      return r;
+    },
+    async update(table, id, patch) {
+      checkTable(table); const before = await t.row(table, id); if (!before) return null;
+      const k = columns(table, patch); if (!k.length) return before;
+      const r = fromRow((await c.query(`UPDATE ${table} SET ${k.map((x, i) => `${snake(x)}=$${i + 2}`).join(', ')}, updated_at=now() WHERE id=$1 RETURNING ${selectList(table)}`, [id, ...k.map(x => patch[x])])).rows[0]);
+      await audit('update', table, String(id), before, r);
+      return r;
+    },
     async auditLog({ limit = 100, collection, record } = {}) {
       const w = [], p = [];
       if (collection) { p.push(collection); w.push('collection=$' + p.length); }
@@ -125,7 +162,10 @@ function fileTransaction(actor, fn) {
     let raw = null;
     try { raw = await readFile(path, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
     const db = raw === null ? { records: {}, counters: {}, limits: {}, audit: [] } : JSON.parse(raw); // a damaged file fails loudly and is never overwritten
-    db.tenants ??= {}; db.members ??= {};
+    db.tenants ??= {}; db.members ??= {}; db.registry ??= {};
+    const reg = t => db.registry[t] ??= {};
+    const unique = (t, r, self) => { for (const k of UNIQUE[t] || []) if (r[k] != null && Object.values(reg(t)).some(x => x.id !== self && x[k] === r[k]))
+      throw Object.assign(new Error('duplicate ' + k), { code: '23505', constraint: `${t}_${snake(k)}_key` }); };
     const col = c => db.records[c] ??= {}; let dirty = false;
     const log = (action, c, id, before, after) => { dirty = true; db.audit.push({ at: new Date().toISOString(), actor, action, collection: c, id, before, after }); };
     const put = (c, id, data, { device = null, owner = null, tenant = null } = {}, action, before) => { dirty = true;
@@ -158,6 +198,19 @@ function fileTransaction(actor, fn) {
         if (db.events.length > FILE_EVENTS) db.events.splice(0, db.events.length - FILE_EVENTS); return true; },
       events: async q => (db.events || []).filter(x => x.time >= q.from && x.time < q.to && (!q.devices || q.devices.includes(x.deviceId)) && (!q.type || x.type === q.type))
         .reverse().slice(0, q.limit),
+      // Registry: same rules as the database, including unique IMEI, ICCID, SIM per device and Traccar link.
+      rows: async (table, where = {}) => { checkTable(table); const k = columns(table, where);
+        const list = Object.values(reg(table)).filter(r => k.every(x => (r[x] ?? null) === where[x])).map(r => ({ ...r }));
+        return table === 'device_history' ? list.reverse() : list; },
+      row: async (table, id) => { checkTable(table); const r = reg(table)[id]; return r ? { ...r } : null; },
+      insert: async (table, o) => { checkTable(table); unique(table, o, null);
+        const id = db.counters['reg_' + table] = (db.counters['reg_' + table] || 0) + 1, now = new Date().toISOString();
+        const r = { id, ...Object.fromEntries(Object.keys(REGISTRY[table]).map(k => [k, o[k] ?? null])), ...(table === 'device_history' ? { at: o.at ?? now } : {}) };
+        reg(table)[id] = r; dirty = true; if (table !== 'device_history') log('create', table, String(id), null, r); return { ...r }; },
+      update: async (table, id, patch) => { checkTable(table); const before = reg(table)[id]; if (!before) return null;
+        const k = columns(table, patch); if (!k.length) return { ...before };
+        const r = { ...before, ...Object.fromEntries(k.map(x => [x, patch[x] ?? null])) }; unique(table, r, id);
+        reg(table)[id] = r; log('update', table, String(id), { ...before }, r); return { ...r }; },
       auditLog: async ({ limit = 100, collection, record } = {}) => db.audit.map((x, i) => ({ seq: i + 1, at: x.at, actor: x.actor, action: x.action, collection: x.collection, recordId: x.id, before: x.before ?? null, after: x.after ?? null }))
         .filter(x => (!collection || x.collection === collection) && (!record || x.recordId === record)).reverse().slice(0, limit)
     });

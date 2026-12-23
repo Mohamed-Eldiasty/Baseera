@@ -110,6 +110,27 @@ Rules:
 
 `/api/events-hook` now stores every forwarded event (normalized, with the engine signals at that moment) before deciding on alerts. A storage failure never stops an alert.
 
+## Fleet registry (phase 5)
+
+`/api/registry` keeps Baseera's own record of vehicles and equipment, tracking devices and SIM cards, separate from Traccar. Traccar stays the source of positions; the registry is the source of who owns a device, where it is installed and what happened to it.
+
+Device lifecycle (`api/_registry.js`):
+
+```
+purchased → in_stock → assigned (to a company) → installed (in a vehicle) → active (linked to Traccar)
+                ↑            ↓                        ↓                         ↓
+                └──────── in_stock (removed) ←── faulty ── replaced (only through a replacement) → retired
+```
+
+- Allowed steps are fixed in `NEXT`; anything else is refused with the reason in Arabic.
+- `installed` needs a vehicle of the same company. `active` needs the Traccar link, so "active" always means the device sends data.
+- A replacement records both devices, moves the vehicle (and the SIM, unless told not to) to the new device, and frees the old one.
+- Every step is a row in `device_history` (who, when, from, to, company, vehicle, note). Every create and edit of a vehicle, device or SIM is also in `audit_log`.
+- Import from a sheet: IMEIs are checked (15 digits and the check digit). Wrong ones are listed with their row and never added; known IMEIs are skipped.
+- Link: matches registry devices to Traccar devices by IMEI. It only reads Traccar.
+
+Who does what: Baseera staff (Traccar administrators) manage devices, SIMs and the lifecycle. A company's `tenant_admin` and `fleet_manager` add and edit their own vehicles. Company users see their company's vehicles and devices; SIM details stay with Baseera staff.
+
 ## Database
 
 | Table | Purpose |
@@ -119,6 +140,7 @@ Rules:
 | `counters` | Invoice numbers without gaps or duplicates |
 | `rate_limits` | Limits website form submissions and sign-in attempts. Visitor addresses are stored only as a hash |
 | `tenants`, `memberships` | Companies, and which Traccar account belongs to which company with which role |
+| `assets`, `devices`, `sims`, `device_history` | Fleet registry: vehicles and equipment, tracking devices (unique IMEI, one SIM each, one Traccar link each), SIM cards (unique ICCID), lifecycle steps |
 | `tracking_events` | Events forwarded by Traccar, normalized, one row per event (repeats dropped), kept `EVENT_KEEP_DAYS` days (default 180) |
 
 **Known limits.** Vehicle isolation still follows Traccar's permissions: a company's users see the vehicles Traccar links to each of them. If two people edit the same record at once, the last save wins (both are in the audit log). Row level security blocks outside access but does not separate tenants; the server does that.

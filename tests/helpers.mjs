@@ -13,8 +13,8 @@ export const USERS = [
   { id: 4, name: 'Viewer A', email: 'v@test', password: 'pw-test-4', administrator: false, readonly: true, devices: [1] },
   { id: 5, name: 'Dispatcher A', email: 'd@test', password: 'pw-test-5', administrator: false, devices: [1] },
   { id: 6, name: 'Mechanic A', email: 'm@test', password: 'pw-test-6', administrator: false, devices: [1] }];
-const DEVICES = [{ id: 1, name: 'Truck A1', uniqueId: '350000000000001', status: 'online', positionId: 11, model: 'FMC130', attributes: { customer: 'Company A' } },
-  { id: 2, name: 'Truck B1', uniqueId: '350000000000002', status: 'offline', positionId: 12, lastUpdate: '2026-01-01T00:00:00.000Z', attributes: { customer: 'Company B' } }];
+const DEVICES = [{ id: 1, name: 'Truck A1', uniqueId: '350000000000014', status: 'online', positionId: 11, model: 'FMC130', attributes: { customer: 'Company A' } },
+  { id: 2, name: 'Truck B1', uniqueId: '350000000000022', status: 'offline', positionId: 12, lastUpdate: '2026-01-01T00:00:00.000Z', attributes: { customer: 'Company B' } }];
 // Truck A1 reports engine data (knots, metres and milliseconds as Traccar does); Truck B1 has no GPS fix and nothing from the engine.
 export const POSITIONS = [
   { id: 11, deviceId: 1, valid: true, latitude: 26.42, longitude: 50.09, speed: 27, course: 90, fixTime: '2026-12-23T10:00:00.000Z',
