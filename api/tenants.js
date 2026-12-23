@@ -24,7 +24,7 @@ export default async function handler(req, res) {
         return res.status(200).json({ role: 'super_admin', tenants: await transaction(me.id, t => t.tenants()), users });
       }
       const out = await transaction(me.id, async t => {
-        const m = await t.membership(me.id); if (!m) return { role: me.readonly ? 'viewer' : 'legacy', tenant: null };
+        const m = await t.membership(me.id); if (!m?.tenantId) return { role: me.readonly || m?.former ? 'viewer' : 'legacy', tenant: null };
         const [tenant] = await t.tenants(m.tenantId);
         return { role: me.readonly ? 'viewer' : m.role, tenant: m.role === 'tenant_admin' ? tenant : { ...tenant, members: undefined } };
       });

@@ -5,7 +5,7 @@
 //   POST {op:'import', data}             -> add records from a backup, never overwrites [administrator]
 import { base, readBody, notifyLead, sessionHeaders } from './_lib.js';
 import { storeReady, transaction } from './_store.js';
-import { roleOf, canWrite, canSeeInvoices } from './_roles.js';
+import { roleOf, canWrite, canSeeInvoices, companyOf } from './_roles.js';
 
 const FLEET = ['workOrders', 'inspections', 'installs', 'loads'];     // visible to whoever can see the vehicle
 const SINGLES = ['settings', 'plans', 'customerPlans'];      // administrator only
@@ -71,9 +71,9 @@ export default async function handler(req, res) {
     const admin = !!me.administrator;
     const mine = admin ? null : new Set((await traccar(req, '/devices')).map(d => d.id));
     // The user's company, if they belong to one: its members share tickets and invoices
-    const co = admin ? null : await transaction(me.id, t => t.membership(me.id));
-    if (co?.status === 'suspended') throw new Bad('حساب الشركة موقوف. تواصل مع إدارة بصيرة', 403);
-    const who = { me, admin, mine, co, role: roleOf(me, co) };
+    const m = admin ? null : await transaction(me.id, t => t.membership(me.id));
+    if (m?.status === 'suspended') throw new Bad('حساب الشركة موقوف. تواصل مع إدارة بصيرة', 403);
+    const who = { me, admin, mine, co: companyOf(m), role: roleOf(me, m) };
 
     if (req.method === 'GET') return res.status(200).json(await readAll(who));
     if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -93,7 +93,9 @@ export default async function handler(req, res) {
 }
 
 const readAll = ({ me, admin, mine, co, role }) => transaction(me.id, async t => {
-  const out = {}, scope = admin ? undefined : { devices: [...mine] };
+  // A company sees fleet records of its vehicles that are its own or have no company; never another company's,
+  // even for a vehicle it now has (a tracker that moved between companies).
+  const out = {}, scope = admin ? undefined : { devices: [...mine], within: co?.tenantId ?? null };
   const own = admin ? undefined : co ? { tenant: co.tenantId, owners: co.members } : { owner: me.id };
   for (const c of FLEET) out[c] = await t.all(c, scope);
   out.tickets = await t.all('tickets', own);
@@ -113,8 +115,13 @@ async function put(changes, { me, admin, mine, co, role }) {
     if (!x.r) throw new Bad('missing record');
     return { c, r: CLEAN[c](x.r), forUser: c === 'tickets' && admin && Number.isInteger(x.r.userId) ? x.r.userId : null };
   });
-  const fresh = [];
+  const fresh = [], own = co?.tenantId ?? null;
   await transaction(me.id, async t => {
+    const registry = new Map(); // Traccar device id -> the company that has it in the device registry
+    const companyOfDevice = async deviceId => {
+      if (!registry.has(deviceId)) registry.set(deviceId, (await t.rows('devices', { traccarId: deviceId }))[0]?.tenantId ?? null);
+      return registry.get(deviceId);
+    };
     for (const { c, r, forUser } of list) {
       const single = SINGLES.includes(c);
       if (!admin && (single || c === 'invoices')) throw new Bad('للمدير فقط', 403);
@@ -123,9 +130,20 @@ async function put(changes, { me, admin, mine, co, role }) {
         if (!canWrite(role, c)) throw new Bad(role === 'viewer' ? 'حسابك للمشاهدة فقط' : 'صلاحيتك لا تسمح بهذا التعديل', 403);
         if (c === 'tickets') { // a ticket belongs to its author, or to the author's company
           if (prev && prev.userId !== me.id && !(co && (prev.tenantId === co.tenantId || co.members.includes(prev.userId)))) throw new Bad('غير مصرّح', 403); }
-        else if (!mine.has(r.deviceId) || (prev && !mine.has(prev.deviceId))) throw new Bad('غير مصرّح', 403);
+        else { // a company may still close or correct its own record after the vehicle's device has left it
+          const kept = FLEET.includes(c) && prev && own != null && r.deviceId === prev.deviceId && await t.tenantOf(c, r.id) === own;
+          if (!kept && (!mine.has(r.deviceId) || (prev && !mine.has(prev.deviceId)))) throw new Bad('غير مصرّح', 403);
+        }
       }
-      const tenant = co?.tenantId ?? null;
+      // Fleet records stay with the company they were made for: another company may not read or overwrite them.
+      let fleetTenant = null;
+      if (FLEET.includes(c)) {
+        const before = prev ? await t.tenantOf(c, r.id) : null, device = await companyOfDevice(r.deviceId);
+        if (!admin && before != null && before !== own) throw new Bad('غير موجود', 404);
+        if (!admin && device != null && device !== own) throw new Bad('المركبة مسجلة لشركة أخرى', 403);
+        fleetTenant = before ?? device ?? own;
+      }
+      const tenant = own;
       if (single) await t.set('config', c, r, {}, prev);
       else if (c === 'invoices') { // an issued invoice is fixed: only its payment status can change
         if (!prev) throw new Bad('invoice not found', 404);
@@ -139,7 +157,7 @@ async function put(changes, { me, admin, mine, co, role }) {
         r.respondedAt = prev?.respondedAt ?? (admin && prev && r.status !== 'open' ? now : null);
         r.closedAt = r.status === 'closed' ? prev?.closedAt ?? now : null;
         await t.set(c, r.id, r, { owner: r.userId, tenant: r.tenantId }, prev);
-      } else await t.set(c, r.id, r, { device: r.deviceId, tenant }, prev);
+      } else await t.set(c, r.id, r, { device: r.deviceId, tenant: fleetTenant }, prev);
     }
   });
   for (const x of fresh) await notifyLead({ ...x, type: 'support', message: (x.device ? `[${x.device}] ` : '') + x.message });
@@ -179,8 +197,14 @@ async function importAll(d, req, me) {
   const config = [];
   for (const k of SINGLES) if (d[k]) { try { config.push([k, CLEAN[k](d[k])]); } catch { invalid++; } }
   return transaction(me.id, async t => {
-    let added = 0;
-    for (const [c, id, r, meta] of list) if (await t.add(c, id, r, meta, 'import')) added++;
+    let added = 0; const registry = new Map();
+    for (const [c, id, r, meta] of list) {
+      if (meta.device) { // a restored fleet record belongs to the company that has the vehicle in the registry
+        if (!registry.has(meta.device)) registry.set(meta.device, (await t.rows('devices', { traccarId: meta.device }))[0]?.tenantId ?? null);
+        meta.tenant = registry.get(meta.device);
+      }
+      if (await t.add(c, id, r, meta, 'import')) added++;
+    }
     for (const [k, r] of config) await t.add('config', k, r, {}, 'import');
     if (maxNo) await t.raise('invoice', maxNo);
     return { ok: true, added, skipped: list.length - added, invalid };

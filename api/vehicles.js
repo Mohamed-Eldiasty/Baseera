@@ -27,8 +27,8 @@ export default async function handler(req, res) {
     if (!sessionHeaders(req).Cookie) throw new Bad('Unauthorized', 401);
     const me = await tc(req, '/session');
     if (!me?.id) throw new Bad('Unauthorized', 401);
+    let co = null;
     if (!me.administrator && storeReady()) { // a suspended company sees nothing
-      let co = null;
       try { co = await transaction(me.id, t => t.membership(me.id)); }
       catch (e) { if (e.code !== '42P01') console.error('vehicles: company not checked:', e.message); }
       if (co?.status === 'suspended') throw new Bad('حساب الشركة موقوف', 403);
@@ -42,7 +42,9 @@ export default async function handler(req, res) {
       if (type && !/^[A-Za-z]{1,40}$/.test(type)) throw new Bad('invalid type');
       let ids = me.administrator ? undefined : devices.map(d => d.id);
       if (q.id) { const id = idOf(q.id); if (ids && !ids.includes(id)) throw new Bad('غير مصرّح', 403); ids = [id]; }
-      const events = await transaction(me.id, t => t.events({ ...w, devices: ids, type, limit: MAX_EVENTS }));
+      // A company sees its own events and events of no company, never those of a vehicle's earlier company
+      const scope = me.administrator ? {} : { within: co?.tenantId ?? null };
+      const events = await transaction(me.id, t => t.events({ ...w, devices: ids, type, limit: MAX_EVENTS, ...scope }));
       return res.status(200).json({ ...w, count: events.length, truncated: events.length === MAX_EVENTS, events });
     }
 

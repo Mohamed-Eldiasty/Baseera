@@ -26,6 +26,23 @@ export async function traccarRead(req, path) {
   try { return await r.json(); } catch { throw new Bad('ردّ غير مفهوم من خادم التتبع', 502); }
 }
 
+// Traccar change (POST or PUT with a JSON body), same errors as traccarRead. Used only with an administrator's session.
+export async function traccarSend(req, method, path, body) {
+  let r;
+  try { r = await fetch(base() + path, { method, body: JSON.stringify(body), signal: AbortSignal.timeout(timeout()),
+    headers: { ...sessionHeaders(req), 'Content-Type': 'application/json', Accept: 'application/json' } }); }
+  catch (e) {
+    if (e.name === 'TimeoutError') throw new Bad('خادم التتبع لا يرد الآن، حاول بعد قليل', 504);
+    throw new Bad('تعذّر الوصول إلى خادم التتبع', 502);
+  }
+  if (r.status === 401) throw new Bad('Unauthorized', 401);
+  if (!r.ok) {
+    console.error('Traccar', method, path.split('?')[0], r.status, (await r.text().catch(() => '')).split('\n')[0].slice(0, 200));
+    throw new Bad('خادم التتبع رفض التعديل (' + r.status + ')', 502);
+  }
+  try { return await r.json(); } catch { throw new Bad('ردّ غير مفهوم من خادم التتبع', 502); }
+}
+
 export async function whoAmI(req) {
   if (!sessionHeaders(req).Cookie) throw new Bad('Unauthorized', 401);
   const me = await traccarGet(req, '/session');

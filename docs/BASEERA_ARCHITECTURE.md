@@ -185,7 +185,10 @@ Who does what: Baseera staff (Traccar administrators) manage devices, SIMs and t
 | `tenants`, `memberships` | Companies, and which Traccar account belongs to which company with which role |
 | `assets`, `devices`, `sims`, `device_history` | Fleet registry (assets also hold the tonnage target, planned hours per day, registration sequence number and plate type): vehicles and equipment, tracking devices (unique IMEI, one SIM each, one Traccar link each), SIM cards (unique ICCID), lifecycle steps |
 | `subscriptions` | Company subscriptions: plan, cycle, status, price per vehicle, vehicle limit, dates |
-| `tracking_events` | Events forwarded by Traccar, normalized, one row per event (repeats dropped), kept `EVENT_KEEP_DAYS` days (default 180) |
+| `tracking_events` | Events forwarded by Traccar, normalized, one row per event (repeats dropped), kept `EVENT_KEEP_DAYS` days (default 180), stamped with the device's company |
+| `former_members` | Users taken out of a company, so they stay view only instead of falling back to single-account rules |
+
+Fleet records (`business_records` for work orders, inspections, installs and loads) carry `tenant_id`, the company that owned the vehicle when the record was made. See the security review for what happens when a device moves between companies.
 
 **Known limits.** Vehicle isolation still follows Traccar's permissions: a company's users see the vehicles Traccar links to each of them. If two people edit the same record at once, the last save wins (both are in the audit log). Row level security blocks outside access but does not separate tenants; the server does that.
 

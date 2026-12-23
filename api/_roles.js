@@ -26,6 +26,8 @@ export function roleOf(me, membership) {
 // Dispatchers also record loads (tonnage per trip); they do not touch maintenance records.
 export const canWrite = (role, collection) =>
   collection === 'tickets' ? true : collection === 'loads' && role === 'dispatcher' ? true : FLEET.includes(collection) ? FLEET_WRITERS.includes(role) : role === 'super_admin';
+// The company to scope data by: none for someone taken out of a company (their membership() says former, role viewer).
+export const companyOf = m => m?.tenantId ? m : null;
 export const canSeeInvoices = role => ['super_admin', 'legacy', 'tenant_admin'].includes(role);
 export function canChangeTraccar(role, path) {
   const list = TRACCAR_WRITES[role];
