@@ -1,5 +1,6 @@
 /* Baseera: connects the existing contact form in index.html (#f-name, #f-phone, #f-units, #f-type, #f-msg) to /api/lead */
 (function () {
+  const WHATSAPP = '966556192129'; // company WhatsApp for quote requests: digits with country code (same number as CONFIG.whatsapp in index.html)
   const name = document.getElementById('f-name'); if (!name) return;
   const form = name.closest('form'); if (!form) return;
   const val = id => (document.getElementById(id)?.value || '').trim();
@@ -15,11 +16,29 @@
       msg.style.color = '#c62828'; msg.textContent = ar ? 'أدخل الاسم ورقم جوال سعودي صحيح (05XXXXXXXX)' : 'Enter your name and a valid Saudi mobile (05XXXXXXXX)'; return; }
     const btn = form.querySelector('[type=submit],button'); if (btn) btn.disabled = true;
     msg.style.color = ''; msg.textContent = ar ? 'جارِ الإرسال…' : 'Sending…';
+    // The request always goes to the company WhatsApp as well, saved or not, so it reaches the team even when no
+    // WhatsApp/Telegram alert is configured on the server. The tab is opened now, while the click still counts,
+    // because browsers block windows opened after waiting for the server.
+    const tab = window.open('', '_blank'); if (tab) tab.opener = null;
+    const toWhatsApp = ref => {
+      const text = ['Baseera ' + (kind || 'demo') + ' request' + (ref ? ' ' + ref : ''), 'Name: ' + d.name, 'Preferred date: ' + (d.preferredDate || '-'), 'Mobile: ' + d.phone,
+        'Company: ' + (d.company || '-'), 'Units: ' + (d.units || '-'), 'Package: ' + (d.package || '-'), 'Details:', d.message].join('\n');
+      const url = 'https://wa.me/' + WHATSAPP + '?text=' + encodeURIComponent(text);
+      if (tab && !tab.closed) tab.location.href = url; else location.href = url;
+    };
     try {
       const r = await fetch('/api/lead', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
       const j = await r.json(); if (!r.ok) throw new Error(j.error);
-      form.reset(); msg.style.color = '#1f8a4c'; msg.textContent = (ar ? '✅ تم استلام طلبك. رقم الطلب: ' : '✅ Request received. Ref: ') + j.id;
-    } catch { msg.style.color = '#c62828'; msg.textContent = ar ? 'تعذّر الإرسال، حاول مرة أخرى.' : 'Could not send, please try again.'; }
+      form.reset(); msg.style.color = '#1f8a4c';
+      msg.textContent = ar ? '✅ تم حفظ طلبك برقم ' + j.id + '. فتحنا واتساب برسالة فيها الطلب، اضغط إرسال هناك عشان يوصلنا أسرع.'
+        : '✅ Request saved, ref ' + j.id + '. WhatsApp opened with your request: press send there so it reaches us sooner.';
+      toWhatsApp(j.id);
+    } catch {
+      // Not saved: WhatsApp is the only way the request reaches the company
+      msg.style.color = '#1f8a4c';
+      msg.textContent = ar ? 'فتحنا واتساب برسالة فيها طلبك. اضغط إرسال هناك عشان يوصلنا.' : 'WhatsApp opened with your request. Press send there so it reaches us.';
+      toWhatsApp('');
+    }
     finally { if (btn) btn.disabled = false; }
   }, true);
 })();
