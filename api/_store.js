@@ -26,22 +26,25 @@ async function pgTransaction(actor, fn) {
     [actor, action, col, id, before ? JSON.stringify(before) : null, JSON.stringify(after)]);
   const t = {
     async get(col, id) { return (await c.query('SELECT data FROM business_records WHERE collection=$1 AND id=$2 FOR UPDATE', [col, id])).rows[0]?.data ?? null; },
-    /* scope: undefined = everything, {devices:[ids]} or {owner:id} = only those rows */
+    /* scope: undefined = everything; {devices:[ids]}, {owner:id} or {tenant:id, owners:[ids]} (company records or records of its members) = only those rows */
     async all(col, scope) {
       const q = 'SELECT data FROM business_records WHERE collection=$1';
-      const r = !scope ? await c.query(q, [col]) : scope.devices ? await c.query(q + ' AND device_id = ANY($2::bigint[])', [col, scope.devices]) : await c.query(q + ' AND owner_user_id=$2', [col, scope.owner]);
+      const r = !scope ? await c.query(q, [col]) : scope.devices ? await c.query(q + ' AND device_id = ANY($2::bigint[])', [col, scope.devices])
+        : scope.tenant ? await c.query(q + ' AND (tenant_id=$2 OR owner_user_id = ANY($3::bigint[]))', [col, scope.tenant, scope.owners || []])
+        : await c.query(q + ' AND owner_user_id=$2', [col, scope.owner]);
       return r.rows.map(x => x.data);
     },
-    async set(col, id, data, { device = null, owner = null } = {}, before = null) {
-      await c.query(`INSERT INTO business_records (collection,id,device_id,owner_user_id,data,created_by,updated_by) VALUES ($1,$2,$3,$4,$5,$6,$6)
-        ON CONFLICT (collection,id) DO UPDATE SET device_id=EXCLUDED.device_id, owner_user_id=EXCLUDED.owner_user_id, data=EXCLUDED.data, updated_by=EXCLUDED.updated_by, updated_at=now()`,
-        [col, id, device, owner, JSON.stringify(data), actor]);
+    async set(col, id, data, { device = null, owner = null, tenant = null } = {}, before = null) {
+      await c.query(`INSERT INTO business_records (collection,id,device_id,owner_user_id,tenant_id,data,created_by,updated_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$7)
+        ON CONFLICT (collection,id) DO UPDATE SET device_id=EXCLUDED.device_id, owner_user_id=EXCLUDED.owner_user_id, tenant_id=COALESCE(EXCLUDED.tenant_id, business_records.tenant_id),
+        data=EXCLUDED.data, updated_by=EXCLUDED.updated_by, updated_at=now()`,
+        [col, id, device, owner, tenant, JSON.stringify(data), actor]);
       await audit(before ? 'update' : 'create', col, id, before, data);
     },
     /* Adds a record only if the id is free. Returns true if added. */
-    async add(col, id, data, { device = null, owner = null } = {}, action = 'create') {
-      const r = await c.query('INSERT INTO business_records (collection,id,device_id,owner_user_id,data,created_by,updated_by) VALUES ($1,$2,$3,$4,$5,$6,$6) ON CONFLICT DO NOTHING',
-        [col, id, device, owner, JSON.stringify(data), actor]);
+    async add(col, id, data, { device = null, owner = null, tenant = null } = {}, action = 'create') {
+      const r = await c.query('INSERT INTO business_records (collection,id,device_id,owner_user_id,tenant_id,data,created_by,updated_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$7) ON CONFLICT DO NOTHING',
+        [col, id, device, owner, tenant, JSON.stringify(data), actor]);
       if (r.rowCount) await audit(action, col, id, null, data);
       return r.rowCount === 1;
     },
@@ -50,6 +53,39 @@ async function pgTransaction(actor, fn) {
     async hit(key, seconds) {
       await c.query('DELETE FROM rate_limits WHERE expires_at < now()');
       return (await c.query(`INSERT INTO rate_limits VALUES ($1,1,now()+make_interval(secs=>$2)) ON CONFLICT (key) DO UPDATE SET hits=rate_limits.hits+1 RETURNING hits`, [key, seconds])).rows[0].hits;
+    },
+    /* ---- companies ---- */
+    async membership(userId) {
+      const r = (await c.query('SELECT m.tenant_id::int AS "tenantId", m.role, t.status, t.name FROM memberships m JOIN tenants t ON t.id=m.tenant_id WHERE m.user_id=$1', [userId])).rows[0];
+      return r ? { ...r, members: (await c.query('SELECT user_id::int AS id FROM memberships WHERE tenant_id=$1', [r.tenantId])).rows.map(x => x.id) } : null;
+    },
+    async tenants(id) {
+      const t = (await c.query('SELECT id::int, name, cr_no AS "crNo", vat_no AS "vatNo", status FROM tenants' + (id ? ' WHERE id=$1' : '') + ' ORDER BY id', id ? [id] : [])).rows;
+      const m = (await c.query('SELECT user_id::int AS "userId", tenant_id::int AS "tenantId", role FROM memberships' + (id ? ' WHERE tenant_id=$1' : ''), id ? [id] : [])).rows;
+      return t.map(x => ({ ...x, members: m.filter(y => y.tenantId === x.id).map(({ userId, role }) => ({ userId, role })) }));
+    },
+    async saveTenant(v) {
+      const before = v.id ? (await c.query('SELECT name, cr_no AS "crNo", vat_no AS "vatNo", status FROM tenants WHERE id=$1 FOR UPDATE', [v.id])).rows[0] : null;
+      if (v.id && !before) return null;
+      const id = v.id ? (await c.query('UPDATE tenants SET name=$2, cr_no=$3, vat_no=$4, status=$5, updated_at=now() WHERE id=$1 RETURNING id::int', [v.id, v.name, v.crNo, v.vatNo, v.status])).rows[0].id
+        : (await c.query('INSERT INTO tenants (name, cr_no, vat_no, status) VALUES ($1,$2,$3,$4) RETURNING id::int', [v.name, v.crNo, v.vatNo, v.status])).rows[0].id;
+      await audit(before ? 'update' : 'create', 'tenants', String(id), before, { name: v.name, crNo: v.crNo, vatNo: v.vatNo, status: v.status });
+      return id;
+    },
+    /* tenantId null removes the user from their company */
+    async setMember(userId, tenantId, role) {
+      const before = (await c.query('SELECT tenant_id::int AS "tenantId", role FROM memberships WHERE user_id=$1 FOR UPDATE', [userId])).rows[0] || null;
+      if (tenantId) await c.query('INSERT INTO memberships (user_id, tenant_id, role) VALUES ($1,$2,$3) ON CONFLICT (user_id) DO UPDATE SET tenant_id=EXCLUDED.tenant_id, role=EXCLUDED.role', [userId, tenantId, role]);
+      else await c.query('DELETE FROM memberships WHERE user_id=$1', [userId]);
+      await audit(tenantId ? (before ? 'update' : 'create') : 'delete', 'memberships', String(userId), before, tenantId ? { tenantId, role } : null);
+    },
+    async auditLog({ limit = 100, collection, record } = {}) {
+      const w = [], p = [];
+      if (collection) { p.push(collection); w.push('collection=$' + p.length); }
+      if (record) { p.push(record); w.push('record_id=$' + p.length); }
+      p.push(limit);
+      return (await c.query(`SELECT seq::int, at, actor_user_id::int AS actor, action, collection, record_id AS "recordId", before, after FROM audit_log ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY seq DESC LIMIT $${p.length}`, p)).rows
+        .map(x => ({ ...x, at: x.at.toISOString() }));
     }
   };
   let broken;
@@ -69,18 +105,34 @@ function fileTransaction(actor, fn) {
     let raw = null;
     try { raw = await readFile(path, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
     const db = raw === null ? { records: {}, counters: {}, limits: {}, audit: [] } : JSON.parse(raw); // a damaged file fails loudly and is never overwritten
+    db.tenants ??= {}; db.members ??= {};
     const col = c => db.records[c] ??= {}; let dirty = false;
-    const put = (c, id, data, { device = null, owner = null } = {}, action, before) => { dirty = true; col(c)[id] = { device, owner, data };
-      db.audit.push({ at: new Date().toISOString(), actor, action, collection: c, id, before, after: data }); };
+    const log = (action, c, id, before, after) => { dirty = true; db.audit.push({ at: new Date().toISOString(), actor, action, collection: c, id, before, after }); };
+    const put = (c, id, data, { device = null, owner = null, tenant = null } = {}, action, before) => { dirty = true;
+      col(c)[id] = { device, owner, tenant: tenant ?? col(c)[id]?.tenant ?? null, data }; log(action, c, id, before, data); };
+    const inScope = (x, s) => !s || (s.devices ? s.devices.includes(x.device) : s.tenant ? x.tenant === s.tenant || (s.owners || []).includes(x.owner) : x.owner === s.owner);
     const out = await fn({
       get: async (c, id) => col(c)[id]?.data ?? null,
-      all: async (c, s) => Object.values(col(c)).filter(x => !s || (s.devices ? s.devices.includes(x.device) : x.owner === s.owner)).map(x => x.data),
+      all: async (c, s) => Object.values(col(c)).filter(x => inScope(x, s)).map(x => x.data),
       set: async (c, id, data, meta, before = null) => put(c, id, data, meta, before ? 'update' : 'create', before),
       add: async (c, id, data, meta, action = 'create') => { if (Object.hasOwn(col(c), id)) return false; put(c, id, data, meta, action, null); return true; },
       next: async n => { dirty = true; return db.counters[n] = (db.counters[n] || 0) + 1; },
       raise: async (n, min) => { dirty = true; db.counters[n] = Math.max(db.counters[n] || 0, min); },
       hit: async (k, s) => { dirty = true; const now = Date.now(); for (const x in db.limits) if (db.limits[x].until < now) delete db.limits[x];
-        const l = db.limits[k] ??= { n: 0, until: now + s * 1000 }; return ++l.n; }
+        const l = db.limits[k] ??= { n: 0, until: now + s * 1000 }; return ++l.n; },
+      membership: async u => { const m = db.members[u], t = m && db.tenants[m.tenantId]; if (!t) return null;
+        return { tenantId: m.tenantId, role: m.role, status: t.status, name: t.name, members: Object.keys(db.members).filter(k => db.members[k].tenantId === m.tenantId).map(Number) }; },
+      tenants: async id => Object.values(db.tenants).filter(t => !id || t.id === id).sort((a, b) => a.id - b.id)
+        .map(t => ({ ...t, members: Object.entries(db.members).filter(([, m]) => m.tenantId === t.id).map(([u, m]) => ({ userId: +u, role: m.role })) })),
+      saveTenant: async v => { const before = v.id ? db.tenants[v.id] : null; if (v.id && !before) return null;
+        if (Object.values(db.tenants).some(t => t.id !== v.id && t.name.toLowerCase() === v.name.toLowerCase())) throw Object.assign(new Error('duplicate tenant'), { code: '23505' });
+        const id = v.id || (db.counters.tenant = (db.counters.tenant || 0) + 1); const after = { id, name: v.name, crNo: v.crNo, vatNo: v.vatNo, status: v.status };
+        db.tenants[id] = after; log(before ? 'update' : 'create', 'tenants', String(id), before ? { ...before } : null, after); return id; },
+      setMember: async (u, tenantId, role) => { const before = db.members[u] || null;
+        if (tenantId) db.members[u] = { tenantId, role }; else delete db.members[u];
+        log(tenantId ? (before ? 'update' : 'create') : 'delete', 'memberships', String(u), before, tenantId ? { tenantId, role } : null); },
+      auditLog: async ({ limit = 100, collection, record } = {}) => db.audit.map((x, i) => ({ seq: i + 1, at: x.at, actor: x.actor, action: x.action, collection: x.collection, recordId: x.id, before: x.before ?? null, after: x.after ?? null }))
+        .filter(x => (!collection || x.collection === collection) && (!record || x.recordId === record)).reverse().slice(0, limit)
     });
     if (dirty) { await mkdir(dirname(path), { recursive: true }); await writeFile(path + '.tmp', JSON.stringify(db)); await rename(path + '.tmp', path); }
     return out;
