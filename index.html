@@ -958,7 +958,7 @@ p9mG2KfYqiDYqti02LrZitmEINit2YLZitmC2YrYqSDZhdmGIFRyYWNjYXIuJywnTm90aWNlOiB0aGlz
 <script>
 (function(){
   /* ===== CONFIG: fill with verified company details ===== */
-  var CONFIG={email:"",phone:""}; // e.g. email:"sales@yourdomain.sa", phone:"+966 5X XXX XXXX"
+  var CONFIG={email:"",phone:"",whatsapp:"966556192129"}; // e.g. email:"sales@yourdomain.sa", phone:"+966 5X XXX XXXX"; whatsapp: digits with country code, receives quote requests
 
   var $=function(s,r){return (r||document).querySelector(s)},$$=function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))};
   var html=document.documentElement;
@@ -1171,7 +1171,11 @@ p9mG2KfYqiDYqti02LrZitmEINit2YLZitmC2YrYqSDZhdmGIFRyYWNjYXIuJywnTm90aWNlOiB0aGlz
     if(!name){o.innerHTML=b("الرجاء إدخال الاسم.","Please enter your name.");$("#f-name").focus();return}
     if(!/^(\+?966|0)?5\d{8}$/.test(ph)){o.innerHTML=b("أدخل رقم جوال سعودي صحيح مثل 05XXXXXXXX.","Enter a valid Saudi mobile, e.g. 05XXXXXXXX.");$("#f-phone").focus();return}
     var body=["Baseera "+$("#f-type").value+" request","Name: "+name,"Preferred date: "+($("#f-date").value||"-"),"Mobile: "+ph,"Company: "+$("#f-company").value.trim(),"Units: "+$("#f-units").value,"Package: "+$("#f-pkg").value,"Details:",$("#f-msg").value.trim()].join("\n");
-    if(CONFIG.email){
+    if(CONFIG.whatsapp){
+      var wa="https://wa.me/"+CONFIG.whatsapp+"?text="+encodeURIComponent(body);
+      var w=window.open(wa,"_blank","noopener");if(!w)location.href=wa;
+      o.style.color="var(--acc)";o.innerHTML=b("فتحنا واتساب برسالة فيها طلبك. اضغط إرسال هناك عشان يوصلنا.","WhatsApp opened with your request. Press send there so it reaches us.");
+    }else if(CONFIG.email){
       location.href="mailto:"+CONFIG.email+"?subject="+encodeURIComponent("طلب من موقع بصيرة")+"&body="+encodeURIComponent(body);
       o.style.color="var(--acc)";o.innerHTML=b("تم فتح برنامج البريد. اضغط إرسال لإكمال الطلب.","Your email app opened. Press send to complete.");
     }else{
