@@ -48,6 +48,25 @@ Each customer has a separate account. Baseera staff (administrators) manage ever
 
 `/api/traccar` enforces this on every change, and the account itself is locked in Traccar (`deviceReadonly`, no sub-users).
 
+## Companies and roles (phase 3)
+
+Sign-in stays with Traccar. A **company** (tenant) groups several Traccar accounts, each with one role. Traccar administrators are Baseera staff (Platform Super Admin). An account that is not in a company keeps the rules above ("single account").
+
+| Role | Work orders, inspections, installs | Tickets | Company invoices | Traccar: areas, alerts | Traccar: maintenance plans |
+|---|---|---|---|---|---|
+| Tenant Admin | Edit | Company's | Read | Edit | Edit |
+| Fleet Manager | Edit | Company's | No | Edit | Edit |
+| Maintenance Manager | Edit | Company's | No | No | Edit |
+| Dispatcher | Read | Company's | No | Edit | No |
+| Viewer | Read | Company's (can open) | No | No | No |
+| Single account (no company) | Edit | Own | Own | Edit | Edit |
+
+- A view-only Traccar account is always a Viewer, whatever its company role.
+- Vehicles are still what Traccar links to each account. Records of a company carry `tenant_id`, so they stay with the company when a user leaves.
+- A suspended company's users cannot read or change business data or Traccar settings through Baseera.
+- Only administrators create companies and add users (`/api/tenants`). Every change is in the audit log (`/api/audit`).
+- No screens yet: the next step adds them to the Customers screen.
+
 ## Database
 
 | Table | Purpose |
@@ -55,9 +74,10 @@ Each customer has a separate account. Baseera staff (administrators) manage ever
 | `business_records` | One row per record: collection, id, vehicle, owner, content (JSON), who and when |
 | `audit_log` | Every create, update and import, before and after, saved together with the change |
 | `counters` | Invoice numbers without gaps or duplicates |
-| `rate_limits` | Limits website form submissions. Visitor addresses are stored only as a hash |
+| `rate_limits` | Limits website form submissions and sign-in attempts. Visitor addresses are stored only as a hash |
+| `tenants`, `memberships` | Companies, and which Traccar account belongs to which company with which role |
 
-**Known limits.** There is no `tenant` table yet: isolation follows Traccar accounts and vehicle permissions. Two users of one company share vehicle records but not each other's tickets. If two people edit the same record at once, the last save wins (both are in the audit log). Row level security blocks outside access but does not separate tenants; the server does that.
+**Known limits.** Vehicle isolation still follows Traccar's permissions: a company's users see the vehicles Traccar links to each of them. If two people edit the same record at once, the last save wins (both are in the audit log). Row level security blocks outside access but does not separate tenants; the server does that.
 
 ## Target
 

@@ -5,6 +5,7 @@
 //   POST {op:'import', data}             -> add records from a backup, never overwrites [administrator]
 import { base, readBody, notifyLead, sessionHeaders } from './_lib.js';
 import { storeReady, transaction } from './_store.js';
+import { roleOf, canWrite, canSeeInvoices } from './_roles.js';
 
 const FLEET = ['workOrders', 'inspections', 'installs'];     // visible to whoever can see the vehicle
 const SINGLES = ['settings', 'plans', 'customerPlans'];      // administrator only
@@ -66,12 +67,16 @@ export default async function handler(req, res) {
     if (!me?.id) throw new Bad('Unauthorized', 401);
     const admin = !!me.administrator;
     const mine = admin ? null : new Set((await traccar(req, '/devices')).map(d => d.id));
+    // The user's company, if they belong to one: its members share tickets and invoices
+    const co = admin ? null : await transaction(me.id, t => t.membership(me.id));
+    if (co?.status === 'suspended') throw new Bad('حساب الشركة موقوف. تواصل مع إدارة بصيرة', 403);
+    const who = { me, admin, mine, co, role: roleOf(me, co) };
 
-    if (req.method === 'GET') return res.status(200).json(await readAll(me, admin, mine));
+    if (req.method === 'GET') return res.status(200).json(await readAll(who));
     if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
     if (!/^application\/json/i.test(req.headers['content-type'] || '')) throw new Bad('JSON only', 415);
     const b = await readBody(req);
-    if (b.op === 'put') return res.status(200).json(await put(b.changes, me, admin, mine));
+    if (b.op === 'put') return res.status(200).json(await put(b.changes, who));
     if (!admin) throw new Bad('للمدير فقط', 403);
     if (b.op === 'invoice') return res.status(200).json(await issue(b.invoice, req, me));
     if (b.op === 'import') return res.status(200).json(await importAll(b.data, req, me));
@@ -84,17 +89,19 @@ export default async function handler(req, res) {
   }
 }
 
-const readAll = (me, admin, mine) => transaction(me.id, async t => {
-  const out = {}, scope = admin ? undefined : { devices: [...mine] }, own = admin ? undefined : { owner: me.id };
+const readAll = ({ me, admin, mine, co, role }) => transaction(me.id, async t => {
+  const out = {}, scope = admin ? undefined : { devices: [...mine] };
+  const own = admin ? undefined : co ? { tenant: co.tenantId, owners: co.members } : { owner: me.id };
   for (const c of FLEET) out[c] = await t.all(c, scope);
-  for (const c of ['tickets', 'invoices']) out[c] = await t.all(c, own);
+  out.tickets = await t.all('tickets', own);
+  out.invoices = canSeeInvoices(role) ? await t.all('invoices', own) : [];
   out.leads = admin ? await t.all('leads') : [];
   for (const k of SINGLES) out[k] = await t.get('config', k);
   if (!admin) { const p = out.customerPlans?.[me.id]; out.customerPlans = p ? { [me.id]: p } : {}; }
   return out;
 });
 
-async function put(changes, me, admin, mine) {
+async function put(changes, { me, admin, mine, co, role }) {
   if (!Array.isArray(changes) || !changes.length || changes.length > MAX_CHANGES) throw new Bad('invalid changes');
   const list = changes.map(x => {
     const c = x?.c;
@@ -110,18 +117,21 @@ async function put(changes, me, admin, mine) {
       if (!admin && (single || c === 'invoices')) throw new Bad('للمدير فقط', 403);
       const prev = single ? await t.get('config', c) : await t.get(c, r.no || r.id);
       if (!admin) {
-        if (c === 'tickets') { if (prev && prev.userId !== me.id) throw new Bad('غير مصرّح', 403); }
-        else if (me.readonly) throw new Bad('حسابك للمشاهدة فقط', 403);
+        if (!canWrite(role, c)) throw new Bad(role === 'viewer' ? 'حسابك للمشاهدة فقط' : 'صلاحيتك لا تسمح بهذا التعديل', 403);
+        if (c === 'tickets') { // a ticket belongs to its author, or to the author's company
+          if (prev && prev.userId !== me.id && !(co && (prev.tenantId === co.tenantId || co.members.includes(prev.userId)))) throw new Bad('غير مصرّح', 403); }
         else if (!mine.has(r.deviceId) || (prev && !mine.has(prev.deviceId))) throw new Bad('غير مصرّح', 403);
       }
+      const tenant = co?.tenantId ?? null;
       if (single) await t.set('config', c, r, {}, prev);
       else if (c === 'invoices') { // an issued invoice is fixed: only its payment status can change
         if (!prev) throw new Bad('invoice not found', 404);
         await t.set(c, r.no, { ...prev, paid: r.paid }, { owner: prev.customerUserId }, prev);
       } else if (c === 'tickets') {
         r.userId = prev ? prev.userId ?? null : forUser ?? me.id; if (!prev) fresh.push(r);
-        await t.set(c, r.id, r, { owner: r.userId }, prev);
-      } else await t.set(c, r.id, r, { device: r.deviceId }, prev);
+        r.tenantId = prev ? prev.tenantId ?? null : forUser ? (await t.membership(forUser))?.tenantId ?? null : tenant;
+        await t.set(c, r.id, r, { owner: r.userId, tenant: r.tenantId }, prev);
+      } else await t.set(c, r.id, r, { device: r.deviceId, tenant }, prev);
     }
   });
   for (const x of fresh) await notifyLead({ ...x, type: 'support', message: (x.device ? `[${x.device}] ` : '') + x.message });
@@ -138,7 +148,8 @@ async function issue(input, req, me) {
   return transaction(me.id, async t => { // number and invoice are stored together: no gaps, no duplicates
     for (;;) {
       const inv = { no: 'INV-' + new Date().getFullYear() + '-' + String(await t.next('invoice')).padStart(5, '0'), ...v };
-      if (await t.add('invoices', inv.no, inv, { owner: inv.customerUserId })) return { ok: true, invoice: inv };
+      const tenant = inv.customerUserId ? (await t.membership(inv.customerUserId))?.tenantId ?? null : null;
+      if (await t.add('invoices', inv.no, inv, { owner: inv.customerUserId, tenant })) return { ok: true, invoice: inv };
     }
   });
 }

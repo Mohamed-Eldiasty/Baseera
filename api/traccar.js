@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto';
 import { base, sessionHeaders } from './_lib.js';
 import { storeReady, transaction } from './_store.js';
+import { roleOf, canChangeTraccar } from './_roles.js';
 
 const ALLOWED = ['/session', '/server', '/devices', '/positions', '/reports', '/events', '/geofences',
   '/notifications', '/maintenance', '/users', '/permissions', '/groups', '/drivers', '/commands',
@@ -48,11 +49,17 @@ export default async function handler(req, res) {
     if (me === null) return res.status(502).json({ error: 'Traccar server unreachable' });
     if (!me) return res.status(401).json({ error: 'Unauthorized' });
     if (!me.administrator) {
+      let co = null; // company role, when companies are set up
+      if (storeReady()) {
+        try { co = await transaction(me.id, t => t.membership(me.id)); }
+        catch (e) { console.error('role not checked:', e.message); return res.status(503).json({ error: 'تعذّر التحقق من الصلاحية، حاول لاحقًا' }); }
+      }
       const body = typeof req.body === 'string' ? parse(req.body) : req.body;
       const list = Array.isArray(body) ? body : [body];
-      const allowed = ['/geofences', '/notifications', '/maintenance'].some(a => p === a || p.startsWith(a + '/'))
-        || (p === '/permissions' && list.every(x => x && typeof x === 'object' && !('userId' in x) && !('managedUserId' in x)));
-      if (!allowed || me.readonly) return res.status(403).json({ error: 'غير مصرّح — تواصل مع إدارة بصيرة' });
+      // Links may connect the user's own vehicles to areas, alerts and maintenance plans, never to other users
+      const allowed = co?.status !== 'suspended' && canChangeTraccar(roleOf(me, co), p)
+        && (p !== '/permissions' || list.every(x => x && typeof x === 'object' && !('userId' in x) && !('managedUserId' in x)));
+      if (!allowed) return res.status(403).json({ error: 'غير مصرّح — تواصل مع إدارة بصيرة' });
     }
   }
   const url = B + p + (qs.toString() ? '?' + qs : '');

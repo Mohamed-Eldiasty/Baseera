@@ -21,7 +21,7 @@
    TRACCAR_TOKEN / DASHBOARD_KEY     للتتبع المباشر داخل الصفحة الرئيسية فقط (مفتاح واحد يرى كل المركبات — لا تعطه لعميل)
 
 4) إنشاء جداول قاعدة البيانات (مرة واحدة، قبل نشر هذه النسخة):
-   انسخ محتوى db/migrations/001_business_data.sql في محرر SQL عند مزود القاعدة وشغّله،
+   شغّل ملفات db/migrations بالترتيب (001 ثم 002 ...) في محرر SQL عند مزود القاعدة،
    أو:  npm install  ثم  DATABASE_URL=... npm run migrate
 
 5) تنبيهات Traccar: في إعدادات Traccar اجعل event.forward.url =
