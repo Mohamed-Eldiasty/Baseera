@@ -16,6 +16,7 @@ export const REGISTRY = {
   sims: { iccid: 'text', msisdn: 'text', operator: 'text', apn: 'text', holder: 'text', status: 'text', renewalDate: 'date', notes: 'text' },
   devices: { imei: 'text', model: 'text', serial: 'text', firmware: 'text', status: 'text', tenantId: 'id', assetId: 'id', simId: 'id', traccarId: 'id',
     purchasedAt: 'date', warrantyUntil: 'date', notes: 'text' },
+  subscriptions: { tenantId: 'id', planId: 'text', cycle: 'text', status: 'text', unitPrice: 'num', vehicleLimit: 'int', startDate: 'date', endDate: 'date', trialEndsAt: 'date', notes: 'text' },
   device_history: { deviceId: 'id', at: 'time', actorUserId: 'id', action: 'text', fromStatus: 'text', toStatus: 'text', tenantId: 'id', assetId: 'id', note: 'text' },
 };
 const UNIQUE = { devices: ['imei', 'simId', 'traccarId'], sims: ['iccid'] };
