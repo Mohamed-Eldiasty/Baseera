@@ -67,12 +67,13 @@ async function suite(t, env) {
     assert.equal((await tenants(admin, { op: 'save', tenant: { id: co, name: 'Company A Group', status: 'active' } })).status, 200);
     assert.equal((await s.call('/api/store', { cookie: disp })).status, 200);
   });
-  await t.test('a user taken out of the company can only view, and sees none of its records', async () => {
+  await t.test('a user taken out of the company reads and writes nothing (review finding 5)', async () => {
     assert.equal((await tenants(admin, { op: 'member', userId: 5, tenantId: null })).status, 200);
-    const left = await get(disp);
-    assert.deepEqual(left.tickets, []);
-    assert.ok(!left.workOrders.some(x => x.id === 'WO-A' || x.id === 'WO-M'), 'the company\'s work orders stay with the company');
+    for (const p of ['/api/store', '/api/vehicles', '/api/analytics?from=2026-01-01&to=2026-01-31', '/api/registry', '/api/traccar?p=/devices', '/api/traccar?p=/positions'])
+      assert.equal((await s.call(p, { cookie: disp })).status, 403, p);
+    assert.equal((await s.call('/api/traccar?p=/session', { cookie: disp })).status, 200, 'can still sign in and see why');
     assert.equal((await put(disp, wo('WO-D', 1))).status, 403, 'view only, not the wider rules of a single account');
+    assert.equal(await traccarWrite(disp, '/geofences'), 403);
     assert.equal((await s.call('/api/tenants', { cookie: disp })).json.role, 'viewer');
     assert.deepEqual((await get(a)).tickets.map(x => x.id), ['T-CO'], 'the company keeps its ticket');
   });

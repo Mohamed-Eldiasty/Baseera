@@ -109,12 +109,13 @@ async function suite(t, env) {
     assert.equal((await put(a, [wo('WO-A2', 1, 1)])).status, 403, 'no new records for a vehicle it no longer tracks');
     USERS[1].devices = [1];
   });
-  await t.test('a member taken out of the company only views and sees none of the company\'s records', async () => {
+  await t.test('a member taken out of the company reads and writes nothing', async () => {
     await json(admin, '/api/tenants', { op: 'member', userId: 5, tenantId: null });
     assert.equal((await put(disp, [{ c: 'loads', r: { id: 'L-X', deviceId: 1, date: day, tonnage: 1 } }])).status, 403);
-    assert.deepEqual((await store(disp)).workOrders, []);
+    assert.equal((await s.call('/api/store', { cookie: disp })).status, 403);
+    assert.equal((await s.call('/api/traccar?p=/positions', { cookie: disp })).status, 403, 'no live view through links left in Traccar');
     assert.equal((await s.call('/api/traccar?p=/geofences', { cookie: disp, body: { name: 'x', area: 'CIRCLE (1 1, 10)' } })).status, 403);
-    assert.equal((await s.call('/api/registry', { cookie: disp })).json.assets.length, 0);
+    assert.equal((await s.call('/api/registry', { cookie: disp })).status, 403);
     await json(admin, '/api/tenants', { op: 'member', userId: 5, tenantId: coA, role: 'dispatcher' });
     assert.equal((await put(disp, [{ c: 'loads', r: { id: 'L-X', deviceId: 1, date: day, tonnage: 1 } }])).status, 200, 'back in: dispatcher again');
   });
