@@ -16,6 +16,8 @@
    TRACCAR_ADMIN_USER / TRACCAR_ADMIN_PASS / REPORT_WEBHOOK_URL    التقرير الشهري
    WA_TOKEN / WA_PHONE_ID / WA_TO / WA_TEMPLATE / OWNER_WHATSAPP   واتساب
    TG_BOT_TOKEN / TG_CHAT_ID                                       تيليجرام
+   SESSION_DAYS           مدة بقاء تسجيل الدخول بالأيام (الافتراضي 7، من 1 إلى 30)
+   STATUS_SHOW_DEVICES    اكتب true لعرض عدد المركبات في صفحة حالة الخدمة (مخفي افتراضيًا)
    TRACCAR_TOKEN / DASHBOARD_KEY     للتتبع المباشر داخل الصفحة الرئيسية فقط (مفتاح واحد يرى كل المركبات — لا تعطه لعميل)
 
 4) إنشاء جداول قاعدة البيانات (مرة واحدة، قبل نشر هذه النسخة):

@@ -70,7 +70,7 @@
       <button class="btn" type="submit">دخول</button><button type="button" class="btn ghost" id="demo">تجربة المنصة ببيانات تجريبية</button><p id="lg-m" class="err" aria-live="polite">${B.esc(msg || '')}</p></form></div>`;
     $('#lg').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target); $('#lg-m').textContent = '';
       try { const u = await B.api('/session', { method: 'POST', body: { email: f.get('email'), password: f.get('password') } }); start(u); }
-      catch (err) { $('#lg-m').textContent = /401|Unauthorized/i.test(err.message) ? 'البريد أو كلمة المرور غير صحيحة' : /غير مصرّح/.test(err.message) ? 'هذا الحساب موقوف. تواصل مع إدارة بصيرة' : /TRACCAR_URL|503/.test(err.message) ? 'الخادم غير مُعدّ بعد — جرّب الوضع التجريبي' : 'تعذّر الاتصال: ' + err.message; } };
+      catch (err) { $('#lg-m').textContent = /401|Unauthorized/i.test(err.message) ? 'البريد أو كلمة المرور غير صحيحة' : /غير مصرّح/.test(err.message) ? 'هذا الحساب موقوف. تواصل مع إدارة بصيرة' : /محاولات/.test(err.message) ? err.message : /TRACCAR_URL|503/.test(err.message) ? 'الخادم غير مُعدّ بعد — جرّب الوضع التجريبي' : 'تعذّر الاتصال: ' + err.message; } };
     $('#demo').onclick = () => { B.demo = true; sessionStorage.setItem('bsr_demo', '1'); B.api('/session').then(start); };
   }
 

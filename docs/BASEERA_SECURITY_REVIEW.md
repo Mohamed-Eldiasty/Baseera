@@ -25,15 +25,15 @@ The tests cover one company reading, editing, or taking over another company's r
 2. Retire the shared `DASHBOARD_KEY` live mode, or keep it strictly internal.
 3. In the Customers screen, lock every older account marked "يقدر يعدّل المركبات".
 4. Keep Traccar's own web page closed to customers. There, even a locked account can still detach itself from a vehicle.
-5. Limit repeated sign-in attempts, and shorten the 30-day session.
+5. ~~Limit repeated sign-in attempts, and shorten the 30-day session.~~ Done in phase 2: 20 attempts per visitor per 15 minutes (needs the database), 7-day session (`SESSION_DAYS`).
 6. Set up database backups and test restoring one.
 7. Complete the privacy policy with a lawyer: retention period, contact details, hosting location, driver notification.
 
 ## Later
 
-- Add browser security headers and fixed checksums for the map, spreadsheet and QR libraries.
+- ~~Add browser security headers~~ (phase 2: `nosniff`, same-site framing only, referrer policy, no camera/microphone/location). Still open: a content security policy, and fixed checksums for the map, spreadsheet and QR libraries.
 - Upload installation photos to private storage.
-- Restrict `/api/status` to up/down only.
+- ~~Restrict `/api/status` to up/down only.~~ Done in phase 2.
 - Two-step sign-in for administrators.
 
 ## Secrets

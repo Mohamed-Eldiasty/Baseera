@@ -1,4 +1,5 @@
 // Public service status for status.html
+// Vehicle counts are private business information: they are published only when STATUS_SHOW_DEVICES=true.
 import { base, adminAuth } from './_lib.js';
 
 export default async function handler(req, res) {
@@ -12,7 +13,7 @@ export default async function handler(req, res) {
     out.latencyMs = Date.now() - t;
     out.gpsServer = r.ok ? 'up' : 'degraded';
   } catch { out.gpsServer = 'down'; }
-  if (out.gpsServer === 'up' && adminAuth()) {
+  if (out.gpsServer === 'up' && process.env.STATUS_SHOW_DEVICES === 'true' && adminAuth()) {
     try {
       const r = await fetch(B + '/devices', { headers: { Authorization: adminAuth() }, signal: AbortSignal.timeout(8000) });
       if (r.ok) {
