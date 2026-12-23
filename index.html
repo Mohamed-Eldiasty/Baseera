@@ -957,7 +957,7 @@ LHtob3VyOicyLWRpZ2l0JyxtaW51dGU6JzItZGlnaXQnLHNlY29uZDonMi1kaWdpdCd9KX0KdmFyIGxh
 <script>
 (function(){
   /* ===== CONFIG: fill with verified company details ===== */
-  var CONFIG={email:"",phone:"",whatsapp:"966556192129"}; // e.g. email:"sales@yourdomain.sa", phone:"+966 5X XXX XXXX"; whatsapp: digits with country code, receives quote requests
+  var CONFIG={email:"mohamed.eldiasty@harbico.com",phone:"055 619 2129",whatsapp:"966556192129"}; // e.g. email:"sales@yourdomain.sa", phone:"+966 5X XXX XXXX"; whatsapp: digits with country code, receives quote requests
 
   var $=function(s,r){return (r||document).querySelector(s)},$$=function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))};
   var html=document.documentElement;
@@ -1161,8 +1161,8 @@ LHtob3VyOicyLWRpZ2l0JyxtaW51dGU6JzItZGlnaXQnLHNlY29uZDonMi1kaWdpdCd9KX0KdmFyIGxh
   });
 
   /* ===== Contact ===== */
-  if(CONFIG.email) $("#c-email").textContent=CONFIG.email;
-  if(CONFIG.phone) $("#c-phone").textContent=CONFIG.phone;
+  if(CONFIG.email) $("#c-email").innerHTML='<a href="mailto:'+CONFIG.email+'">'+CONFIG.email+'</a>';
+  if(CONFIG.phone) $("#c-phone").innerHTML='<a dir="ltr" href="tel:+966'+CONFIG.phone.replace(/\D/g,"").replace(/^0/,"")+'">'+CONFIG.phone+'</a>';
   $("#qform").addEventListener("submit",function(e){
     e.preventDefault();
     var o=$("#f-msgout"),name=$("#f-name").value.trim(),ph=$("#f-phone").value.replace(/\s/g,"");
