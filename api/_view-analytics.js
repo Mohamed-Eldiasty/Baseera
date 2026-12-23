@@ -8,6 +8,7 @@ import { storeReady, transaction } from './_store.js';
 import { Bad, fail, traccarRead } from './_auth.js';
 import { positionFrom, attributeMap } from './_tracking.js';
 import { basisHours, reliability, utilization, productivity, engineState, fleetTotals } from './_analytics.js';
+import { blockedBy } from './_roles.js';
 
 const MAX_DAYS = 366, SUMMARY_DAYS = 92, BATCH = 100;
 const coolantMax = () => Number(process.env.ENGINE_COOLANT_MAX) || 105;
@@ -43,7 +44,7 @@ export default async function handler(req, res) {
         let scope = { devices: ids };
         if (!me.administrator) {
           const m = await t.membership(me.id);
-          if (m?.status === 'suspended') throw new Bad('حساب الشركة موقوف', 403);
+          const why = blockedBy(m); if (why) throw new Bad(why, 403);
           scope = { devices: ids, within: m?.tenantId ?? null };
         }
         workOrders = await t.all('workOrders', scope);

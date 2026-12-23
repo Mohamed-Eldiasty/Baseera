@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { base, sessionHeaders } from './_lib.js';
 import { storeReady, transaction } from './_store.js';
-import { roleOf, canChangeTraccar } from './_roles.js';
+import { roleOf, canChangeTraccar, blockedBy } from './_roles.js';
 
 const ALLOWED = ['/session', '/server', '/devices', '/positions', '/reports', '/events', '/geofences',
   '/notifications', '/maintenance', '/users', '/permissions', '/groups', '/drivers', '/commands',
@@ -53,7 +53,8 @@ export default async function handler(req, res) {
       let co = null;
       try { co = await transaction(me.id, t => t.membership(me.id)); }
       catch (e) { console.error('suspension not checked:', e.message); }
-      if (co?.status === 'suspended') return res.status(403).json({ error: 'حساب الشركة موقوف. تواصل مع إدارة بصيرة' });
+      const why = blockedBy(co);
+      if (why) return res.status(403).json({ error: why });
     }
   }
   // Baseera runs the accounts and vehicles; customers can only change their own areas, alerts and maintenance plans.

@@ -8,6 +8,7 @@ import { base, sessionHeaders } from './_lib.js';
 import { storeReady, transaction } from './_store.js';
 import { Bad, fail, traccarRead as tc } from './_auth.js';
 import { vehicleFrom, positionFrom, summaryOf, attributeMap } from './_tracking.js';
+import { blockedBy } from './_roles.js';
 
 const HISTORY_DAYS = 7, MAX_POINTS = 20000, MAX_EVENTS = 2000;
 
@@ -31,7 +32,7 @@ export default async function handler(req, res) {
     if (!me.administrator && storeReady()) { // a suspended company sees nothing
       try { co = await transaction(me.id, t => t.membership(me.id)); }
       catch (e) { if (e.code !== '42P01') console.error('vehicles: company not checked:', e.message); }
-      if (co?.status === 'suspended') throw new Bad('حساب الشركة موقوف', 403);
+      const why = blockedBy(co); if (why) throw new Bad(why, 403);
     }
     const q = req.query || {}, extra = attributeMap(), now = Date.now();
     const devices = await tc(req, '/devices');

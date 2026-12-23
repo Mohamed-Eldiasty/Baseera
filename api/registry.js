@@ -12,7 +12,7 @@
 // archive and the IMEI gets a new, empty Traccar device: see archiveInTraccar.
 import { base, readBody } from './_lib.js';
 import { storeReady, transaction } from './_store.js';
-import { roleOf, companyOf } from './_roles.js';
+import { roleOf, companyOf, blockedBy } from './_roles.js';
 import { Bad, whoAmI, traccarGet, traccarRead, traccarSend, fail } from './_auth.js';
 import { id, cleanAsset, cleanDevice, cleanSim, transition, imeiProblem, iccidProblem, ON_ASSET, STATUS_AR, clean } from './_registry.js';
 
@@ -36,7 +36,7 @@ export default async function handler(req, res) {
     const me = await whoAmI(req);
     const admin = !!me.administrator;
     const m = admin ? null : await transaction(me.id, t => t.membership(me.id));
-    if (m?.status === 'suspended') throw new Bad('حساب الشركة موقوف', 403);
+    const why = blockedBy(m); if (why) throw new Bad(why, 403);
     const role = roleOf(me, m), co = companyOf(m);
 
     if (req.method === 'GET') {

@@ -5,7 +5,7 @@
 //   POST {op:'import', data}             -> add records from a backup, never overwrites [administrator]
 import { base, readBody, notifyLead, sessionHeaders } from './_lib.js';
 import { storeReady, transaction } from './_store.js';
-import { roleOf, canWrite, canSeeInvoices, companyOf } from './_roles.js';
+import { roleOf, canWrite, canSeeInvoices, companyOf, blockedBy } from './_roles.js';
 
 const FLEET = ['workOrders', 'inspections', 'installs', 'loads'];     // visible to whoever can see the vehicle
 const SINGLES = ['settings', 'plans', 'customerPlans'];      // administrator only
@@ -72,7 +72,7 @@ export default async function handler(req, res) {
     const mine = admin ? null : new Set((await traccar(req, '/devices')).map(d => d.id));
     // The user's company, if they belong to one: its members share tickets and invoices
     const m = admin ? null : await transaction(me.id, t => t.membership(me.id));
-    if (m?.status === 'suspended') throw new Bad('حساب الشركة موقوف. تواصل مع إدارة بصيرة', 403);
+    const why = blockedBy(m); if (why) throw new Bad(why, 403);
     const who = { me, admin, mine, co: companyOf(m), role: roleOf(me, m) };
 
     if (req.method === 'GET') return res.status(200).json(await readAll(who));

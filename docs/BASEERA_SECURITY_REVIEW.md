@@ -30,7 +30,8 @@ The tests cover one company reading, editing, or taking over another company's r
 | Traccar history | When a device leaves a company, the registry renames its Traccar device to `IMEI-archived-<time>` (it keeps the old company's positions and stops receiving data) and creates a fresh Traccar device for the IMEI. The registry shows the new Traccar id. If Traccar refuses, the move is refused and nothing changes |
 | Forwarded events | Stamped with the device's company; each company sees only its own |
 | Device history | Company users see only the steps made while the device was theirs, without staff notes. SIM details stay staff only |
-| Removed members | A user taken out of a company becomes view only, with none of the company's records, until added to a company again (`former_members`) |
+| Removed members | A user taken out of a company reads nothing through Baseera (store, vehicles, analytics, registry, Traccar reads) and writes nothing, until added to a company again (`former_members`). Sign-in still works so the screen can say why. Staff should also unlink their devices in Traccar (review finding 5) |
+| Suspended companies | Every read and write is refused except sign-in, including Traccar positions and reports through the proxy (review finding 4) |
 | Suspended company | Also refused through `/api/traccar` reads (devices, positions, reports, events). If the database cannot be reached, reads continue and the error is logged |
 | `/permissions/bulk` | Checked like `/permissions`: no `userId` or `managedUserId` |
 
