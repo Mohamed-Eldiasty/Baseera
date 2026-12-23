@@ -43,7 +43,7 @@
     const sims = [], assets = [], devices = [];
     D.devices.forEach((d, i) => {
       const t = tenants.find(t => t.name === d.attributes?.customer);
-      const sim = d.attributes?.simIccid ? { id: i + 1, iccid: d.attributes.simIccid, msisdn: d.phone || null, operator: d.attributes.simOperator || null, status: 'active', renewalDate: d.attributes.simRenewal || null } : null;
+      const sim = d.phone ? { id: i + 1, iccid: '899660000000000' + String(1000 + i), apn: null, holder: null, msisdn: d.phone || null, operator: d.attributes.simOperator || null, status: 'active', renewalDate: d.attributes.simRenewal || null } : null;
       if (sim) sims.push(sim);
       const a = { id: i + 1, tenantId: t?.id ?? null, kind: B.HEAVY.includes(d.category) ? 'equipment' : 'vehicle', name: d.name, plate: d.attributes?.plate || null, status: 'active' };
       assets.push(a);
