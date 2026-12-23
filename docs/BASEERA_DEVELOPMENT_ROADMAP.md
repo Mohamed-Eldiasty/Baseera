@@ -60,6 +60,7 @@
 
 ## 6. Regulatory readiness
 
+- [x] Readiness check on our own data: company CR/VAT, plate, sequence number, VIN, one fitted device, linked, reporting (phase 8: `/api/readiness`, docs/REGULATORY_READINESS.md). No integration and no approval claimed
 - [ ] Confirm TGA requirements and data hosting rules with the authority
 - [ ] Obtain the official integration specification, then build the module
 

@@ -181,7 +181,7 @@ Who does what: Baseera staff (Traccar administrators) manage devices, SIMs and t
 | `counters` | Invoice numbers without gaps or duplicates |
 | `rate_limits` | Limits website form submissions and sign-in attempts. Visitor addresses are stored only as a hash |
 | `tenants`, `memberships` | Companies, and which Traccar account belongs to which company with which role |
-| `assets`, `devices`, `sims`, `device_history` | Fleet registry (assets also hold the tonnage target and planned hours per day): vehicles and equipment, tracking devices (unique IMEI, one SIM each, one Traccar link each), SIM cards (unique ICCID), lifecycle steps |
+| `assets`, `devices`, `sims`, `device_history` | Fleet registry (assets also hold the tonnage target, planned hours per day, registration sequence number and plate type): vehicles and equipment, tracking devices (unique IMEI, one SIM each, one Traccar link each), SIM cards (unique ICCID), lifecycle steps |
 | `subscriptions` | Company subscriptions: plan, cycle, status, price per vehicle, vehicle limit, dates |
 | `tracking_events` | Events forwarded by Traccar, normalized, one row per event (repeats dropped), kept `EVENT_KEEP_DAYS` days (default 180) |
 
@@ -193,4 +193,4 @@ Add the entities from the handover as proper tables: tenant, user, role, members
 
 **Tracking adapter.** Built in phase 4 (above). Next: move the screens from Traccar's raw format to `/api/vehicles`.
 
-**Regulatory integration.** A separate module with its own queue, retries and audit log. It should not be written until the authority provides the official specification.
+**Regulatory integration.** A separate module with its own queue, retries and audit log. It should not be written until the authority provides the official specification. Phase 8 added only a readiness check of our own data (`/api/readiness`); see docs/REGULATORY_READINESS.md.

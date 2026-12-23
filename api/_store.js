@@ -12,7 +12,7 @@ export const storeReady = () => !!(dbUrl() || file());
 // type: id = bigint read as a number, num = numeric read as a number, date = 'YYYY-MM-DD', time = ISO timestamp, text/int as they are.
 export const REGISTRY = {
   assets: { tenantId: 'id', kind: 'text', name: 'text', plate: 'text', vin: 'text', make: 'text', model: 'text', year: 'int', category: 'text', status: 'text', notes: 'text',
-    targetTonnagePerDay: 'num', plannedHoursPerDay: 'num' },
+    targetTonnagePerDay: 'num', plannedHoursPerDay: 'num', sequenceNo: 'text', plateType: 'text' },
   sims: { iccid: 'text', msisdn: 'text', operator: 'text', apn: 'text', holder: 'text', status: 'text', renewalDate: 'date', notes: 'text' },
   devices: { imei: 'text', model: 'text', serial: 'text', firmware: 'text', status: 'text', tenantId: 'id', assetId: 'id', simId: 'id', traccarId: 'id',
     purchasedAt: 'date', warrantyUntil: 'date', notes: 'text' },

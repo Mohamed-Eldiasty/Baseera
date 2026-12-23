@@ -39,6 +39,7 @@ export async function startTraccar() {
     }
     if (u.pathname === '/api/server') return send(200, { version: 'test' });
     if (!me) return send(401, {});
+    if (u.pathname === '/api/devices' && server.devicesBroken) return send(500, {});
     if (u.pathname === '/api/devices') return send(200, DEVICES.filter(d => me.devices.includes(d.id)).map(d => ({ lastUpdate: new Date().toISOString(), ...d })));
     if (u.pathname === '/api/reports/summary') { // Truck A1: 100 h, 2,000 km, 300 L over the period; Truck B1: moved but no engine hours, no fuel
       const want = u.searchParams.getAll('deviceId').map(Number).filter(d => me.devices.includes(d));
