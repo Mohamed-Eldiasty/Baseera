@@ -1313,9 +1313,9 @@ function mergeLive(list){
   if(!u){u={id:id,devId:d.id,type:'device',group:'live',drv:-1,inG:{},trail:[],sp:[],plate:'—',distToday:null,engToday:null,cap:100,state:'active'};units.push(u);byId[id]=u}
   var prevSt=u.lat!=null?st(u):null;
   u.name=d.name||('#'+d.id);u.imei=d.imei;u.model=d.model||'';u.sim=d.phone||'';
-  u.lat=d.lat;u.lon=d.lon;u.speed=d.speedKmh||0;u.course=d.course||0;u.ign=d.ignition==null?(u.speed>3):!!d.ignition;
+  u.lat=d.lat;u.lon=d.lon;u.speed=d.speedKmh||0;u.course=d.course||0;u.ign=d.ignition==null?null:!!d.ignition;
   u.last=Date.parse(d.fixTime||d.lastUpdate)||0;u.dead=d.status!=='online';
-  u.odo=d.odometerKm;u.hours=d.hours;u.volt=d.power;u.fuel=d.fuel;u.sat=d.sat;u.gsm=d.rssi;u.address=d.address;u.driverName=d.driver||null;
+  u.odo=d.odometerKm;u.hours=d.hours;u.volt=d.power;u.fuel=d.fuelLevel!=null?d.fuelLevel:null;u.fuelL=d.fuelLitres!=null?d.fuelLitres:null;u.sat=d.sat;u.live=d;u.gsm=d.rssi;u.address=d.address;u.driverName=d.driver||null;
   if(d.category&&TYPES[d.category]){u.type=d.category;u.cap=TYPES[d.category].cap}
   var now=st(u),lim=limitFor(u);
   if(u.speed>lim){if(!u.overF){u.overF=true;if(ruleOn(u))addEv(u,'overspeed',{v:Math.round(u.speed),lim:lim})}}else if(u.speed<lim-5)u.overF=false;
@@ -1791,15 +1791,39 @@ function rInsp(){
 }
 
 /* ---------- Sensors ---------- */
+/* Live device readings, exactly as the device sent them through Traccar. A missing reading shows as a dash, never a number. */
+function liveState(u){var d=u.live||{};if(!d.fixTime&&!d.lastUpdate)return 'nodata';if(d.status!=='online'||Date.now()-u.last>R.offline.v*60000)return 'offline';if(d.valid===false||d.lat==null||(d.lat===0&&d.lon===0))return 'nofix';return (d.speedKmh||0)>3?'moving':'stopped'}
+var LSN={moving:['يتحرك','Moving','st-moving'],stopped:['متوقف','Stopped','st-stopped'],offline:['غير متصل','Offline','st-offline'],nofix:['بدون إشارة GPS','No GPS fix','sv-warn'],nodata:['لا توجد بيانات','No data','st-offline']};
+function yn(v,a,b){return v==null?'—':(v?a:b)}
+function rawList(a){var k=Object.keys(a||{}).sort();return k.length?'<details><summary>'+T('كل القراءات الخام','All raw readings')+' ('+k.length+')</summary><div class="small" style="direction:ltr;text-align:left;max-width:420px;white-space:normal">'+k.map(function(x){var v=a[x];return '<code>'+esc(x)+'</code>: '+esc(typeof v==='object'?JSON.stringify(v):v)}).join(' · ')+'</div></details>':'—'}
+function liveSensors(){
+ var L=units.filter(function(u){return u.live}).sort(function(a,b){return String(a.name).localeCompare(String(b.name))});
+ var h='<div class="card"><h3>'+T('قراءات الأجهزة','Device readings')+'<small>'+T('من Traccar كما أرسلها الجهاز','From Traccar, as the device sent them')+'</small></h3>';
+ if(!L.length)return h+'<div class="empty">'+T('لا توجد أجهزة في البيانات المباشرة بعد.','No devices in the live data yet.')+'</div></div>';
+ h+='<div class="tw"><table id="liveSens"><thead><tr><th>'+T('الجهاز','Device')+'</th><th>'+T('الحالة','State')+'</th><th>'+T('آخر تحديث','Last update')+'</th><th>GPS</th><th>'+T('الإشعال','Ignition')+'</th><th>'+T('الحركة','Motion')+'</th><th>'+T('التغذية الخارجية','External power')+'</th><th>'+T('البطارية الداخلية','Internal battery')+'</th><th>'+T('المدخل التناظري 1 (io9)','Analog input 1 (io9)')+'</th><th>'+T('المداخل','Inputs')+'</th><th>'+T('المخارج','Outputs')+'</th><th>'+T('الوزن','Weight')+'</th><th>'+T('الخام','Raw')+'</th></tr></thead><tbody>'+
+  L.map(function(u){var d=u.live,s=liveState(u),io=function(p){return [1,2,3].map(function(i){var v=d[p+i];return p.toUpperCase().slice(0,1)+i+':'+(v==null?'—':(v?'1':'0'))}).join(' ')};
+   return '<tr data-dev="'+esc(d.id)+'"><td><b>'+esc(u.name)+'</b><div class="small muted">ID '+esc(d.id)+' · IMEI '+esc(d.imei||'—')+(d.model?' · '+esc(d.model):'')+'</div></td>'+
+   '<td><span class="chip '+LSN[s][2]+'">'+T(LSN[s][0],LSN[s][1])+'</span></td>'+
+   '<td class="small">'+fDT(Date.parse(d.fixTime||d.lastUpdate)||0)+'</td>'+
+   '<td class="small">'+(d.valid==null?'—':(d.valid?T('صالح','Valid'):T('غير صالح','Invalid')))+' · '+T('أقمار ','Sats ')+num(d.sat)+'</td>'+
+   '<td>'+yn(d.ignition,T('مفعّل','On'),T('مطفأ','Off'))+'</td><td>'+yn(d.motion,T('نعم','Yes'),T('لا','No'))+'</td>'+
+   '<td>'+(d.power==null?'—':'<bdi dir="ltr">'+num(d.power,2)+' V</bdi>')+'</td><td>'+(d.battery==null?'—':'<bdi dir="ltr">'+num(d.battery,2)+' V</bdi>')+'</td>'+
+   '<td>'+(d.io9==null?'—':'<bdi dir="ltr">'+num(d.io9)+' mV</bdi><div class="small muted"><bdi dir="ltr">'+num(d.sensorVoltage,3)+' V</bdi></div>')+'</td>'+
+   '<td class="small"><bdi dir="ltr">'+io('in')+'</bdi></td><td class="small"><bdi dir="ltr">'+io('out')+'</bdi></td>'+
+   '<td><span class="chip sv-warn">'+T('تحتاج معايرة','Calibration Required')+'</span></td>'+
+   '<td>'+rawList(d.attributes)+'</td></tr>'}).join('')+'</tbody></table></div>';
+ h+='<div class="small muted" style="margin-top:8px">'+T('io9 جهد خام بالمللي فولت وليس وزنًا. الإشعال يعني أن مفتاح التشغيل مفعّل، ولا يثبت أن المحرك يعمل.','io9 is a raw voltage in millivolts, not a weight. Ignition means the ignition line is on; it does not prove the engine is running.')+'</div></div>';
+ return h}
 function rSens(){
+ if(S.source==='live'){var lv=liveSensors();}
  var demo=S.source==='demo',now=Date.now(),reef=units.filter(function(u){return u.type==='reefer'}),trucks=units.filter(function(u){return u.type==='truck'||u.type==='tanker'}).slice(0,6);
  var h='<div class="grid g2">';
  h+='<div class="card"><h3>'+T('الحرارة — الشاحنات المبردة','Temperature — reefers')+'<small>'+T('الحد: -20 إلى -16 °م','Limit: -20 to -16 °C')+'</small></h3>'+(demo&&reef.length?'<div class="tw"><table><thead><tr><th>'+T('المركبة','Unit')+'</th><th>'+T('الآن','Now')+'</th><th>'+T('آخر 24 قراءة','Last 24 readings')+'</th><th>'+T('الحالة','Status')+'</th></tr></thead><tbody>'+reef.map(function(u,i){var v=[];for(var k=0;k<24;k++){var tt=now-(23-k)*600000;v.push(-18+Math.sin(tt/3600000+i*2)*1.3+(i===1&&k>18&&k<22?5.5:0))}var c=v[23],bad=c>-16||c<-20;return '<tr><td><b>'+esc(u.name)+'</b></td><td><b style="color:'+(bad?'var(--crit)':'var(--tx)')+'">'+c.toFixed(1)+' °C</b></td><td style="min-width:140px">'+spark(v.map(function(x){return x+25}),140,34)+'</td><td><span class="chip '+(bad?'sv-crit':'st-moving')+'">'+(bad?T('خارج الحد','Out of range'):T('ضمن الحد','In range'))+'</span></td></tr>'}).join('')+'</tbody></table></div>':'<div class="empty">'+T('لا توجد قراءات حرارة. تتطلب حساس حرارة مربوط بالجهاز.','No temperature readings. A temperature sensor on the device is required.')+'</div>')+'</div>';
  h+='<div class="card"><h3>'+T('ضغط الإطارات (bar)','Tyre pressure (bar)')+'<small>'+T('الأحمر: أقل من 7','Red: below 7')+'</small></h3>'+(demo&&trucks.length?'<div class="tw"><table><thead><tr><th>'+T('الشاحنة','Truck')+'</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th></tr></thead><tbody>'+trucks.map(function(u,i){var r=rng(hash(u.id+'tp'));return '<tr><td><b>'+esc(u.name)+'</b></td>'+[0,1,2,3,4,5].map(function(k){var p=(8.0+r()*0.7-(i===2&&k===3?2.2:0)).toFixed(1);return '<td style="'+(p<7?'color:var(--crit);font-weight:800':'')+'">'+p+'</td>'}).join('')+'</tr>'}).join('')+'</tbody></table></div>':'<div class="empty">'+T('تتطلب حساسات ضغط إطارات (TPMS).','Requires TPMS sensors.')+'</div>')+'</div>';
  h+='<div class="card"><h3>'+T('الأبواب والأقفال','Doors and locks')+'</h3>'+(demo&&reef.length?'<div class="tw"><table><thead><tr><th>'+T('الوقت','Time')+'</th><th>'+T('المركبة','Unit')+'</th><th>'+T('الحدث','Event')+'</th><th>'+T('المكان','Place')+'</th></tr></thead><tbody>'+[[2.1,0,'فتح الباب الخلفي','Rear door opened'],[1.9,0,'إغلاق الباب الخلفي','Rear door closed'],[5.4,1,'فتح الباب خارج السياج','Door opened outside geofence']].filter(function(e){return reef[e[1]]}).map(function(e){var u=reef[e[1]];return '<tr><td class="small">'+fDT(now-e[0]*3600000)+'</td><td>'+esc(u.name)+'</td><td'+(e[1]===1?' style="color:var(--crit);font-weight:700"':'')+'>'+T(e[2],e[3])+'</td><td class="small">'+esc(near(u.lat,u.lon))+'</td></tr>'}).join('')+'</tbody></table></div>':'<div class="empty">'+T('تتطلب حساسات أبواب.','Requires door sensors.')+'</div>')+'</div>';
  var vs=units.filter(function(u){return u.volt!=null}).sort(function(a,b){return a.volt/(a.volt>18?2:1)-b.volt/(b.volt>18?2:1)}).slice(0,12);
- h+='<div class="card"><h3>'+T('جهد البطارية','Battery voltage')+'<small>'+T('الأقل أولًا','Lowest first')+'</small></h3>'+(vs.length?'<div class="tw"><table><thead><tr><th>'+T('المركبة','Unit')+'</th><th>'+T('الجهد','Voltage')+'</th><th>'+T('المحرك','Ignition')+'</th><th>'+T('الحالة','Status')+'</th></tr></thead><tbody>'+vs.map(function(u){var big=u.volt>18,low=big?u.volt<24:u.volt<12;return '<tr><td><b>'+esc(u.name)+'</b></td><td>'+num(u.volt,1)+' V</td><td>'+(u.ign?T('يعمل','On'):T('متوقف','Off'))+'</td><td><span class="chip '+(low?'sv-crit':'st-moving')+'">'+(low?T('منخفض','Low'):T('طبيعي','Normal'))+'</span></td></tr>'}).join('')+'</tbody></table></div>':'<div class="empty">'+T('لا توجد قراءات جهد','No voltage readings')+'</div>')+'</div></div>';
- $('#v-sens').innerHTML=h}
+ h+='<div class="card"><h3>'+T('جهد التغذية الخارجية','External power voltage')+'<small>'+T('الأقل أولًا','Lowest first')+'</small></h3>'+(vs.length?'<div class="tw"><table><thead><tr><th>'+T('المركبة','Unit')+'</th><th>'+T('الجهد','Voltage')+'</th><th>'+T('الإشعال','Ignition')+'</th><th>'+T('الحالة','Status')+'</th></tr></thead><tbody>'+vs.map(function(u){var big=u.volt>18,low=big?u.volt<24:u.volt<12;return '<tr><td><b>'+esc(u.name)+'</b></td><td>'+num(u.volt,1)+' V</td><td>'+(u.ign==null?'—':(u.ign?T('مفعّل','On'):T('مطفأ','Off')))+'</td><td><span class="chip '+(low?'sv-crit':'st-moving')+'">'+(low?T('منخفض','Low'):T('طبيعي','Normal'))+'</span></td></tr>'}).join('')+'</tbody></table></div>':'<div class="empty">'+T('لا توجد قراءات جهد','No voltage readings')+'</div>')+'</div></div>';
+ $('#v-sens').innerHTML=(S.source==='live'?lv:'')+h}
 
 /* ---------- Cameras ---------- */
 var CAMT=[['dms','نعاس السائق','Driver drowsiness','crit'],['dms','استخدام الجوال','Phone use','warn'],['dms','بدون حزام أمان','No seat belt','warn'],['dms','تدخين','Smoking','info'],['adas','تحذير اصطدام أمامي','Forward collision warning','crit'],['adas','خروج عن المسار','Lane departure','warn'],['adas','مسافة أمان قصيرة','Short headway','warn']];
