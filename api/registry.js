@@ -14,7 +14,7 @@ import { base, readBody } from './_lib.js';
 import { storeReady, transaction } from './_store.js';
 import { roleOf, companyOf, blockedBy } from './_roles.js';
 import { Bad, whoAmI, traccarGet, traccarRead, traccarSend, fail } from './_auth.js';
-import { id, cleanAsset, cleanDevice, cleanSim, transition, imeiProblem, iccidProblem, looksRounded, LOOKS_ROUNDED, ON_ASSET, STATUS_AR, clean } from './_registry.js';
+import { id, cleanAsset, cleanDevice, cleanSim, transition, imeiProblem, iccidProblem, looksRounded, LOOKS_ROUNDED, ON_ASSET, STATUS_AR, NEXT, clean } from './_registry.js';
 
 const MAX_IMPORT = 3000;
 const ASSET_EDITORS = ['super_admin', 'tenant_admin', 'fleet_manager'];
@@ -51,7 +51,7 @@ export default async function handler(req, res) {
           return { device: admin ? d : forCompany(d), history: admin ? steps : steps.filter(h => h.tenantId === co.tenantId).map(({ note, ...h }) => h) };
         }));
       }
-      if (admin) return res.status(200).json(await transaction(me.id, async t => ({ role, assets: await t.rows('assets'), devices: await t.rows('devices'), sims: await t.rows('sims'), statuses: STATUS_AR })));
+      if (admin) return res.status(200).json(await transaction(me.id, async t => ({ role, assets: await t.rows('assets'), devices: await t.rows('devices'), sims: await t.rows('sims'), statuses: STATUS_AR, next: NEXT })));
       if (!co) return res.status(200).json({ role, assets: [], devices: [], sims: [], statuses: STATUS_AR });
       return res.status(200).json(await transaction(me.id, async t => ({ role,
         assets: await t.rows('assets', { tenantId: co.tenantId }),

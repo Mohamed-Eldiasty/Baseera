@@ -51,6 +51,7 @@ async function suite(t, env) {
     [devA, devB, devC] = all.devices.map(d => d.id);
     assert.deepEqual(all.devices.map(d => d.status), ['in_stock', 'in_stock', 'in_stock']);
     assert.equal(all.devices[2].simId, all.sims[0].id);
+    assert.deepEqual(all.next.in_stock, ['assigned', 'faulty', 'retired'], 'the screens offer only allowed lifecycle steps');
     assert.equal((await reg(admin, { op: 'saveDevice', device: { imei: '350000000000030' } })).status, 409);
     assert.deepEqual(r.warnings, [], 'no warning for real SIM numbers');
   });
@@ -119,6 +120,16 @@ test('registry: JSON file', t => suite(t, {}));
 test('registry: PostgreSQL', { skip: !process.env.TEST_DATABASE_URL && 'TEST_DATABASE_URL not set' }, async t =>
   suite(t, { DATABASE_URL: await freshDatabase(process.env.TEST_DATABASE_URL, 'baseera_registry_test') }));
 
+// Review finding 22: a slip of the status list must not archive a working device. The move dialog shows what leaving a company
+// does and sends nothing until it is ticked. (The browser rule mirrors leaves() in api/registry.js.)
+test('the move dialog asks before a device leaves its company', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const ui = await readFile(new URL('../assets/platform-company.js', import.meta.url), 'utf8');
+  assert.match(ui, /id="mv-w"[^>]*hidden><input type="checkbox" name="ack">[^<]*يُؤرشف سجله في Traccar/);
+  assert.match(ui, /if \(leaving\(\) && !f\.get\('ack'\)\) \{[^}]*return true; \}/, 'nothing is sent without the tick');
+  assert.match(ui, /to === 'in_stock' \|\| to === 'retired' \|\| \(to === 'assigned' && t !== d\.tenantId\)/);
+});
+
 // Review finding 9: Excel rounds numbers longer than 15 digits; such a cell is refused with a message, never saved wrong
 test('a SIM number rounded by Excel is refused with a message', async () => {
   const { readFile } = await import('node:fs/promises');
@@ -150,4 +161,11 @@ test('the install screen checks SIM numbers the same way as the registry', async
   assert.match(onboard, /else if \(ip\) bad\.push/, 'a wrong ICCID refuses the row');
   assert.match(onboard, /B\.iccidLooksRounded/, 'a number ending in zeros is warned about');
   assert.doesNotMatch(onboard, /simIccid: String\(r\.iccid/, 'the raw cell is no longer saved');
+});
+
+test('the registry import shows the warning for SIM numbers ending in zeros', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const ui = await readFile(new URL('../assets/platform-company.js', import.meta.url), 'utf8');
+  assert.match(ui, /x\.warnings\?\.length \?/);
+  assert.match(ui, /4 أصفار/);
 });
