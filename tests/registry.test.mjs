@@ -121,6 +121,8 @@ test('the move dialog asks before a device leaves its company', async () => {
   assert.match(ui, /id="mv-w"[^>]*hidden><input type="checkbox" name="ack">[^<]*يُؤرشف سجله في Traccar/);
   assert.match(ui, /if \(leaving\(\) && !f\.get\('ack'\)\) \{[^}]*return true; \}/, 'nothing is sent without the tick');
   assert.match(ui, /to === 'in_stock' \|\| to === 'retired' \|\| \(to === 'assigned' && t !== d\.tenantId\)/);
+});
+
 // Review finding 9: Excel rounds numbers longer than 15 digits; such a cell is refused with a message, never saved wrong
 test('a SIM number rounded by Excel is refused with a message', async () => {
   const { readFile } = await import('node:fs/promises');
