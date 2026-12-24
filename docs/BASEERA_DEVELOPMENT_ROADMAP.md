@@ -38,7 +38,10 @@
 - [x] Tracking adapter and engine data model (SPN list, units, quality), connection state, history, stored events (phase 4: `api/_tracking.js`, `/api/vehicles`, `db/migrations/003`)
 - [ ] Screens read `/api/vehicles` instead of Traccar's raw attributes
 - [ ] Confirm the FMC130 / CAN adapter IO numbers on a real device, then set `TRACKING_ATTRIBUTE_MAP`
-- [ ] Device lifecycle: purchased, in stock, assigned, installed, active, faulty/replaced, retired
+- [x] Device lifecycle: purchased, in stock, assigned, installed, active, faulty/replaced, retired (phase 5: `db/migrations/004`, `/api/registry`)
+- [x] Vehicle and equipment register, device inventory, SIM register, IMEI import with check-digit test, link to Traccar by IMEI
+- [ ] Registry screens (inventory, SIMs, device history) and moving the old onboarding sheet to `/api/registry` import
+- [ ] SIM renewal reminders from `sims.renewal_date`
 - [ ] Installation photo upload
 - [ ] Tonnage: trips, load, target. **Productivity % = actual tonnage / target tonnage x 100**. Operating hours are reported separately as utilization
 - [ ] Reliability definitions agreed: today availability uses calendar hours (24 a day), not planned working hours

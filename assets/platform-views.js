@@ -263,14 +263,18 @@ V.onboard = async function (el) {
   $('#ob-tpl').onclick = () => B.exportSheet([{ name: 'أ ب ج 1234', imei: '350000000000001', model: 'FMB920', category: 'truck', customer: 'اسم العميل', driver: 'اسم السائق', sim: '0570000000', operator: 'STC', iccid: '', simRenewal: '2027-12-31', installer: '' }], 'baseera-devices-template');
   $('#ob-file').onchange = async e => { const file = e.target.files[0]; if (!file) return;
     let rows; try { rows = await B.readSheet(file); } catch { return B.toast('تعذّر قراءة الملف', 1); }
-    const ok = [], bad = []; const seen = new Set(B.state.all.map(d => d.uniqueId));
-    rows.forEach((r, i) => { const imei = String(r.imei || r.IMEI || '').replace(/\D/g, ''), name = String(r.name || '').trim();
-      if (!name || imei.length < 10) bad.push(`سطر ${i + 2}: الاسم أو IMEI ناقص`); else if (seen.has(imei)) bad.push(`سطر ${i + 2}: IMEI مكرر ${imei}`); else { seen.add(imei); ok.push({ ...r, imei, name }); } });
+    const ok = [], bad = [], warn = []; const seen = new Set(B.state.all.map(d => d.uniqueId));
+    // Review finding 9: the ICCID gets the same check as the device registry, so a number Excel rounded is not saved
+    rows.forEach((r, i) => { const imei = String(r.imei || r.IMEI || '').replace(/\D/g, ''), name = String(r.name || '').trim(), iccid = String(r.iccid ?? '').trim(), ip = iccid && B.iccidProblem(iccid);
+      if (!name || imei.length < 10) bad.push(`سطر ${i + 2}: الاسم أو IMEI ناقص`); else if (seen.has(imei)) bad.push(`سطر ${i + 2}: IMEI مكرر ${imei}`);
+      else if (ip) bad.push(`سطر ${i + 2}: ${ip}`);
+      else { seen.add(imei); ok.push({ ...r, imei, name, iccid: iccid.replace(/[\s-]/g, '') }); if (iccid && B.iccidLooksRounded(iccid)) warn.push(`سطر ${i + 2}: ${iccid}`); } });
     $('#ob-prev').innerHTML = `<p>جاهز للاستيراد: <b>${ok.length}</b> — مرفوض: <b>${bad.length}</b></p>${bad.length ? `<ul class="errs">${bad.slice(0, 20).map(b => `<li>${esc(b)}</li>`).join('')}</ul>` : ''}
+      ${warn.length ? `<div class="warn-note">تنبيه: ${warn.length} رقم شريحة بينتهي بـ 4 أصفار أو أكتر، وغالبًا اتقرّب في Excel قبل ما الملف يتحفظ. راجعهم على الشرائح نفسها قبل الاستيراد.<ul>${warn.slice(0, 20).map(b => `<li class="mono">${esc(b)}</li>`).join('')}</ul></div>` : ''}
       ${ok.length ? `<button type="button" class="btn" id="ob-imp">استيراد ${ok.length} جهاز</button>` : ''}`;
     $('#ob-imp')?.addEventListener('click', async ev => { ev.target.disabled = true; let n = 0;
       for (const r of ok) { try { await B.assign(await B.api('/devices', { method: 'POST', body: { name: r.name, uniqueId: r.imei, model: r.model || '', category: B.CATS[r.category] ? r.category : 'default',
-        contact: r.driver || '', phone: String(r.sim || ''), attributes: { customer: String(r.customer || B.customer()?.user.name || '').trim(), simOperator: r.operator || '', simIccid: String(r.iccid || ''), simRenewal: r.simRenewal || '', installer: r.installer || '', installDate: new Date().toISOString().slice(0, 10) } } })); n++;
+        contact: r.driver || '', phone: String(r.sim || ''), attributes: { customer: String(r.customer || B.customer()?.user.name || '').trim(), simOperator: r.operator || '', simIccid: r.iccid || '', simRenewal: r.simRenewal || '', installer: r.installer || '', installDate: new Date().toISOString().slice(0, 10) } } })); n++;
         ev.target.textContent = `جارِ الاستيراد ${n}/${ok.length}…`; } catch (err) { bad.push(`${r.name}: ${err.message}`); } }
       await B.refresh(); B.fillCustomers(); B.toast(`تم استيراد ${n} جهاز ✅`); $('#ob-prev').innerHTML = `<p>تم استيراد ${n} من ${ok.length}.</p>`; }); };
   log();

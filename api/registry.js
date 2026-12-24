@@ -1,0 +1,204 @@
+// Fleet registry: vehicles and equipment, tracking devices, SIM cards, and the device lifecycle.
+//   GET                          administrator: everything; company user: their company's vehicles and devices (no SIM details)
+//   GET ?history=<deviceId>      the device's lifecycle steps
+//   POST {op:'saveAsset', asset}                          administrator, or tenant_admin / fleet_manager for their own company
+//   POST {op:'saveDevice', device} / {op:'saveSim', sim}  administrator: inventory facts (create, or edit with id)
+//   POST {op:'move', deviceId, to, tenantId?, assetId?, note?}       administrator: one lifecycle step
+//   POST {op:'replace', oldId, newId, moveSim?, note?}               administrator: swap a device in a vehicle
+//   POST {op:'attachSim', deviceId, simId|null}                       administrator
+//   POST {op:'import', rows:[{imei, model, serial, iccid, msisdn, operator, apn, holder}], status?}   administrator
+//   POST {op:'link'}             administrator: match registry devices to Traccar devices by IMEI (reads Traccar only)
+import { base, readBody } from './_lib.js';
+import { storeReady, transaction } from './_store.js';
+import { roleOf } from './_roles.js';
+import { Bad, whoAmI, traccarGet, fail } from './_auth.js';
+import { id, cleanAsset, cleanDevice, cleanSim, transition, imeiProblem, iccidProblem, looksRounded, LOOKS_ROUNDED, ON_ASSET, STATUS_AR, clean } from './_registry.js';
+
+const MAX_IMPORT = 3000;
+const ASSET_EDITORS = ['super_admin', 'tenant_admin', 'fleet_manager'];
+// What a company user may see of a device
+const forCompany = d => ({ id: d.id, imei: d.imei, model: d.model, status: d.status, assetId: d.assetId, traccarId: d.traccarId, warrantyUntil: d.warrantyUntil });
+
+const DUPLICATE = { imei: 'IMEI مسجّل لجهاز آخر', iccid: 'ICCID مسجّل لشريحة أخرى', sim_id: 'الشريحة مركّبة في جهاز آخر', traccar_id: 'جهاز Traccar مربوط بجهاز آخر' };
+function duplicate(e) {
+  if (e.code !== '23505') return e;
+  const k = Object.keys(DUPLICATE).find(k => String(e.constraint || '').includes(k));
+  return k ? new Bad(DUPLICATE[k], 409) : e;
+}
+
+export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!base()) return res.status(503).json({ error: 'TRACCAR_URL is not configured' });
+  if (!storeReady()) return res.status(503).json({ error: 'store-not-configured' });
+  try {
+    const me = await whoAmI(req);
+    const admin = !!me.administrator;
+    const co = admin ? null : await transaction(me.id, t => t.membership(me.id));
+    if (co?.status === 'suspended') throw new Bad('حساب الشركة موقوف', 403);
+    const role = roleOf(me, co);
+
+    if (req.method === 'GET') {
+      const q = req.query || {};
+      if (q.history) {
+        const deviceId = id(q.history);
+        return res.status(200).json(await transaction(me.id, async t => {
+          const d = await t.row('devices', deviceId);
+          if (!d || (!admin && (!co || d.tenantId !== co.tenantId))) throw new Bad('غير موجود', 404);
+          return { device: admin ? d : forCompany(d), history: await t.rows('device_history', { deviceId }) };
+        }));
+      }
+      if (admin) return res.status(200).json(await transaction(me.id, async t => ({ role, assets: await t.rows('assets'), devices: await t.rows('devices'), sims: await t.rows('sims'), statuses: STATUS_AR })));
+      if (!co) return res.status(200).json({ role, assets: [], devices: [], sims: [], statuses: STATUS_AR });
+      return res.status(200).json(await transaction(me.id, async t => ({ role,
+        assets: await t.rows('assets', { tenantId: co.tenantId }),
+        devices: (await t.rows('devices', { tenantId: co.tenantId })).map(forCompany), sims: [], statuses: STATUS_AR })));
+    }
+
+    if (req.method !== 'POST') throw new Bad('Method not allowed', 405);
+    if (!/^application\/json/i.test(req.headers['content-type'] || '')) throw new Bad('JSON only', 415);
+    const b = await readBody(req);
+    if (b.op === 'saveAsset') return res.status(200).json(await saveAsset(b.asset, me, co, role));
+    if (!admin) throw new Bad('للمدير فقط', 403);
+    const ops = { saveDevice, saveSim, move, replace, attachSim, import: importRows, link };
+    if (!Object.hasOwn(ops, b.op)) throw new Bad('unknown op');
+    return res.status(200).json(await ops[b.op](b, me, req));
+  } catch (e) { return fail(res, duplicate(e), 'registry'); }
+}
+
+async function saveAsset(input, me, co, role) {
+  if (!ASSET_EDITORS.includes(role)) throw new Bad(role === 'viewer' ? 'حسابك للمشاهدة فقط' : 'صلاحيتك لا تسمح بهذا التعديل', 403);
+  const v = cleanAsset(input || {}), assetId = clean.optId(input?.id);
+  return transaction(me.id, async t => {
+    let tenantId;
+    if (role === 'super_admin') { tenantId = clean.optId(input?.tenantId); if (tenantId && !(await t.tenants(tenantId)).length) throw new Bad('الشركة غير موجودة'); }
+    else tenantId = co.tenantId;
+    if (!assetId) return { ok: true, asset: await t.insert('assets', { ...v, tenantId }) };
+    const prev = await t.row('assets', assetId);
+    if (!prev || (role !== 'super_admin' && prev.tenantId !== co.tenantId)) throw new Bad('غير موجود', 404);
+    if (prev.tenantId !== tenantId && (await t.rows('devices', { assetId })).some(d => ON_ASSET.includes(d.status)))
+      throw new Bad('فك الأجهزة المركّبة قبل نقل المركبة لشركة أخرى', 409);
+    return { ok: true, asset: await t.update('assets', assetId, { ...v, tenantId }) };
+  });
+}
+
+async function saveDevice({ device: v = {} }, me) {
+  const deviceId = clean.optId(v.id);
+  return transaction(me.id, async t => {
+    if (!deviceId) {
+      const d = await t.insert('devices', { ...cleanDevice(v, true), status: v.status === 'purchased' ? 'purchased' : 'in_stock' });
+      await history(t, me, d, 'create', null, d.status, 'أُضيف للمخزون');
+      return { ok: true, device: d };
+    }
+    const d = await t.update('devices', deviceId, cleanDevice(v, false)); if (!d) throw new Bad('غير موجود', 404);
+    return { ok: true, device: d };
+  });
+}
+
+async function saveSim({ sim: v = {} }, me) {
+  const simId = clean.optId(v.id);
+  return transaction(me.id, async t => {
+    if (!simId) return { ok: true, sim: await t.insert('sims', cleanSim(v, true)) };
+    const s = await t.update('sims', simId, cleanSim(v, false)); if (!s) throw new Bad('غير موجود', 404);
+    return { ok: true, sim: s };
+  });
+}
+
+const history = (t, me, d, action, from, to, note) =>
+  t.insert('device_history', { deviceId: d.id, actorUserId: me.id, action, fromStatus: from, toStatus: to, tenantId: d.tenantId ?? null, assetId: d.assetId ?? null, note: note || null });
+
+async function move(b, me) {
+  const deviceId = id(b.deviceId, 'device'), note = clean.str(b.note, 500);
+  return transaction(me.id, async t => {
+    const d = await t.row('devices', deviceId); if (!d) throw new Bad('غير موجود', 404);
+    const ctx = {};
+    if (b.to === 'assigned') { ctx.tenantId = clean.optId(b.tenantId); if (ctx.tenantId && !(await t.tenants(ctx.tenantId)).length) throw new Bad('الشركة غير موجودة'); }
+    if (b.to === 'installed') { const a = clean.optId(b.assetId); ctx.asset = a && await t.row('assets', a); if (a && !ctx.asset) throw new Bad('المركبة غير موجودة'); }
+    const { patch, action } = transition(d, b.to, ctx);
+    const after = await t.update('devices', deviceId, patch);
+    await history(t, me, action === 'remove' ? d : after, action, d.status, after.status, note);
+    return { ok: true, device: after };
+  });
+}
+
+async function replace(b, me) {
+  const oldId = id(b.oldId, 'device'), newId = id(b.newId, 'device'), note = clean.str(b.note, 500);
+  if (oldId === newId) throw new Bad('اختر جهازًا بديلًا مختلفًا');
+  return transaction(me.id, async t => {
+    const o = await t.row('devices', oldId), n = await t.row('devices', newId);
+    if (!o || !n) throw new Bad('غير موجود', 404);
+    if (!ON_ASSET.includes(o.status) || !o.assetId) throw new Bad('الجهاز القديم مش مركّب في مركبة', 409);
+    if (!['in_stock', 'assigned'].includes(n.status) || (n.tenantId && n.tenantId !== o.tenantId)) throw new Bad('الجهاز البديل لازم يكون في المخزون أو مخصص لنفس الشركة', 409);
+    const sim = b.moveSim !== false && o.simId && !n.simId ? o.simId : null;
+    const freed = await t.update('devices', oldId, { status: 'replaced', assetId: null, tenantId: null, ...(sim ? { simId: null } : {}) });
+    await history(t, me, o, 'replace', o.status, 'replaced', `استُبدل بـ ${n.imei}${note ? ' — ' + note : ''}`);
+    const put = await t.update('devices', newId, { status: 'installed', tenantId: o.tenantId, assetId: o.assetId, ...(sim ? { simId: sim } : {}) });
+    await history(t, me, put, 'install', n.status, 'installed', `بدل ${o.imei}${sim ? '، ونُقلت الشريحة' : ''}${note ? ' — ' + note : ''}`);
+    return { ok: true, old: freed, device: put };
+  });
+}
+
+async function attachSim(b, me) {
+  const deviceId = id(b.deviceId, 'device'), simId = clean.optId(b.simId);
+  return transaction(me.id, async t => {
+    const d = await t.row('devices', deviceId); if (!d) throw new Bad('غير موجود', 404);
+    if (d.status === 'retired') throw new Bad('الجهاز خارج الخدمة', 409);
+    const s = simId && await t.row('sims', simId); if (simId && !s) throw new Bad('الشريحة غير موجودة');
+    if (s?.status === 'cancelled') throw new Bad('الشريحة ملغاة', 409);
+    const after = await t.update('devices', deviceId, { simId });
+    await history(t, me, after, 'sim', d.status, d.status, simId ? 'شريحة ' + s.iccid : 'فُكّت الشريحة');
+    return { ok: true, device: after };
+  });
+}
+
+// Adds devices (and their SIMs) from a sheet. Existing IMEIs are skipped, wrong ones are listed and not added.
+async function importRows(b, me) {
+  const rows = Array.isArray(b.rows) ? b.rows : [];
+  if (!rows.length) throw new Bad('الملف فاضي');
+  if (rows.length > MAX_IMPORT) throw new Bad('too many rows', 413);
+  const status = b.status === 'purchased' ? 'purchased' : 'in_stock';
+  const problems = [], ok = [], warnings = [];
+  rows.forEach((r, i) => {
+    const p = imeiProblem(r?.imei) || (r?.iccid ? iccidProblem(r.iccid) : null);
+    if (p) { problems.push({ row: i + 2, imei: String(r?.imei ?? '').slice(0, 20), reason: p }); return; }
+    try { ok.push({ row: i + 2, device: cleanDevice(r, true), sim: r.iccid ? cleanSim({ ...r, status: 'active' }, true) : null });
+      if (r.iccid && looksRounded(r.iccid)) warnings.push({ row: i + 2, imei: String(r.imei).slice(0, 20), iccid: String(r.iccid).slice(0, 24), reason: LOOKS_ROUNDED }); }
+    catch (e) { problems.push({ row: i + 2, imei: String(r.imei).slice(0, 20), reason: e.message }); }
+  });
+  return transaction(me.id, async t => {
+    const known = new Set((await t.rows('devices')).map(d => d.imei)), sims = new Map((await t.rows('sims')).map(s => [s.iccid, s]));
+    const used = new Set((await t.rows('devices')).map(d => d.simId).filter(Boolean));
+    let added = 0, skipped = 0, simsAdded = 0;
+    for (const x of ok) {
+      if (known.has(x.device.imei)) { skipped++; continue; }
+      known.add(x.device.imei);
+      let simId = null;
+      if (x.sim) {
+        let s = sims.get(x.sim.iccid);
+        if (!s) { s = await t.insert('sims', x.sim); sims.set(s.iccid, s); simsAdded++; }
+        if (!used.has(s.id)) { simId = s.id; used.add(s.id); }
+        else problems.push({ row: x.row, imei: x.device.imei, reason: 'الشريحة مسجلة في جهاز آخر، أُضيف الجهاز بدونها' });
+      }
+      const d = await t.insert('devices', { ...x.device, status, simId });
+      await history(t, me, d, 'create', null, status, 'استيراد');
+      added++;
+    }
+    return { ok: true, added, skipped, simsAdded, problems, warnings };
+  });
+}
+
+// Fills traccarId where a Traccar device has the same IMEI. Never creates or changes anything in Traccar.
+async function link(b, me, req) {
+  const tr = await traccarGet(req, '/devices?all=true'); // all=true: every device, not only the administrator's own
+  const byImei = new Map(tr.map(x => [String(x.uniqueId), x.id]));
+  return transaction(me.id, async t => {
+    const list = await t.rows('devices'), linkedIds = new Set(list.map(d => d.traccarId).filter(Boolean));
+    let linked = 0;
+    for (const d of list) {
+      const tid = byImei.get(d.imei);
+      if (!d.traccarId && tid && !linkedIds.has(tid)) { await t.update('devices', d.id, { traccarId: tid }); linkedIds.add(tid); linked++; }
+    }
+    const inRegistry = new Set(list.map(d => d.imei));
+    const notInRegistry = tr.filter(x => !inRegistry.has(String(x.uniqueId))).map(x => ({ traccarId: x.id, name: x.name, imei: x.uniqueId }));
+    return { ok: true, linked, notInTraccar: list.filter(d => !byImei.has(d.imei)).length, notInRegistry: notInRegistry.length, firstNotInRegistry: notInRegistry.slice(0, 50) };
+  });
+}
