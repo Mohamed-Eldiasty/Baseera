@@ -65,12 +65,15 @@ async function pgTransaction(actor, fn) {
   const t = {
     async get(col, id) { return (await c.query('SELECT data FROM business_records WHERE collection=$1 AND id=$2 FOR UPDATE', [col, id])).rows[0]?.data ?? null; },
     /* scope: undefined = everything; {devices:[ids]}, {owner:id} or {tenant:id, owners:[ids]} (company records or records of its members) = only those rows.
-       {devices, within: tenantId or null}: the company's own rows (whatever vehicle they are for, so a company keeps its records
-       after a device leaves it) plus rows of no company for those vehicles; never another company's rows. */
+       {devices, within: tenantId or null}: rows of those vehicles that are the company's own or of no company; never another company's.
+       {devices, within, wide: true}: also every other row of the company (whatever vehicle it is for, so the company keeps its records
+       after a device leaves it). Only members who see the whole company get wide (review finding 21). */
     async all(col, scope, page) {
       let q = 'SELECT data FROM business_records WHERE collection=$1';
       const p = [col];
-      if (scope?.devices && 'within' in scope) { p.push(scope.devices, scope.within); q += ` AND ((tenant_id IS NULL AND device_id = ANY($${p.length - 1}::bigint[])) OR tenant_id = $${p.length})`; }
+      if (scope?.devices && 'within' in scope) { p.push(scope.devices, scope.within); q += scope.wide
+        ? ` AND ((tenant_id IS NULL AND device_id = ANY($${p.length - 1}::bigint[])) OR tenant_id = $${p.length})`
+        : ` AND device_id = ANY($${p.length - 1}::bigint[]) AND (tenant_id IS NULL OR tenant_id = $${p.length})`; }
       else if (scope?.devices) { p.push(scope.devices); q += ` AND device_id = ANY($${p.length}::bigint[])`; }
       else if (scope?.tenant) { p.push(scope.tenant, scope.owners || []); q += ` AND (tenant_id=$${p.length - 1} OR owner_user_id = ANY($${p.length}::bigint[]))`; }
       else if (scope) { p.push(scope.owner); q += ` AND owner_user_id=$${p.length}`; }
@@ -145,11 +148,12 @@ async function pgTransaction(actor, fn) {
       return r.rowCount === 1;
     },
     /* q: {devices?:[ids], within?: tenantId or null, from, to, type?, limit}; devices undefined means every vehicle.
-       within keeps only events of that company or of no company. */
+       within keeps only events of that company, or of no company for a device that is not in the registry: an event of no company
+       for a registered device came while it was in stock, and belongs to no customer (review finding 23). */
     async events(q) {
       const w = ['event_time >= $1', 'event_time < $2'], p = [q.from, q.to];
       if (q.devices) { p.push(q.devices); w.push('device_id = ANY($' + p.length + '::bigint[])'); }
-      if ('within' in q) { p.push(q.within); w.push('(tenant_id IS NULL OR tenant_id = $' + p.length + ')'); }
+      if ('within' in q) { p.push(q.within); w.push('(tenant_id = $' + p.length + ' OR (tenant_id IS NULL AND NOT EXISTS (SELECT 1 FROM devices d WHERE d.traccar_id = tracking_events.device_id)))'); }
       if (q.type) { p.push(q.type); w.push('type=$' + p.length); }
       p.push(q.limit);
       return (await c.query(`SELECT source, source_event_id AS "sourceId", device_id::int AS "deviceId", type, event_time AS time, latitude, longitude, speed_kmh AS "speedKmh", data
@@ -210,7 +214,7 @@ function fileTransaction(actor, fn) {
     const log = (action, c, id, before, after) => { dirty = true; db.audit.push({ at: new Date().toISOString(), actor, action, collection: c, id, before, after }); };
     const put = (c, id, data, { device = null, owner = null, tenant = null } = {}, action, before) => { dirty = true;
       col(c)[id] = { device, owner, tenant: tenant ?? col(c)[id]?.tenant ?? null, data }; log(action, c, id, before, data); };
-    const inScope = (x, s) => !s || (s.devices ? ('within' in s ? (x.tenant == null ? s.devices.includes(x.device) : s.within != null && x.tenant === s.within) : s.devices.includes(x.device))
+    const inScope = (x, s) => !s || (s.devices ? ('within' in s ? (x.tenant == null ? s.devices.includes(x.device) : s.within != null && x.tenant === s.within && (s.wide || s.devices.includes(x.device))) : s.devices.includes(x.device))
       : s.owners ? (s.tenant != null && x.tenant === s.tenant) || s.owners.includes(x.owner) : x.owner === s.owner);
     const out = await fn({
       get: async (c, id) => col(c)[id]?.data ?? null,
@@ -241,7 +245,7 @@ function fileTransaction(actor, fn) {
         dirty = true; db.events.push(e); db.events.sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : 0);
         if (db.events.length > FILE_EVENTS) db.events.splice(0, db.events.length - FILE_EVENTS); return true; },
       events: async q => (db.events || []).filter(x => x.time >= q.from && x.time < q.to && (!q.devices || q.devices.includes(x.deviceId)) && (!q.type || x.type === q.type)
-        && (!('within' in q) || x.tenantId == null || x.tenantId === q.within)).reverse().slice(0, q.limit).map(({ tenantId, ...x }) => x),
+        && (!('within' in q) || (x.tenantId == null ? !Object.values(reg('devices')).some(d => d.traccarId === x.deviceId) : x.tenantId === q.within))).reverse().slice(0, q.limit).map(({ tenantId, ...x }) => x),
       // Registry: same rules as the database, including unique IMEI, ICCID, SIM per device and Traccar link.
       rows: async (table, where = {}) => { checkTable(table); const k = columns(table, where);
         const list = Object.values(reg(table)).filter(r => k.every(x => (r[x] ?? null) === where[x])).map(r => ({ ...r }));

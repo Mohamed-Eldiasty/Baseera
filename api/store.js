@@ -7,7 +7,7 @@
 //   POST {op:'import', data}             -> add records from a backup, never overwrites [administrator]
 import { base, readBody, notifyLead, sessionHeaders } from './_lib.js';
 import { storeReady, transaction } from './_store.js';
-import { roleOf, canWrite, canSeeInvoices, companyOf, blockedBy } from './_roles.js';
+import { roleOf, canWrite, canSeeInvoices, companyOf, blockedBy, seesWholeCompany } from './_roles.js';
 
 const FLEET = ['workOrders', 'inspections', 'installs', 'loads'];     // visible to whoever can see the vehicle
 const SINGLES = ['settings', 'plans', 'customerPlans'];      // administrator only
@@ -103,7 +103,7 @@ function scopeFor(c, { me, admin, mine, co, role }) {
   if (admin) return undefined;
   // A company sees fleet records of its vehicles that are its own or have no company; never another company's,
   // even for a vehicle it now has (a tracker that moved between companies).
-  if (FLEET.includes(c)) return { devices: [...mine], within: co?.tenantId ?? null };
+  if (FLEET.includes(c)) return { devices: [...mine], within: co?.tenantId ?? null, wide: !!co && seesWholeCompany(role) };
   if (c === 'invoices' && !canSeeInvoices(role)) return null;
   if (c === 'leads') return null;
   return co ? { tenant: co.tenantId, owners: co.members } : { owner: me.id };
@@ -172,7 +172,7 @@ async function put(changes, { me, admin, mine, co, role }) {
         if (c === 'tickets') { // a ticket belongs to its author, or to the author's company
           if (prev && prev.userId !== me.id && !(co && (prev.tenantId === co.tenantId || co.members.includes(prev.userId)))) throw new Bad('غير مصرّح', 403); }
         else { // a company may still close or correct its own record after the vehicle's device has left it
-          const kept = FLEET.includes(c) && prev && own != null && r.deviceId === prev.deviceId && await t.tenantOf(c, r.id) === own;
+          const kept = FLEET.includes(c) && seesWholeCompany(role) && prev && own != null && r.deviceId === prev.deviceId && await t.tenantOf(c, r.id) === own;
           if (!kept && (!mine.has(r.deviceId) || (prev && !mine.has(prev.deviceId)))) throw new Bad('غير مصرّح', 403);
         }
       }
