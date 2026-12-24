@@ -2,7 +2,7 @@
 // Run with: npm test   and   TEST_DATABASE_URL=postgres://... npm test   (creates and replaces a database named baseera_registry_test)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { luhn, imeiProblem, iccidProblem, transition } from '../api/_registry.js';
+import { luhn, imeiProblem, iccidProblem, looksRounded, transition } from '../api/_registry.js';
 import { startTraccar, startBaseera, freshDatabase } from './helpers.mjs';
 
 test('registry rules: IMEI and ICCID checks, lifecycle steps', () => {
@@ -53,6 +53,7 @@ async function suite(t, env) {
     assert.equal(all.devices[2].simId, all.sims[0].id);
     assert.deepEqual(all.next.in_stock, ['assigned', 'faulty', 'retired'], 'the screens offer only allowed lifecycle steps');
     assert.equal((await reg(admin, { op: 'saveDevice', device: { imei: '350000000000030' } })).status, 409);
+    assert.deepEqual(r.warnings, [], 'no warning for real SIM numbers');
   });
   await t.test('link matches Traccar devices by IMEI and changes nothing in Traccar', async () => {
     const before = traccar.seen.length, r = await ok(admin, { op: 'link' });
@@ -108,6 +109,12 @@ async function suite(t, env) {
     const e = (await s.call('/api/audit?collection=devices', { cookie: admin })).json.entries;
     assert.ok(e.length >= 8); assert.ok(e.every(x => x.collection === 'devices'));
   });
+  await t.test('a SIM number that ends in four zeros is imported with a warning (review finding 9)', async () => {
+    const r = await ok(admin, { op: 'import', rows: [{ imei: '350000000000048', iccid: '8996601234567890000' }] });
+    assert.equal(r.added, 1);
+    assert.deepEqual(r.warnings.map(w => [w.row, w.iccid]), [[2, '8996601234567890000']]);
+    assert.match(r.warnings[0].reason, /4 أصفار/);
+  });
 }
 test('registry: JSON file', t => suite(t, {}));
 test('registry: PostgreSQL', { skip: !process.env.TEST_DATABASE_URL && 'TEST_DATABASE_URL not set' }, async t =>
@@ -136,4 +143,22 @@ test('a SIM number rounded by Excel is refused with a message', async () => {
   assert.match(imeiProblem('~3500000000000140'), /خلّي العمود نص/);
   assert.equal(iccidProblem('8996609824113528250'), null, 'a real 19-digit ICCID with no check digit is still accepted');
   assert.match(core, /sheet_to_json\([^)]*\)\.map\(r => Object\.fromEntries\(Object\.entries\(r\)\.map\(\(\[k, v\]\) => \[k, B\.sheetCell\(v\)\]\)\)\)/, 'every Excel cell goes through it');
+});
+
+// Review finding 9, the rest: the old "install devices" bulk import saves straight to Traccar, so it checks ICCIDs in the browser
+test('the install screen checks SIM numbers the same way as the registry', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const core = await readFile(new URL('../assets/platform-core.js', import.meta.url), 'utf8'), views = await readFile(new URL('../assets/platform-views.js', import.meta.url), 'utf8');
+  const B = {}; new Function('B', core.match(/^B\.iccidProblem = [\s\S]*?\n(?=B\.iccidLooksRounded)/m)[0] + core.match(/^B\.iccidLooksRounded = .*$/m)[0] + core.match(/^B\.sheetCell = .*$/m)[0])(B);
+  for (const v of ['8996609824113528250', '89966012345678901234', '8996 6098 2411 3528 250', '~8996601234567890000', '8.99660E+18', '1234', '8896601234567890123', '8996601234567890123F'])
+    assert.equal(!!B.iccidProblem(v), !!iccidProblem(v), 'same answer as the server for ' + v);
+  assert.match(B.iccidProblem(B.sheetCell(8996601234567890123)), /خلّي العمود نص/);
+  for (const v of ['8996601234567890000', '8996609824113528250', '89966098241135200'])
+    assert.equal(B.iccidLooksRounded(v), looksRounded(v), 'same warning as the server for ' + v);
+  assert.equal(looksRounded('8996601234567890000'), true);
+  const onboard = views.slice(views.indexOf("$('#ob-file').onchange"), views.indexOf("/* ---------- SIM management"));
+  assert.match(onboard, /B\.iccidProblem\(iccid\)/, 'each row\'s ICCID is checked before it can be imported');
+  assert.match(onboard, /else if \(ip\) bad\.push/, 'a wrong ICCID refuses the row');
+  assert.match(onboard, /B\.iccidLooksRounded/, 'a number ending in zeros is warned about');
+  assert.doesNotMatch(onboard, /simIccid: String\(r\.iccid/, 'the raw cell is no longer saved');
 });
