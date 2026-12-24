@@ -12,7 +12,7 @@ import { base, readBody } from './_lib.js';
 import { storeReady, transaction } from './_store.js';
 import { roleOf } from './_roles.js';
 import { Bad, whoAmI, traccarGet, fail } from './_auth.js';
-import { id, cleanAsset, cleanDevice, cleanSim, transition, imeiProblem, iccidProblem, ON_ASSET, STATUS_AR, clean } from './_registry.js';
+import { id, cleanAsset, cleanDevice, cleanSim, transition, imeiProblem, iccidProblem, looksRounded, LOOKS_ROUNDED, ON_ASSET, STATUS_AR, clean } from './_registry.js';
 
 const MAX_IMPORT = 3000;
 const ASSET_EDITORS = ['super_admin', 'tenant_admin', 'fleet_manager'];
@@ -156,11 +156,12 @@ async function importRows(b, me) {
   if (!rows.length) throw new Bad('الملف فاضي');
   if (rows.length > MAX_IMPORT) throw new Bad('too many rows', 413);
   const status = b.status === 'purchased' ? 'purchased' : 'in_stock';
-  const problems = [], ok = [];
+  const problems = [], ok = [], warnings = [];
   rows.forEach((r, i) => {
     const p = imeiProblem(r?.imei) || (r?.iccid ? iccidProblem(r.iccid) : null);
     if (p) { problems.push({ row: i + 2, imei: String(r?.imei ?? '').slice(0, 20), reason: p }); return; }
-    try { ok.push({ row: i + 2, device: cleanDevice(r, true), sim: r.iccid ? cleanSim({ ...r, status: 'active' }, true) : null }); }
+    try { ok.push({ row: i + 2, device: cleanDevice(r, true), sim: r.iccid ? cleanSim({ ...r, status: 'active' }, true) : null });
+      if (r.iccid && looksRounded(r.iccid)) warnings.push({ row: i + 2, imei: String(r.imei).slice(0, 20), iccid: String(r.iccid).slice(0, 24), reason: LOOKS_ROUNDED }); }
     catch (e) { problems.push({ row: i + 2, imei: String(r.imei).slice(0, 20), reason: e.message }); }
   });
   return transaction(me.id, async t => {
@@ -181,7 +182,7 @@ async function importRows(b, me) {
       await history(t, me, d, 'create', null, status, 'استيراد');
       added++;
     }
-    return { ok: true, added, skipped, simsAdded, problems };
+    return { ok: true, added, skipped, simsAdded, problems, warnings };
   });
 }
 

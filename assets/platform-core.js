@@ -332,6 +332,10 @@ B.exportSheet = function (rows, name) {
 // Review finding 9: a whole number of 16 digits or more in a number cell was rounded by Excel to 15 digits. It is marked with
 // a leading ~ so the server refuses it with a message (api/_registry.js ROUNDED) instead of saving a wrong number.
 B.sheetCell = v => typeof v === 'number' && Number.isInteger(v) && Math.abs(v) >= 1e15 ? '~' + v.toLocaleString('en-US', { useGrouping: false }) : v;
+// The same ICCID checks as the server (api/_registry.js iccidProblem and looksRounded), for screens that save straight to Traccar.
+B.iccidProblem = v => { const t = String(v ?? '').trim(); if (/^~/.test(t) || /e\+?\d+$/i.test(t)) return 'الرقم اتقرّب في Excel لأنه أطول من 15 رقم: خلّي العمود نص (Text) وأدخل الأرقام تاني';
+  return /^89\d{16,20}$/.test(t.replace(/[\s-]/g, '').replace(/F$/i, '')) ? null : 'ICCID لازم يبدأ بـ 89 ويكون من 18 إلى 22 رقم'; };
+B.iccidLooksRounded = v => /0{4,}$/.test(String(v ?? '').replace(/[\s-]/g, '').replace(/F$/i, ''));
 B.readSheet = function (file) {
   return new Promise((res, rej) => {
     const fr = new FileReader();
