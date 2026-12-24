@@ -88,7 +88,8 @@ Sign-in stays with Traccar. A **company** (tenant) groups several Traccar accoun
 | coolantTemp | 110 | °C | `coolantTemp` |
 | oilPressure | 100 | kPa | mapping only |
 | fuelRate | 183 | L/h | mapping only |
-| fuelLevel | 96 | % | `fuel` |
+| fuelLevel | 96 | % | `fuelLevel` |
+| fuelVolume | — | L | `fuel` (litres in the tank since Traccar 6.11) |
 | fuelUsed | 250 | L | `fuelUsed` |
 | vehicleDistance | 245 | km | `odometer` (m) |
 | wheelSpeed | 84 | km/h | `obdSpeed` |
@@ -96,7 +97,7 @@ Sign-in stays with Traccar. A **company** (tenant) groups several Traccar accoun
 
 Rules:
 - A signal appears only when the device sent it. A missing signal has no key; it is never filled with zero or an estimate.
-- A value outside the physical range is kept with `quality: 'out_of_range'`, so a faulty sensor or a wrong unit shows up instead of passing as real. Traccar's `fuel` may be litres on some devices; those show as out of range until mapped.
+- A value outside the physical range is kept with `quality: 'out_of_range'`, so a faulty sensor or a wrong unit shows up instead of passing as real. Since Traccar 6.11, `fuel` is litres in the tank and `fuelLevel` is the percentage (review finding 8); each is read into its own signal, and one the device did not send stays empty.
 - Raw device IO numbers (`io89`, ...) are read only through `TRACKING_ATTRIBUTE_MAP`, after the IO number is confirmed from the device configuration. Nothing is decoded by guess.
 - Fault codes: OBD codes from `dtcs`. J1939 DM1 (SPN + FMI) only when a device reports a `dm1` list; Traccar does not decode DM1 for FMC130 today.
 - Position 0,0 or `valid: false` means no GPS fix: latitude and longitude are null.
