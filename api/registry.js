@@ -160,6 +160,8 @@ async function move(b, me, req) {
   });
 }
 
+// Records that belong to the vehicle, not to the device in it (installs stay with the device they were for)
+const VEHICLE_RECORDS = ['workOrders', 'inspections', 'loads'];
 async function replace(b, me, req) {
   const oldId = id(b.oldId, 'device'), newId = id(b.newId, 'device'), note = clean.str(b.note, 500);
   if (oldId === newId) throw new Bad('اختر جهازًا بديلًا مختلفًا');
@@ -168,6 +170,8 @@ async function replace(b, me, req) {
     if (!o || !n) throw new Bad('غير موجود', 404);
     if (!ON_ASSET.includes(o.status) || !o.assetId) throw new Bad('الجهاز القديم مش مركّب في مركبة', 409);
     if (!['in_stock', 'assigned'].includes(n.status) || (n.tenantId && n.tenantId !== o.tenantId)) throw new Bad('الجهاز البديل لازم يكون في المخزون أو مخصص لنفس الشركة', 409);
+    // Review finding 11: the vehicle's records follow the vehicle to the new device, so its new Traccar device is needed first
+    if (o.traccarId != null && n.traccarId == null) throw new Bad('اربط الجهاز البديل بجهاز Traccar الأول، عشان سجل صيانة المركبة ينتقل معاه', 409);
     const sim = b.moveSim !== false && o.simId && !n.simId ? o.simId : null;
     const patch = { status: 'replaced', assetId: null, tenantId: null, ...(sim ? { simId: null } : {}) };
     const archived = leaves(o, patch) ? await archiveInTraccar(req, o, true) : null;
@@ -175,7 +179,8 @@ async function replace(b, me, req) {
     const freed = await t.update('devices', oldId, patch);
     await history(t, me, o, 'replace', o.status, 'replaced', withNote(`استُبدل بـ ${n.imei}`, note, archived?.note));
     const put = await t.update('devices', newId, { status: 'installed', tenantId: o.tenantId, assetId: o.assetId, ...(sim ? { simId: sim } : {}) });
-    await history(t, me, put, 'install', n.status, 'installed', `بدل ${o.imei}${sim ? '، ونُقلت الشريحة' : ''}${note ? ' — ' + note : ''}`);
+    const moved = o.traccarId != null && o.tenantId != null ? await t.moveRecords(VEHICLE_RECORDS, o.traccarId, n.traccarId, o.tenantId) : 0;
+    await history(t, me, put, 'install', n.status, 'installed', `بدل ${o.imei}${sim ? '، ونُقلت الشريحة' : ''}${moved ? `، ونُقل ${moved} سجل (صيانة وفحص وحمولات)` : ''}${note ? ' — ' + note : ''}`);
     return { ok: true, old: freed, device: put };
   });
 }

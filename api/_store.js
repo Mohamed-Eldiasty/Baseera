@@ -100,6 +100,15 @@ async function pgTransaction(actor, fn) {
       if (r.rowCount) await audit(action, col, id, null, data);
       return r.rowCount === 1;
     },
+    /* Moves a company's records of the given collections from one Traccar device to another (a device replaced in a vehicle,
+       review finding 11), so the vehicle keeps its work orders, inspections and loads. Returns how many moved. */
+    async moveRecords(cols, from, to, tenant) {
+      const r = await c.query(`UPDATE business_records b SET device_id=$3, data=jsonb_set(b.data, '{deviceId}', to_jsonb($3::bigint)), updated_by=$5, updated_at=now()
+        FROM business_records o WHERE o.collection=b.collection AND o.id=b.id AND b.collection = ANY($1::text[]) AND b.device_id=$2 AND b.tenant_id=$4
+        RETURNING b.collection, b.id, o.data AS before, b.data AS after`, [cols, from, to, tenant, actor]);
+      for (const x of r.rows) await audit('update', x.collection, x.id, x.before, x.after);
+      return r.rowCount;
+    },
     /* Holds a named lock until this transaction ends: two runs of the same job (a billing run) then go one after the other */
     async lock(name) { await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [name]); },
     async next(name) { return Number((await c.query('INSERT INTO counters VALUES ($1,1) ON CONFLICT (name) DO UPDATE SET value=counters.value+1 RETURNING value', [name])).rows[0].value); },
@@ -222,6 +231,10 @@ function fileTransaction(actor, fn) {
       all: async (c, s, page) => pageOf(Object.values(col(c)).filter(x => inScope(x, s)).map(x => x.data), page),
       set: async (c, id, data, meta, before = null) => put(c, id, data, meta, before ? 'update' : 'create', before),
       add: async (c, id, data, meta, action = 'create') => { if (Object.hasOwn(col(c), id)) return false; put(c, id, data, meta, action, null); return true; },
+      moveRecords: async (cols, from, to, tenant) => { let n = 0;
+        for (const c of cols) for (const [id, x] of Object.entries(col(c))) if (x.device === from && x.tenant === tenant && tenant != null) {
+          const before = x.data; x.device = to; x.data = { ...x.data, deviceId: to }; log('update', c, id, before, x.data); n++; }
+        return n; },
       lock: async () => {}, // one transaction at a time already
       next: async n => { dirty = true; return db.counters[n] = (db.counters[n] || 0) + 1; },
       raise: async (n, min) => { dirty = true; db.counters[n] = Math.max(db.counters[n] || 0, min); },
