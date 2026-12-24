@@ -17,3 +17,44 @@ test('the site loads the modern platform from app.html, not from a copy kept ins
 test('every script in the site parses (the same check CI runs)', async () => {
   assert.deepEqual(await check(), []);
 });
+
+// The live sensor table, run on its own with the platform's small helpers stubbed (English labels).
+import vm from 'node:vm';
+function sensorTable(devices) {
+  const code = app.slice(app.indexOf('/* Live device readings'), app.indexOf('function rSens(){'));
+  const units = devices.map(d => ({ name: d.name, live: d, last: Date.parse(d.fixTime || d.lastUpdate) || 0 }));
+  const ctx = { units, R: { offline: { v: 30 } }, T: (a, b) => b, Date, JSON, Object, String, isFinite, Number,
+    esc: s => String(s ?? '').replace(/[<>&"]/g, ''), num: (v, d) => v == null ? '—' : Number(v).toFixed(d || 0), fDT: t => t ? 'T' : '—' };
+  vm.createContext(ctx); vm.runInContext(code + ';this.out=liveSensors();this.state=liveState;', ctx);
+  return ctx;
+}
+const fresh = new Date().toISOString();
+
+test('live sensor table shows what the device sent, a dash for what it did not, and no weight', () => {
+  const { out } = sensorTable([
+    { id: 1, name: 'A', imei: '350000000000014', status: 'online', valid: true, lat: 24, lon: 46, speedKmh: 0, fixTime: fresh, ignition: true, motion: false, power: 27.61, battery: 4.08, io9: 2965, sensorVoltage: 2.965, in1: true, sat: 12, attributes: { io9: 2965, io999: 7 } },
+    { id: 2, name: 'B', status: 'online', valid: false, lat: 0, lon: 0, fixTime: fresh, power: null, battery: null, io9: null, ignition: null, attributes: {} }]);
+  assert.match(out, /2965 mV/); assert.match(out, /2\.965 V/); assert.match(out, /27\.61 V/); assert.match(out, /4\.08 V/);
+  assert.match(out, /io999/, 'unknown attributes are listed');
+  assert.equal((out.match(/Calibration Required/g) || []).length, 2, 'no weight without a calibration');
+  assert.doesNotMatch(out, /\bkg\b|\btons?\b/i);
+  const rowB = out.slice(out.indexOf('<tr data-dev="2"'));
+  assert.doesNotMatch(rowB.slice(0, rowB.indexOf('</tr>')), /\d+(\.\d+)? (V|mV)/, 'nothing is shown for readings device B did not send');
+});
+
+test('live state tells no data, offline, no GPS fix, moving and stopped apart', () => {
+  const { state } = sensorTable([]);
+  const u = d => ({ live: d, last: Date.parse(d.fixTime || d.lastUpdate) || 0 });
+  assert.equal(state(u({ status: 'online' })), 'nodata');
+  assert.equal(state(u({ status: 'offline', fixTime: fresh, lat: 24, lon: 46 })), 'offline');
+  assert.equal(state(u({ status: 'online', fixTime: new Date(Date.now() - 3600e3).toISOString(), lat: 24, lon: 46 })), 'offline', 'quiet for an hour');
+  assert.equal(state(u({ status: 'online', fixTime: fresh, valid: false, lat: 24, lon: 46 })), 'nofix');
+  assert.equal(state(u({ status: 'online', fixTime: fresh, lat: 0, lon: 0 })), 'nofix');
+  assert.equal(state(u({ status: 'online', fixTime: fresh, valid: true, lat: 24, lon: 46, speedKmh: 40 })), 'moving');
+  assert.equal(state(u({ status: 'online', fixTime: fresh, valid: true, lat: 24, lon: 46, speedKmh: 0, ignition: true })), 'stopped', 'ignition on is not movement');
+});
+
+test('live data: ignition is never guessed from speed, and fuel percent comes from fuelLevel', () => {
+  assert.match(app, /u\.ign=d\.ignition==null\?null:!!d\.ignition;/);
+  assert.match(app, /u\.fuel=d\.fuelLevel!=null\?d\.fuelLevel:null;/);
+});
