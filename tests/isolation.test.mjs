@@ -50,7 +50,30 @@ async function suite(t, env) {
     assert.deepEqual([d.status, d.tenantId, d.traccarId], ['active', coA, 1]);
   });
 
+  // Review finding 1أ: a device that Traccar does not have stops the move, rather than moving with A's history still on it
+  await t.test('a device that Traccar does not have is not moved', async () => {
+    const i = DEVICES.findIndex(d => d.id === 1), [gone] = DEVICES.splice(i, 1);
+    const r = await s.call('/api/registry', { cookie: admin, body: { op: 'move', deviceId: dev, to: 'in_stock' } });
+    DEVICES.splice(i, 0, gone);
+    assert.equal(r.status, 409); assert.match(r.json.error, /غير موجود/);
+    const d = (await json(admin, '/api/registry')).devices.find(x => x.id === dev);
+    assert.deepEqual([d.status, d.tenantId, d.traccarId], ['active', coA, 1]);
+  });
+
+  // Review finding 1ب: Traccar renames the old device and then fails to make the new one
+  await t.test('if the new Traccar device cannot be made, the old one gets its IMEI back and the move can be tried again', async () => {
+    traccar.failCreate = 1;
+    const r = await s.call('/api/registry', { cookie: admin, body: { op: 'move', deviceId: dev, to: 'in_stock' } });
+    assert.equal(traccar.failCreate, 0, 'the create was tried'); assert.notEqual(r.status, 200);
+    const old = DEVICES.find(d => d.id === 1);
+    assert.deepEqual([old.uniqueId, old.name], ['350000000000014', 'Truck A1'], 'the IMEI still has its Traccar device');
+    const d = (await json(admin, '/api/registry')).devices.find(x => x.id === dev);
+    assert.deepEqual([d.status, d.tenantId, d.traccarId], ['active', coA, 1]);
+  });
+
   await t.test('leaving A keeps A\'s Traccar history as an archive and gives the IMEI a new Traccar device', async () => {
+    // Review finding 1أ: the administrator account is not linked to the device in Traccar (added by someone else, or imported)
+    USERS[0].devices = USERS[0].devices.filter(x => x !== 1);
     const before = traccar.seen.length;
     const moved = (await reg(admin, { op: 'move', deviceId: dev, to: 'in_stock', note: 'back from A' })).device;
     newTraccarId = moved.traccarId;
@@ -60,6 +83,8 @@ async function suite(t, env) {
     assert.match(DEVICES.find(d => d.id === 1).uniqueId, /^350000000000014-archived-\d{12}$/);
     const fresh = DEVICES.find(d => d.id === newTraccarId);
     assert.equal(fresh.uniqueId, '350000000000014');
+    assert.equal(fresh.name, 'Truck A1', 'the new device keeps the name the company knows (review finding 22)');
+    assert.equal(DEVICES.filter(d => d.uniqueId.startsWith('350000000000014')).length, 2, 'one archive, one new device: nothing archived twice');
     assert.equal(fresh.attributes, undefined, 'no alert numbers or customer tags carried over');
     assert.ok(!USERS[1].devices.includes(newTraccarId), 'company A has no access to the new Traccar device');
   });

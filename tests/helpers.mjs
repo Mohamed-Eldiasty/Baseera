@@ -49,11 +49,14 @@ export async function startTraccar() {
       if (!me.administrator || server.devicesReadOnly) return send(400, {});
       const v = JSON.parse(body || '{}');
       if (DEVICES.some(d => d.uniqueId === v.uniqueId && d.id !== devId)) return send(400, {});
+      if (req.method === 'POST' && server.failCreate > 0) { server.failCreate--; return send(500, {}); }
       if (devId) { const d = DEVICES.find(x => x.id === devId); if (!d) return send(404, {}); Object.assign(d, v, { id: devId }); return send(200, d); }
       const d = { ...v, id: Math.max(...DEVICES.map(x => x.id)) + 1, status: 'offline' }; DEVICES.push(d); me.devices.push(d.id); return send(200, d);
     }
     if (u.pathname === '/api/devices') { const want = +u.searchParams.get('id');
-      return send(200, DEVICES.filter(d => me.devices.includes(d.id) && (!want || d.id === want)).map(d => ({ lastUpdate: new Date().toISOString(), ...d }))); }
+      // As the real server: ?id= answers only with devices linked to the account, even for an administrator; all=true without ids gives every device
+      const every = me.administrator && !want && u.searchParams.get('all') === 'true';
+      return send(200, DEVICES.filter(d => (every || me.devices.includes(d.id)) && (!want || d.id === want)).map(d => ({ lastUpdate: new Date().toISOString(), ...d }))); }
     if (u.pathname === '/api/reports/summary') { // Truck A1: 100 h, 2,000 km, 300 L over the period; Truck B1: moved but no engine hours, no fuel
       const want = u.searchParams.getAll('deviceId').map(Number).filter(d => me.devices.includes(d));
       return send(200, want.map(d => d === 1 ? { deviceId: 1, engineHours: 100 * 3600000, distance: 2000000, spentFuel: 300, maxSpeed: 54 }
