@@ -6,6 +6,7 @@
 //   POST {op:'invoice', invoice}         -> issue an invoice (number assigned here)   [administrator]
 //   POST {op:'import', data}             -> add records from a backup, never overwrites [administrator]
 import { base, readBody, notifyLead, sessionHeaders } from './_lib.js';
+import { amounts, riyadhYear } from './_money.js';
 import { storeReady, transaction, whenOf, keyOf } from './_store.js';
 import { roleOf, canWrite, canSeeInvoices, companyOf, blockedBy, seesWholeCompany } from './_roles.js';
 
@@ -45,12 +46,11 @@ const CLEAN = {
   plans: r => { if (!Array.isArray(r) || !r.length || r.length > 20) throw new Bad('invalid plans'); return r.map(p => ({ id: ident(p?.id), name: str(p.name, 160), price: num(p.price, 0, 1e6) })); },
   customerPlans: r => Object.fromEntries(Object.entries(r && typeof r === 'object' ? r : {}).filter(([k]) => /^\d{1,10}$/.test(k)).slice(0, 5000).map(([k, v]) => [k, ident(v)]))
 };
-const r2 = x => Math.round(x * 100) / 100;
 function cleanInvoice(v) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(v?.month)) throw new Bad('invalid month');
-  const qty = intId(v.qty), unit = num(v.unit, 0, 1e6), sub = r2(qty * unit), vat = r2(sub * 0.15);
+  const qty = intId(v.qty), unit = num(v.unit, 0, 1e6), { sub, vat, total } = amounts(unit, qty);
   if (!str(v.customer, 160)) throw new Bad('customer required');
-  return { date: date(v.date || Date.now()), customer: str(v.customer, 160), customerVat: str(v.customerVat, 20), month: v.month, plan: str(v.plan, 160), unit, qty, sub, vat, total: r2(sub + vat), paid: !!v.paid };
+  return { date: date(v.date || Date.now()), customer: str(v.customer, 160), customerVat: str(v.customerVat, 20), month: v.month, plan: str(v.plan, 160), unit, qty, sub, vat, total, paid: !!v.paid };
 }
 
 async function traccar(req, path) {
@@ -235,7 +235,7 @@ async function issue(input, req, me) {
   } else v.customerUserId = find(v.customer);
   return transaction(me.id, async t => { // number and invoice are stored together: no gaps, no duplicates
     for (;;) {
-      const inv = { no: 'INV-' + new Date().getFullYear() + '-' + String(await t.next('invoice')).padStart(5, '0'), ...v };
+      const inv = { no: 'INV-' + riyadhYear() + '-' + String(await t.next('invoice')).padStart(5, '0'), ...v };
       const tenant = inv.customerUserId ? (await t.membership(inv.customerUserId))?.tenantId ?? null : null;
       if (await t.add('invoices', inv.no, inv, { owner: inv.customerUserId, tenant })) return { ok: true, invoice: inv };
     }

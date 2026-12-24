@@ -2,6 +2,7 @@
 // Pure functions: no store, no network. Definitions are in docs/BASEERA_ARCHITECTURE.md, "Commercial (phase 7)".
 import { Bad } from './_auth.js';
 import { clean } from './_registry.js';
+import { amounts, toHalalas } from './_money.js';
 
 export const CYCLES = { monthly: 1, quarterly: 3, yearly: 12 };
 export const SUB_STATUSES = ['trial', 'active', 'past_due', 'suspended', 'cancelled'];
@@ -61,18 +62,18 @@ export function invoiceFor({ tenant, sub, plans, activeDevices, month }) {
   if (why) return { tenantId: tenant.id, skip: why };
   if (unit == null) return { tenantId: tenant.id, skip: 'no price: set a unit price or a plan with a price' };
   if (!activeDevices) return { tenantId: tenant.id, skip: 'no active devices' };
-  const months = CYCLES[sub.cycle], qty = activeDevices * months, sub_ = r2(qty * unit), vat = r2(sub_ * VAT_RATE);
+  const months = CYCLES[sub.cycle], qty = activeDevices * months, { sub: sub_, vat, total } = amounts(unit, qty);
   const plan = (Array.isArray(plans) ? plans : []).find(x => x.id === sub.planId)?.name || sub.planId || '';
   return { tenantId: tenant.id, invoice: {
     date: new Date().toISOString(), customer: tenant.name, customerVat: tenant.vatNo || '', month, plan,
-    unit, qty, sub: sub_, vat, total: r2(sub_ + vat), paid: false,
+    unit, qty, sub: sub_, vat, total, paid: false,
     tenantId: tenant.id, subscriptionId: sub.id, cycle: sub.cycle, vehicles: activeDevices, months,
     overLimit: sub.vehicleLimit != null && activeDevices > sub.vehicleLimit,
     source: 'subscription', einvoice: false } };
 }
 
 // Monthly recurring revenue of one subscription, before VAT.
-export const mrrOf = (sub, plans, activeDevices) => BILLABLE.includes(sub.status) ? r2((unitPriceOf(sub, plans) || 0) * activeDevices) : 0;
+export const mrrOf = (sub, plans, activeDevices) => BILLABLE.includes(sub.status) ? toHalalas(unitPriceOf(sub, plans) || 0) * activeDevices / 100 : 0;
 
 // The current subscription: the latest one that is not cancelled.
 export const currentSubscription = subs => [...subs].filter(s => s.status !== 'cancelled').sort((a, b) => b.id - a.id)[0] || null;
