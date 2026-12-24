@@ -61,6 +61,8 @@ async function bill(b, me, issue) {
   if (!validMonth(b.month)) throw new Bad('invalid month');
   const only = Array.isArray(b.tenantIds) ? new Set(b.tenantIds.map(Number)) : null;
   return transaction(me.id, async t => {
+    // Two clicks at the same moment must not both issue the month (review finding 6): the second run waits, then finds the first one's invoices.
+    if (issue) await t.lock('billing-run');
     const plans = await t.get('config', 'plans'), lines = [];
     for (const tenant of await t.tenants()) {
       if (only && !only.has(tenant.id)) continue;
