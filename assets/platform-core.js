@@ -141,6 +141,8 @@ B.store = {
   legacy() { const d = this.read(this.LEGACY); const n = d ? this.LISTS.reduce((s, k) => s + (d[k]?.length || 0), 0) : 0; return n ? { d, n } : null; },
   id: p => p + '-' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase(),
   async exportJson() {
+    // The server never sends loads with the rest (there are too many), so a backup pages them from the newest (review finding 30)
+    if (this.remote) { this.more.loads = true; delete this.next.loads; }
     if (this.remote && Object.keys(this.more).length) {
       B.toast('جارِ تحميل كل السجلات الأقدم قبل النسخة…');
       if (!(await this.loadAll())) return B.toast('النسخة لم تكتمل: فيه سجلات أقدم لم تُحمّل. حاول تاني', 1);
