@@ -199,3 +199,12 @@ Add the entities from the handover as proper tables: tenant, user, role, members
 **Tracking adapter.** Built in phase 4 (above). Next: move the screens from Traccar's raw format to `/api/vehicles`.
 
 **Regulatory integration.** A separate module with its own queue, retries and audit log. It should not be written until the authority provides the official specification. Phase 8 added only a readiness check of our own data (`/api/readiness`); see docs/REGULATORY_READINESS.md.
+
+## Answer sizes (review finding 2)
+
+Vercel refuses any function answer over 4.5 MB. So:
+
+- `GET /api/store` sends the last 31 days (`?days=` up to 366) plus everything still open (open work orders and tickets, unpaid invoices), newest first, within a 3 MB budget. Lists that were cut short are named in `more`. Loads are not sent here.
+- `GET /api/store?c=<list>&before=<ISO>` sends the next page of one list, older than `before`, within the same budget. Loads come only this way. The screens show "تحميل الأقدم" when `more` is set.
+- `GET /api/vehicles?id=&from=&to=` sends a compact route (`[time, lat, lon, km/h, course, ignition]`, about 65 bytes a point), thinned evenly to 20,000 points with the first and last fix kept. `&detail=1` gives full positions with engine readings, at most 3,000. Route playback uses the compact route.
+- A backup exported from the browser holds only the records loaded on screen; staff take full backups from PostgreSQL.

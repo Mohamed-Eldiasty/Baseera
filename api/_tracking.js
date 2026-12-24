@@ -157,3 +157,14 @@ export function eventFrom(b, extra = attributeMap()) {
     data: JSON.parse(JSON.stringify(data)), // drops the empty keys
   };
 }
+
+// A route small enough to send: valid fixes only, as [time, lat, lon, km/h, course, ignition], thinned evenly to `max`
+// with the first and last fix kept. About 65 bytes a point, against about 600 to 1,100 for a full position.
+export const TRACK_FIELDS = ['time', 'latitude', 'longitude', 'speedKmh', 'course', 'ignition'];
+export function compactTrack(positions, max) {
+  const list = positions.filter(p => p?.valid);
+  const step = Math.max(1, Math.ceil(list.length / max));
+  const kept = list.filter((p, i) => i % step === 0 || i === list.length - 1);
+  return { fields: TRACK_FIELDS, total: list.length, count: kept.length, thinned: step > 1, every: step,
+    points: kept.map(p => [p.time, p.latitude, p.longitude, p.speedKmh, p.course, p.ignition]) };
+}

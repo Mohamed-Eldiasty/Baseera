@@ -75,8 +75,10 @@ async function suite(t, env) {
   await t.test('one vehicle and its history, never another company\'s', async () => {
     assert.equal((await get('?id=1', a)).json.position.signals.engineRpm.value, 1450);
     assert.equal((await get('?id=2', a)).status, 404);
-    const h = (await get('?id=1&from=2026-12-22T00:00:00Z&to=2026-12-23T00:00:00Z', a)).json;
+    const h = (await get('?id=1&from=2026-12-22T00:00:00Z&to=2026-12-23T00:00:00Z&detail=1', a)).json;
     assert.deepEqual(h.points.map(p => p.signals.engineRpm.value), [1000, 1001, 1002]);
+    const c = (await get('?id=1&from=2026-12-22T00:00:00Z&to=2026-12-23T00:00:00Z', a)).json; // the compact route (review finding 2)
+    assert.deepEqual([c.fields[0], c.count, c.thinned, c.points[0].length], ['time', 3, false, 6]);
     assert.equal((await get('?id=1&from=2026-12-01T00:00:00Z&to=2026-12-23T00:00:00Z', a)).status, 400);
     assert.equal((await get('?id=x', a)).status, 400);
   });
