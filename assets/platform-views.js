@@ -383,7 +383,11 @@ V.maintenance = async function (el) {
     <div class="card"><p class="muted">أمر العمل اللي ساعات توقفه فاضية بيخلي الإتاحة وMTBF للمركبة «ناقص بيانات»، والعطل من غير ساعات بيخلي MTTR «ناقص بيانات». الإتاحة = (ساعات الفترة − ساعات التوقف) ÷ ساعات الفترة. MTBF = ساعات الإتاحة ÷ عدد الأعطال. MTTR = ساعات التوقف ÷ عدد الأعطال. المصدر: أوامر العمل من نوع "عطل" و"تصحيحية".</p>
     <div class="scroll"><table><tr><th>المركبة</th><th>الأعطال</th><th>التوقف (س)</th><th>الإتاحة</th><th>MTBF (س)</th><th>MTTR (س)</th><th>التكلفة</th></tr>${rel.sort((a, b) => (a.avail ?? -1) - (b.avail ?? -1)).map(r => `<tr><td>${esc(r.d.name)}</td><td>${r.fails}${r.failsNoHours ? ` <span class="muted">(${r.failsNoHours} من غير ساعات)</span>` : ''}</td><td>${B.n(r.down, 1)}${r.missing ? ' +؟' : ''}</td>
     <td>${r.avail === null ? MISSING : `<span class="tag ${r.avail < 90 ? 'bad' : r.avail < 95 ? 'warn' : 'ok'}">${B.n(r.avail, 1)}%</span>`}</td><td>${r.mtbf === null ? (r.fails && r.missing ? MISSING : '—') : B.n(r.mtbf)}</td><td>${r.mttr === null ? (r.failsNoHours ? MISSING : '—') : B.n(r.mttr, 1)}</td><td>${B.n(r.cost)}</td></tr>`).join('')}</table></div></div></div>`;
-  $$('.tab', el).forEach(b => b.onclick = () => { $$('.tab', el).forEach(x => x.classList.toggle('on', x === b)); $$('.tp', el).forEach(p => p.hidden = p.dataset.p !== b.dataset.t); });
+  $$('.tab', el).forEach(b => b.onclick = () => { $$('.tab', el).forEach(x => x.classList.toggle('on', x === b)); $$('.tp', el).forEach(p => p.hidden = p.dataset.p !== b.dataset.t);
+    // With a server, reliability comes from /api/analytics, which counts every work order, not only those loaded in the browser
+    const box = el.querySelector('.tp[data-p="rel"]');
+    if (b.dataset.t === 'rel' && V.reliabilityPanel && (B.store.remote || B.demo) && !box.dataset.srv) { box.dataset.srv = '1'; V.reliabilityPanel(box, 30)
+      .then(() => box.insertAdjacentHTML('beforeend', '<p class="muted"><a href="#analytics?tab=rel">فترة أخرى في التحليلات</a></p>')); } });
   V.pmTable(false).then(h => { const x = $('#pm-t'); if (x) x.innerHTML = h; });
   $('#pm-t').addEventListener('click', e => { if (e.target.dataset.wo) V.woForm({ deviceId: +e.target.dataset.wo, type: 'PM', desc: e.target.dataset.pm }); });
   $('#wo-new').onclick = () => V.woForm();

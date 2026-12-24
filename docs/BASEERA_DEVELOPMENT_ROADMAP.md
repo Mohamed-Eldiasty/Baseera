@@ -29,7 +29,7 @@
 
 - [x] Tenant, membership and role tables; backend checks for Super Admin, Tenant Admin, Fleet Manager, Maintenance Manager, Dispatcher, Viewer (phase 3: `db/migrations/002`, `api/_roles.js`, `/api/tenants`)
 - [x] Audit log readable by administrators (`/api/audit`)
-- [ ] Screens: companies and members in the Customers screen, audit log screen
+- [x] Screens: companies and members, audit log screen
 - [ ] Tenant admins add their own users (today Baseera staff do it)
 - [ ] Move business records to their own tables
 
@@ -46,14 +46,14 @@
 - [x] Tonnage: load records, target per vehicle per day. **Productivity % = actual tonnage / target tonnage x 100**. Operating hours are reported separately as utilization (phase 6: `/api/analytics`)
 - [x] Reliability, utilization, fuel and engine state on the server, with each definition written down (phase 6)
 - [ ] Reliability definitions agreed with the owner: a vehicle with planned hours per day uses them; without, 24 calendar hours a day
-- [ ] Screens: switch the Reliability tab to `/api/analytics` (today's screen divides all downtime, preventive included, by failures for MTTR), add a loads entry form and productivity view
+- [x] Screens: the Reliability tab uses `/api/analytics` with a server, plus a loads entry form and productivity view (`assets/platform-ops.js`)
 - [ ] Test FMC650 and VL863 for CAN data before promising it
 
 ## 5. Medium: commercial
 
 - [x] Subscriptions per company, monthly billing run from active devices, MRR/ARR, onboarding steps, support SLA (phase 7: `/api/accounts`)
 - [ ] One source for packages and prices: the plans list feeds subscriptions; the website's price page still has its own figures
-- [ ] Screens for accounts, billing run and SLA
+- [x] Screens for accounts, billing run and SLA (`assets/platform-ops.js`)
 - [ ] Quotations and contracts
 - [ ] Billing through a ZATCA-compliant provider (platform invoices are marked as not e-invoices)
 - [ ] SLA targets agreed with the owner (defaults are placeholders: urgent 2/24 h, high 4/48 h, normal 8/72 h)
@@ -67,8 +67,8 @@
 ## 7. Screens for phases 3 to 8
 
 - [x] Companies and members with roles, device/SIM/vehicle registry with Excel import and lifecycle steps, live vehicles with engine readings and fault codes (`assets/platform-company.js`)
-- [ ] Maintenance and analytics from `/api/analytics` (replaces the browser's own MTTR maths), daily loads form
-- [ ] Subscriptions and SLA from `/api/accounts`, audit log, readiness checklist
+- [x] Maintenance and analytics from `/api/analytics` (replaces the browser's own MTTR maths), daily loads form
+- [x] Subscriptions and SLA from `/api/accounts`, audit log, readiness checklist
 - [ ] English version of the platform screens (the platform is Arabic only today)
 
 ## Decisions needed from the owner

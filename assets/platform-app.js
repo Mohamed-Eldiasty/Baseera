@@ -3,14 +3,15 @@
 (function () {
   const $ = s => document.querySelector(s);
   const NAV = [['dash', '📊', 'لوحة التحكم'], ['map', '🗺️', 'الخريطة الحية'], ['history', '🛣️', 'سجل المسارات'], ['geofences', '📍', 'المناطق الجغرافية'], ['alerts', '🔔', 'التنبيهات'],
-    ['vehicles', '🚚', 'المركبات وقراءات المحرك'], ['devices', '📟', 'الأجهزة'], ['registry', '🗂️', 'سجل الأجهزة والمركبات'], ['onboard', '🔧', 'تركيب جهاز'], ['sims', '📶', 'شرائح SIM'], ['equipment', '🚜', 'المعدات الثقيلة'], ['maintenance', '🛠️', 'الصيانة والاعتمادية'],
-    ['reports', '📈', 'التقارير'], ['customers', '👥', 'العملاء'], ['companies', '🏢', 'الشركات والمستخدمين'], ['billing', '🧾', 'الاشتراكات والفواتير'], ['support', '🎧', 'الدعم الفني'], ['settings', '⚙️', 'الإعدادات']];
+    ['vehicles', '🚚', 'المركبات وقراءات المحرك'], ['devices', '📟', 'الأجهزة'], ['registry', '🗂️', 'سجل الأجهزة والمركبات'], ['onboard', '🔧', 'تركيب جهاز'], ['sims', '📶', 'شرائح SIM'], ['equipment', '🚜', 'المعدات الثقيلة'], ['maintenance', '🛠️', 'الصيانة والاعتمادية'], ['analytics', '📉', 'التحليلات والحمولات'],
+    ['reports', '📈', 'التقارير'], ['customers', '👥', 'العملاء'], ['companies', '🏢', 'الشركات والمستخدمين'], ['billing', '🧾', 'الاشتراكات والفواتير'], ['accounts', '💼', 'حسابات الشركات ومستوى الخدمة'], ['readiness', '✅', 'الجاهزية التنظيمية'], ['support', '🎧', 'الدعم الفني'], ['audit', '📜', 'سجل التغييرات'], ['settings', '⚙️', 'الإعدادات']];
   const NEEDS_DATA = ['onboard', 'maintenance', 'customers', 'billing', 'support', 'settings'];
 
   function shell() {
     document.body.innerHTML = `<div class="app"><aside class="side" id="side"><div class="brand"><img src="/icons/icon-192.png" alt=""><div><b>بصيرة</b><small>Baseera Fleet</small></div></div>
       <nav>${NAV.filter(n => (!['customers', 'onboard'].includes(n[0]) || B.isAdmin())
-        && (n[0] !== 'companies' || ['super_admin', 'tenant_admin'].includes(B.state.role)) && (n[0] !== 'registry' || B.state.role)).map(([k, i, t]) => `<a href="#${k}" data-k="${k}"><span>${i}</span>${t}</a>`).join('')}</nav>
+        && (!['companies', 'accounts'].includes(n[0]) || ['super_admin', 'tenant_admin'].includes(B.state.role) || (n[0] === 'accounts' && B.isAdmin()))
+        && (n[0] !== 'readiness' || B.isAdmin() || ['tenant_admin', 'fleet_manager'].includes(B.state.role)) && (n[0] !== 'audit' || B.isAdmin()) && (n[0] !== 'registry' || B.state.role)).map(([k, i, t]) => `<a href="#${k}" data-k="${k}"><span>${i}</span>${t}</a>`).join('')}</nav>
       <div class="side-f">${B.demo ? '<span class="tag warn">وضع تجريبي</span>' : ''}<button type="button" class="btn ghost sm" id="logout">تسجيل الخروج</button></div></aside>
       <main><header class="top"><button type="button" class="burger" id="burger" aria-label="القائمة">☰</button><h2 id="title"></h2><span class="grow"></span>${B.isAdmin() ? '<label class="cust"><span>العميل</span><select id="cust" aria-label="عرض بيانات عميل"></select></label>' : ''}
       <span class="muted" id="upd" aria-live="polite"></span><span class="user">${B.esc(B.state.user?.name || '')}</span></header><div id="view" class="view"></div></main></div>`;
