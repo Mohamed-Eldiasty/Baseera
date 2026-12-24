@@ -1,7 +1,7 @@
 // A tiny stand-in for Traccar + a throw-away Baseera server.
 import http from 'node:http';
 import { spawn } from 'node:child_process';
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +10,9 @@ export const USERS = [
   { id: 1, name: 'Admin', email: 'admin@test', password: 'pw-test-1', administrator: true, devices: [1, 2] },
   { id: 2, name: 'Company A', email: 'a@test', password: 'pw-test-2', administrator: false, devices: [1] },
   { id: 3, name: 'Company B', email: 'b@test', password: 'pw-test-3', administrator: false, devices: [2] },
-  { id: 4, name: 'Viewer A', email: 'v@test', password: 'pw-test-4', administrator: false, readonly: true, devices: [1] }];
+  { id: 4, name: 'Viewer A', email: 'v@test', password: 'pw-test-4', administrator: false, readonly: true, devices: [1] },
+  { id: 5, name: 'Dispatcher A', email: 'd@test', password: 'pw-test-5', administrator: false, devices: [1] },
+  { id: 6, name: 'Mechanic A', email: 'm@test', password: 'pw-test-6', administrator: false, devices: [1] }];
 const DEVICES = [{ id: 1, name: 'Truck A1', uniqueId: '350000000000001', status: 'online', attributes: { customer: 'Company A' } },
   { id: 2, name: 'Truck B1', uniqueId: '350000000000002', status: 'offline', attributes: { customer: 'Company B' } }];
 
@@ -53,4 +55,19 @@ export async function startBaseera(env) {
   };
   const login = async id => { const u = USERS.find(x => x.id === id); const r = await call('/api/traccar?p=/session', { body: { email: u.email, password: u.password } }); return r.headers.get('set-cookie').split(';')[0]; };
   return { url, call, login, log: () => p.log, stop: () => p.kill() };
+}
+
+// Every migration in order, as one SQL text
+export async function migrations() {
+  const dir = new URL('../db/migrations/', import.meta.url);
+  return (await Promise.all((await readdir(dir)).filter(f => f.endsWith('.sql')).sort().map(f => readFile(new URL(f, dir), 'utf8')))).join('\n');
+}
+// A separate, empty PostgreSQL database for one test file, so test files can run at the same time
+export async function freshDatabase(url, name) {
+  const { default: pg } = await import('pg');
+  const admin = new pg.Client({ connectionString: url }); await admin.connect();
+  await admin.query(`DROP DATABASE IF EXISTS ${name}`); await admin.query(`CREATE DATABASE ${name}`); await admin.end();
+  const u = new URL(url); u.pathname = '/' + name;
+  const c = new pg.Client({ connectionString: u.toString() }); await c.connect(); await c.query(await migrations()); await c.end();
+  return u.toString();
 }

@@ -27,9 +27,11 @@
 
 ## 3. High: tenants and roles
 
-- [ ] Tenant, membership and role tables; backend checks for Super Admin, Tenant Admin, Fleet Manager, Maintenance Manager, Dispatcher, Viewer
+- [x] Tenant, membership and role tables; backend checks for Super Admin, Tenant Admin, Fleet Manager, Maintenance Manager, Dispatcher, Viewer (phase 3: `db/migrations/002`, `api/_roles.js`, `/api/tenants`)
+- [x] Audit log readable by administrators (`/api/audit`)
+- [ ] Screens: companies and members in the Customers screen, audit log screen
+- [ ] Tenant admins add their own users (today Baseera staff do it)
 - [ ] Move business records to their own tables
-- [ ] Audit log screen
 
 ## 4. Medium: fleet, maintenance and analytics
 

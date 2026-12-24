@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { startTraccar, startBaseera } from './helpers.mjs';
+import { startTraccar, startBaseera, migrations } from './helpers.mjs';
 
 const iso = '2026-12-01T08:00:00.000Z';
 const wo = (id, deviceId, x = {}) => ({ c: 'workOrders', r: { id, deviceId, type: 'CM', status: 'open', opened: iso, downtimeH: 2, cost: 100, desc: 'x', ...x } });
@@ -99,9 +99,9 @@ async function suite(t, env) {
 test('storage: JSON file', t => suite(t, {}));
 test('storage: PostgreSQL', { skip: !process.env.TEST_DATABASE_URL && 'TEST_DATABASE_URL not set' }, async t => {
   const { default: pg } = await import('pg'), c = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL }); await c.connect();
-  const sql = await readFile(new URL('../db/migrations/001_business_data.sql', import.meta.url), 'utf8');
+  const sql = await migrations();
   await c.query(sql); await c.query(sql); // must be safe to run twice
-  await c.query('TRUNCATE business_records, counters, audit_log, rate_limits'); await c.end();
+  await c.query('TRUNCATE business_records, counters, audit_log, rate_limits, memberships, tenants RESTART IDENTITY CASCADE'); await c.end();
   await suite(t, { DATABASE_URL: process.env.TEST_DATABASE_URL });
 });
 
