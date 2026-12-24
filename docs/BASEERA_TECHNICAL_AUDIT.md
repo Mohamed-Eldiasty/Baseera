@@ -51,8 +51,8 @@ Status: **Fixed** means changed and tested on this branch.
 | 17 | Medium | Truck productivity by tonnage does not exist in live data | Open |
 | 18 | Medium | Platform A has no English version | Open |
 | 19 | Medium | Packages differ: three on `pricing.html`, four on the home page, and separate prices in the platform | Open |
-| 20 | Medium | No automated tests | Fixed for the API: 31 checks. No CI yet |
-| 21 | Low | `/api/status` publishes the number of devices | Open |
+| 20 | Medium | No automated tests | Fixed for the API. Phase 2 adds GitHub Actions on every pull request, with PostgreSQL |
+| 21 | Low | `/api/status` publishes the number of devices | Fixed in phase 2: hidden unless `STATUS_SHOW_DEVICES=true` |
 | 23 | High | The administrator did not see vehicles that a customer had added | Fixed: linked at sign-in |
 | 24 | Medium | Traccar errors sent internal Java details to the browser | Fixed |
 | 22 | Low | Map error (`_leaflet_pos`) when switching quickly between map screens in platform B | Open |

@@ -21,7 +21,8 @@ export async function startTraccar() {
     let body = ''; for await (const c of req) body += c;
     const u = new URL(req.url, 'http://x'); seen.push(req.method + ' ' + u.pathname);
     const send = (c, o, h = {}) => { res.writeHead(c, { 'Content-Type': 'application/json', ...h }); res.end(JSON.stringify(o)); };
-    const me = USERS.find(x => 'sess' + x.id + '.node0' === (req.headers.cookie || '').match(/JSESSIONID=([^;]+)/)?.[1]);
+    const basic = Buffer.from((req.headers.authorization || '').replace(/^Basic /, ''), 'base64').toString();
+    const me = USERS.find(x => 'sess' + x.id + '.node0' === (req.headers.cookie || '').match(/JSESSIONID=([^;]+)/)?.[1] || x.email + ':' + x.password === basic);
     if (u.pathname === '/hook') { server.hooks.push(JSON.parse(body)); return send(200, {}); }
     if (u.pathname === '/api/session') {
       if (req.method === 'POST') { const f = new URLSearchParams(body), x = USERS.find(x => x.email === f.get('email') && x.password === f.get('password'));

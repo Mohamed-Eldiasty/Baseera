@@ -22,7 +22,8 @@
 - [ ] Filter geofences and alert rules by customer
 - [ ] Remove sample records from live mode
 - [ ] FMC130: SIM, APN, server address, port 5027, then confirm a real position in Traccar. A device in the field cannot reach a Traccar server at `127.0.0.1`, so it needs a public address
-- [ ] Run the tests automatically on every pull request
+- [x] Run the tests automatically on every pull request (phase 2)
+- [x] Sign-in attempt limit, 7-day session, browser security headers, private vehicle count on the status page (phase 2)
 
 ## 3. High: tenants and roles
 

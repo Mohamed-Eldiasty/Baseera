@@ -1,12 +1,25 @@
 // Secure proxy: browser -> /api/traccar?p=/devices -> Traccar server.
 // Login keeps the Traccar session in an HttpOnly cookie (never readable by page scripts).
+import { createHash } from 'node:crypto';
 import { base, sessionHeaders } from './_lib.js';
+import { storeReady, transaction } from './_store.js';
 
 const ALLOWED = ['/session', '/server', '/devices', '/positions', '/reports', '/events', '/geofences',
   '/notifications', '/maintenance', '/users', '/permissions', '/groups', '/drivers', '/commands',
   '/attributes', '/statistics', '/calendars'];
 
 const SECURE = process.env.BASEERA_LOCAL ? '' : ' Secure;'; // local server runs on http://localhost
+// How long the browser keeps a sign-in. SESSION_DAYS on Vercel changes it (1 to 30).
+const SESSION_SECONDS = Math.round(Math.min(30, Math.max(1, Number(process.env.SESSION_DAYS) || 7)) * 86400);
+// Sign-in attempts allowed per visitor address in SIGNIN_WINDOW seconds (needs the shared store; without it there is no limit).
+const SIGNIN_LIMIT = 20, SIGNIN_WINDOW = 900;
+const visitor = req => 'signin:' + createHash('sha256').update('baseera|' + String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || 'local').split(',')[0].trim().slice(0, 60)).digest('hex').slice(0, 32);
+// true when this visitor may try to sign in again. If the store fails, signing in still works.
+async function signinAllowed(req) {
+  if (!storeReady()) return true;
+  try { return await transaction(null, t => t.hit(visitor(req), SIGNIN_WINDOW)) <= SIGNIN_LIMIT; }
+  catch (e) { console.error('sign-in limit not checked:', e.message); return true; }
+}
 
 const parse = s => { try { return JSON.parse(s); } catch { return null; } };
 // The signed-in Traccar user, undefined if there is none, null if Traccar cannot be reached
@@ -48,6 +61,7 @@ export default async function handler(req, res) {
   let body;
   if (!['GET', 'HEAD'].includes(req.method)) {
     if (p === '/session' && req.method === 'POST') {
+      if (!await signinAllowed(req)) { res.setHeader('Retry-After', String(SIGNIN_WINDOW)); return res.status(429).json({ error: 'محاولات دخول كثيرة. حاول بعد ربع ساعة' }); }
       headers['Content-Type'] = 'application/x-www-form-urlencoded';
       body = new URLSearchParams({ email: req.body?.email || '', password: req.body?.password || '' }).toString();
     } else if (req.body !== undefined && req.body !== '') {
@@ -63,7 +77,7 @@ export default async function handler(req, res) {
   if (p === '/session' && req.method === 'POST' && r.ok) {
     const raw = (r.headers.getSetCookie ? r.headers.getSetCookie() : [r.headers.get('set-cookie') || '']).join(';');
     const m = raw.match(/JSESSIONID=([^;]+)/);
-    if (m) res.setHeader('Set-Cookie', `bsr_sid=${m[1]}; Path=/; HttpOnly;${SECURE} SameSite=Lax; Max-Age=2592000`);
+    if (m) res.setHeader('Set-Cookie', `bsr_sid=${m[1]}; Path=/; HttpOnly;${SECURE} SameSite=Lax; Max-Age=${SESSION_SECONDS}`);
   }
   if (p === '/session' && req.method === 'DELETE') {
     res.setHeader('Set-Cookie', `bsr_sid=; Path=/; HttpOnly;${SECURE} SameSite=Lax; Max-Age=0`);
