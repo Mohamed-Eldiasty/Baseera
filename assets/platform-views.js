@@ -578,7 +578,7 @@ V.settings = async function (el) {
   $('#st-f').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target), S = B.store.data.settings;
     ['sellerName', 'vatNo', 'crNo', 'gpsHost', 'apn'].forEach(k => S[k] = String(f.get(k) || '').trim());
     S.workHours = Math.min(24, Math.max(1, +f.get('workHours') || 10)); S.lowVoltage = Math.min(30, Math.max(5, +f.get('lowVoltage') || 11.5)); if (await B.store.save()) B.toast('تم الحفظ ✅'); };
-  $('#st-exp').onclick = () => B.store.exportJson();
+  $('#st-exp').onclick = async e => { e.target.disabled = true; try { await B.store.exportJson(); } catch (x) { B.toast(x.message, 1); } e.target.disabled = false; };
   const summary = r => r ? `أُضيف ${r.added}، موجود مسبقًا ${r.skipped}${r.invalid ? '، غير صالح ' + r.invalid : ''}` : 'تمت الاستعادة ✅';
   $('#st-imp').onchange = async e => { const file = e.target.files[0]; if (!file) return;
     try { let d; try { d = JSON.parse(await file.text()); } catch { throw new Error('ملف غير صالح'); } B.toast(summary(await B.store.restore(d))); V.settings(el); } catch (err) { B.toast(err.message, 1); } };

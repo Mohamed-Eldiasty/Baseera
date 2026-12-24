@@ -1,12 +1,12 @@
 // Shared business data for the platform. The caller is identified by their Traccar session (HttpOnly cookie).
 //   GET  /api/store[?days=31]            -> what this user may see: records of the last `days` days plus everything still open,
-//                                           newest first, within BUDGET bytes. `more` names collections that were cut short.
-//   GET  /api/store?c=workOrders&before=ISO -> the next page of one collection, older than `before` (loads only come this way)
+//                                           newest first, within BUDGET bytes (invoices: a year). `more` names lists with older records, `next` where each goes on.
+//   GET  /api/store?c=workOrders&before=CURSOR -> the next page of one collection, from `next` ("date|id"; loads only come this way)
 //   POST {op:'put', changes:[{c, r}]}    -> create / update records
 //   POST {op:'invoice', invoice}         -> issue an invoice (number assigned here)   [administrator]
 //   POST {op:'import', data}             -> add records from a backup, never overwrites [administrator]
 import { base, readBody, notifyLead, sessionHeaders } from './_lib.js';
-import { storeReady, transaction } from './_store.js';
+import { storeReady, transaction, whenOf, keyOf } from './_store.js';
 import { roleOf, canWrite, canSeeInvoices, companyOf, blockedBy, seesWholeCompany } from './_roles.js';
 
 const FLEET = ['workOrders', 'inspections', 'installs', 'loads'];     // visible to whoever can see the vehicle
@@ -118,36 +118,55 @@ function fill(list, room) {
   return out;
 }
 
+// Where the next page of a list starts: the (date, id) of the last record sent, as "date|id" (review finding 25: the server
+// says where to go on, so an old record that is still open no longer moves the start).
+const cursor = r => whenOf(r) + '|' + keyOf(r);
+function parseCursor(v) {
+  const [when, id = ''] = String(v).split('|');
+  if (!/^[0-9TZ:.+-]{0,40}$/.test(when) || !/^[A-Za-z0-9-]{0,40}$/.test(id)) throw new Bad('invalid before');
+  return { when, id };
+}
+// Invoices are few: the first answer has a year of them (review finding 24)
+const INVOICE_DAYS = 366;
+
 const readAll = (who, q) => transaction(who.me.id, async t => {
   const days = Math.min(MAX_DAYS, Math.max(1, Math.round(Number(q.days)) || DAYS));
   const since = new Date(Date.now() - days * 864e5).toISOString();
-  const out = { window: { days, since } }, more = {}, room = { left: BUDGET };
+  const out = { window: { days, since } }, more = {}, next = {}, room = { left: BUDGET };
   for (const k of SINGLES) out[k] = await t.get('config', k);
   if (!who.admin) { const p = out.customerPlans?.[who.me.id]; out.customerPlans = p ? { [who.me.id]: p } : {}; }
   room.left -= JSON.stringify(out).length;
   for (const c of SCREEN_LISTS) {
     const scope = scopeFor(c, who);
     if (scope === null) { out[c] = []; continue; }
-    const got = await t.all(c, scope, { since, limit: PAGE + 1 });
+    const from = c === 'invoices' ? new Date(Date.now() - Math.max(days, INVOICE_DAYS) * 864e5).toISOString() : since;
+    const got = await t.all(c, scope, { since: from, limit: PAGE + 1 });
     out[c] = fill(got.slice(0, PAGE), room);
-    if (got.length > out[c].length) more[c] = true;
+    // Review finding 24: `more` also says when older closed records exist, not only when this page was cut short
+    if (got.length > out[c].length) {
+      const last = out[c].filter(r => !isOpenRecord(r)).pop();
+      more[c] = true; next[c] = last ? cursor(last) : null; // null: page from the newest
+    } else if ((await t.all(c, scope, { before: { when: from, id: '' }, closed: true, limit: 1 })).length) {
+      more[c] = true; next[c] = from + '|';
+    }
   }
   out.loads = []; // loads are many and no screen lists them: analytics reads them on the server, the loads screen pages them
-  if (Object.keys(more).length) out.more = more;
+  if (Object.keys(more).length) { out.more = more; out.next = next; }
   return out;
 });
 
-// One page of one collection, newest first, older than `before` (or the newest if no `before`).
+// One page of one collection, newest first, older than `before` ("date|id" from `next`; a bare date also works), or the newest.
 const readPage = (who, q) => transaction(who.me.id, async t => {
   const c = String(q.c);
   if (![...SCREEN_LISTS, 'loads'].includes(c)) throw new Bad('unknown collection');
   const scope = scopeFor(c, who);
-  if (scope === null) return { c, records: [], more: false };
-  const before = q.before ? date(q.before) : null;
+  if (scope === null) return { c, records: [], more: false, next: null };
+  const before = q.before ? parseCursor(q.before) : null;
   const got = await t.all(c, scope, { before, limit: PAGE + 1 });
-  const records = fill(got.slice(0, PAGE), { left: BUDGET });
-  return { c, records, more: got.length > records.length };
+  const records = fill(got.slice(0, PAGE), { left: BUDGET }), more = got.length > records.length;
+  return { c, records, more, next: more && records.length ? cursor(records.at(-1)) : null };
 });
+const isOpenRecord = r => ['open', 'progress', 'waiting'].includes(r.status) || r.paid === false;
 
 async function put(changes, { me, admin, mine, co, role }) {
   if (!Array.isArray(changes) || !changes.length || changes.length > MAX_CHANGES) throw new Bad('invalid changes');
@@ -232,7 +251,7 @@ async function importAll(d, req, me) {
   }
   const invoices = Array.isArray(d.invoices) ? d.invoices : [], find = invoices.length ? await ownerFinder(req) : null;
   for (const x of invoices) {
-    try { const no = ident(x?.no), r = { no, ...cleanInvoice(x) }; r.customerUserId = find(r.customer);
+    try { const no = ident(x?.no), r = { no, ...cleanInvoice(x) }; r.customerUserId = Number.isInteger(x.customerUserId) && find.id(x.customerUserId) ? x.customerUserId : find(r.customer); // the backup's customer id when that customer exists, else by name
       for (const k of ['sub', 'vat', 'total']) r[k] = num(x[k], 0, 1e10, r[k]); // keep the amounts exactly as they were issued
       list.push(['invoices', no, r, { owner: r.customerUserId }]); maxNo = Math.max(maxNo, +(no.match(/^INV-\d{4}-(\d{1,9})$/)?.[1] || 0)); } catch { invalid++; }
   }
