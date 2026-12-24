@@ -80,7 +80,7 @@ test('the weight column sits right after io9, and shows a weight only from a sav
 test('live data: connection comes from lastUpdate and the GPS fix age from fixTime; a 0,0 fix never moves a vehicle (review finding 37)', () => {
   assert.match(app, /u\.last=Date\.parse\(d\.lastUpdate\|\|d\.fixTime\)\|\|0;u\.fixAt=Date\.parse\(d\.fixTime\)\|\|0;/);
   assert.match(app, /var fix=d\.valid!==false&&d\.lat!=null&&d\.lon!=null&&!\(d\.lat===0&&d\.lon===0\),there=d\.lat!=null&&d\.lon!=null&&!\(d\.lat===0&&d\.lon===0\);/);
-  assert.match(app, /if\(fix\)\{u\.lat=d\.lat;u\.lon=d\.lon;u\.posAt=Date\.parse\(d\.fixTime\)\|\|0\}else if\(u\.lat==null&&there\)\{u\.lat=d\.lat;u\.lon=d\.lon;u\.posAt=0\}/);
+  assert.match(app, /if\(fix\)\{u\.lat=d\.lat;u\.lon=d\.lon;u\.posAt=Date\.parse\(d\.fixTime\)\|\|0;u\.posRec=recAt\}else if\(there&&\(u\.lat==null\|\|recAt>\(u\.posRec\|\|0\)\)\)\{u\.lat=d\.lat;u\.lon=d\.lon;u\.posAt=0;u\.posRec=recAt\}/);
   assert.match(app, /var s=stOf\(u\),ty=TYPES/, 'the vehicle panel shows the same state as the sensor screen');
   assert.match(app, /list\.map\(function\(u\)\{var s=stOf\(u\);/, 'so does the vehicle list');
 });
@@ -111,13 +111,29 @@ test('a vehicle with no GPS fix keeps a place on the map, and a fix coming back 
     live: { status: 'online', fixTime: now, valid: false, lat: 24.7001, lon: 46.7001 } };
   ctx.units = [u];
   ctx.geoCheck();
-  assert.equal(u.inG.y, undefined, 'no geofence state is taken from a position without a fix');
+  assert.equal(u.inG.y, true, 'the last known position only sets where the vehicle started');
+  assert.deepEqual(ctx.events, []);
   u.live = { ...u.live, valid: true };
   ctx.geoCheck(); ctx.geoCheck();
   assert.deepEqual(ctx.events, [], 'the fix came back inside the yard: no entry');
   assert.equal(u.inG.y, true);
-  assert.match(app, /else if\(u\.lat==null&&there\)\{u\.lat=d\.lat;u\.lon=d\.lon;u\.posAt=0\}/, 'the first record without a fix still places the vehicle, never at 0,0');
   assert.match(app, /T\('آخر موقع معروف','Last known location'\)/);
+});
+
+test('a page opened while the vehicle had no fix still sees it leave the yard, and no event comes from a position without a fix (review finding 58)', () => {
+  const ctx = { R: { offline: { v: 30 }, geo: { on: true } }, Date, Math, events: [], addEv: (u, k) => ctx.events.push(k) };
+  vm.createContext(ctx);
+  vm.runInContext(['rad', 'hav', 'inPoly', 'inGeo', 'gpsLost', 'st', 'geoCheck'].map(fnOf).join('\n') + ';this.geoCheck=geoCheck;', ctx);
+  ctx.geos = [{ id: 'y', name: 'Yard', kind: 'c', lat: 24.7, lon: 46.7, r: 500, ain: true, aout: true }];
+  const now = new Date().toISOString(), u = { last: Date.now(), speed: 0, ign: false, dead: false, inG: {}, lat: 24.7001, lon: 46.7001, posAt: 0,
+    live: { status: 'online', fixTime: now, valid: false } };
+  ctx.units = [u];
+  ctx.geoCheck();
+  u.lat = 24.8; u.lon = 46.8; ctx.geoCheck();
+  assert.deepEqual(ctx.events, [], 'no exit from a position the device sent without a fix');
+  u.live = { ...u.live, valid: true, lat: 24.8, lon: 46.8 }; ctx.geoCheck();
+  assert.deepEqual(ctx.events, ['geoOut'], 'the first fix outside the yard raises the exit');
+  assert.match(app, /var recAt=Date\.parse\(d\.fixTime\|\|d\.lastUpdate\)\|\|0;/, 'a newer record without a fix moves the last known position');
 });
 
 test('No GPS fix is a mark beside the state with its own count and filter, not a state that hides the vehicle (review finding 40)', () => {
@@ -133,7 +149,7 @@ test('No GPS fix is a mark beside the state with its own count and filter, not a
 });
 
 test('simulated work orders and geofences never show in live mode, and only the exact samples are cleared from older browsers (review finding 52)', () => {
-  const block = app.slice(app.indexOf('var DEF_GEO=['), app.indexOf("var plans=ls('dtp-plans')"));
+  const block = app.slice(app.indexOf('var DEF_GEO=['), app.indexOf("var plans=ls(MK('dtp-plans'))"));
   const run = (source, saved) => {
     const store = new Map(Object.entries(saved).map(([k, v]) => [k, JSON.stringify(v)]));
     const ctx = { S: { source }, JSON, localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) } };
@@ -163,5 +179,42 @@ test('simulated work orders and geofences never show in live mode, and only the 
   assert.equal(demo.ctx.WOK(), 'dtp-demo-wo'); assert.equal(demo.ctx.geos.length, 5, 'the simulation has its sample geofences');
   assert.deepEqual(demo.store['dtp-wo'], [mine], 'the simulation never touches the real list');
   assert.match(app, /S\.source=s;saveSet\(\);wos=ls\(WOK\(\)\)\|\|\[\];geos=loadGeo\(\);/, 'switching source reloads both lists');
+  assert.match(app, /;S\.filter='all';S\.sel=null;/, 'and the list filter goes back to All (review finding 57)');
   assert.doesNotMatch(app, /ls\('dtp-wo',/, 'nothing writes work orders to the real key directly');
+});
+
+test("the simulation's bills, rentals, plans, inspections, trips and integrations never show in live mode (review finding 55)", () => {
+  const block = app.slice(app.indexOf('var DEF_GEO=['), app.indexOf("var plans=ls(MK('dtp-plans'))"));
+  const custAt = app.indexOf('var CUST=['), cust = app.slice(custAt, app.indexOf('\n', custAt));
+  const billAt = app.indexOf("// Older versions generated the simulation's six customers"), bill = app.slice(billAt, app.indexOf("var BL=ls(MK('dtp-bill'));", billAt));
+  const run = (source, saved) => {
+    const store = new Map(Object.entries(saved).map(([k, v]) => [k, JSON.stringify(v)]));
+    const ctx = { S: { source }, JSON, localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) } };
+    vm.createContext(ctx);
+    vm.runInContext(fnOf('ls') + '\n' + block + '\n' + cust + '\n' + bill + ';this.MK=MK;', ctx);
+    return { ctx, store: Object.fromEntries([...store].map(([k, v]) => [k, JSON.parse(v)])) };
+  };
+  const ctxCust = {}; vm.createContext(ctxCust); vm.runInContext(cust + ';this.CUST=CUST;', ctxCust);
+  const genCust = ctxCust.CUST.slice(0, 6).map((c, i) => ({ id: 'C-' + (301 + i), ar: c[0], en: c[1], plan: 'ess', units: 9 }));
+  const realCust = { id: 'C-401', ar: 'عميل', en: 'Real customer', plan: 'pro', units: 3 };
+  const saved = {
+    'dtp-bill': { cust: [...genCust, realCust], inv: [{ no: 'INV-1', cust: 'C-301', tot: 100 }, { no: 'INV-2', cust: 'C-401', tot: 50 }] },
+    'dtp-rent': { list: [{ id: 'RA-7001', unit: 'u4' }, { id: 'RA-7007', unit: 'L2' }] },
+    'dtp-trips': { day: '2026-12-24', list: [{ id: 'TR-5101', unit: 'u1' }] },
+    'dtp-plans': [{ id: 'p1001', unit: 'u1' }, { id: 'p9', unit: 'L1' }],
+    'dtp-svc': [{ unit: 'u2' }], 'dtp-insp': [{ unit: 'u3' }, { unit: 'L1' }] };
+  const { ctx, store } = run('live', saved);
+  assert.deepEqual(store['dtp-bill'], { cust: [realCust], inv: [{ no: 'INV-2', cust: 'C-401', tot: 50 }] }, 'only the six generated customers and their invoices go');
+  assert.deepEqual(store['dtp-rent'].list.map(c => c.id), ['RA-7007']);
+  assert.equal('dtp-trips' in store, false); assert.equal('dtp-svc' in store, false);
+  assert.deepEqual(store['dtp-plans'].map(p => p.id), ['p9']); assert.deepEqual(store['dtp-insp'], [{ unit: 'L1' }]);
+  assert.equal(ctx.MK('dtp-bill'), 'dtp-bill');
+  const demo = run('demo', {});
+  assert.equal(demo.ctx.MK('dtp-bill'), 'dtp-demo-bill'); assert.equal(demo.ctx.MK('dtp-int'), 'dtp-demo-int');
+  const rest = app.slice(0, billAt) + app.slice(app.indexOf("var BL=ls(MK('dtp-bill'));", billAt));
+  for (const k of ['plans', 'svc', 'insp', 'rent', 'bill', 'int', 'trips'])
+    assert.doesNotMatch(rest, new RegExp("ls\\('dtp-" + k + "',"), 'outside the one-time clean-up, nothing writes ' + k + ' to the live key directly');
+  assert.match(app, /function genRent\(\)\{if\(RT&&RT\.list\)return;if\(S\.source!=='demo'\)\{RT=\{list:\[\]\};return\}/, 'no generated rentals in live mode');
+  assert.match(app, /function genBill\(\)\{if\(BL&&BL\.cust\)return;if\(S\.source!=='demo'\)\{BL=\{cust:\[\],inv:\[\]\};return\}/, 'no generated customers in live mode');
+  assert.match(app, /plans=ls\(MK\('dtp-plans'\)\);svcLog=ls\(MK\('dtp-svc'\)\)\|\|\[\];INSP=ls\(MK\('dtp-insp'\)\)\|\|\[\];TR=ls\(MK\('dtp-trips'\)\);RT=ls\(MK\('dtp-rent'\)\);BL=ls\(MK\('dtp-bill'\)\);IN=loadIN\(\);/, 'switching source reloads each list from its own key');
 });
