@@ -1,0 +1,84 @@
+// Maintenance and fleet analytics for the signed-in user's vehicles.
+//   GET ?from=ISO&to=ISO[&deviceId=1,2]
+// Returns per vehicle: reliability (availability, MTBF, MTTR from work orders), utilization and fuel (Traccar summary),
+// productivity (tonnage from load records vs the vehicle's target), engine state (latest position), plus fleet totals.
+// Definitions are in api/_analytics.js and docs/BASEERA_ARCHITECTURE.md.
+import { base } from './_lib.js';
+import { storeReady, transaction } from './_store.js';
+import { Bad, fail, traccarRead } from './_auth.js';
+import { positionFrom, attributeMap } from './_tracking.js';
+import { basisHours, reliability, utilization, productivity, engineState, fleetTotals } from './_analytics.js';
+
+const MAX_DAYS = 366, SUMMARY_DAYS = 92, BATCH = 100;
+const coolantMax = () => Number(process.env.ENGINE_COOLANT_MAX) || 105;
+
+export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!base()) return res.status(503).json({ error: 'TRACCAR_URL is not configured' });
+  try {
+    if (req.method !== 'GET') throw new Bad('Method not allowed', 405);
+    const q = req.query || {};
+    const from = new Date(q.from), to = new Date(q.to);
+    if (isNaN(from) || isNaN(to) || to <= from) throw new Bad('invalid date range');
+    if (to - from > MAX_DAYS * 86400000) throw new Bad(`المدة القصوى ${MAX_DAYS} يوم`);
+    const period = { from: from.toISOString(), to: to.toISOString(), fromMs: from.getTime(), toMs: to.getTime() };
+    const days = (period.toMs - period.fromMs) / 86400000;
+
+    const me = await traccarRead(req, '/session');
+    if (!me?.id) throw new Bad('Unauthorized', 401);
+    let devices = await traccarRead(req, '/devices');
+    if (q.deviceId) {
+      const want = new Set(String(q.deviceId).split(',').map(Number));
+      if ([...want].some(x => !Number.isInteger(x) || x <= 0) || want.size > 2000) throw new Bad('invalid deviceId');
+      devices = devices.filter(d => want.has(d.id));
+    }
+    const ids = devices.map(d => d.id), notes = [];
+
+    // Work orders, loads and vehicle targets from the store
+    let workOrders = [], loads = [], targets = new Map(), store = storeReady();
+    if (!store) notes.push('store not configured: no reliability or productivity');
+    else {
+      await transaction(me.id, async t => {
+        if (!me.administrator) {
+          const co = await t.membership(me.id);
+          if (co?.status === 'suspended') throw new Bad('حساب الشركة موقوف', 403);
+        }
+        workOrders = await t.all('workOrders', { devices: ids });
+        loads = await t.all('loads', { devices: ids });
+        try {
+          const assets = new Map((await t.rows('assets')).map(a => [a.id, a]));
+          for (const d of await t.rows('devices'))
+            if (d.traccarId && d.assetId && ['installed', 'active'].includes(d.status) && assets.has(d.assetId)) targets.set(d.traccarId, assets.get(d.assetId));
+        } catch (e) { if (e.code !== '42P01' && e.code !== '42703') throw e; notes.push('vehicle register not set up (run db/migrations 004 and 005): no targets'); throw new Rollback(); }
+      }).catch(e => { if (!(e instanceof Rollback)) throw e; });
+    }
+
+    // Engine hours, distance and fuel from Traccar, in batches so the address stays short
+    const summaries = new Map(); let partial = false;
+    if (days > SUMMARY_DAYS) notes.push(`utilization only for periods up to ${SUMMARY_DAYS} days`);
+    else for (let i = 0; i < ids.length; i += BATCH) {
+      const p = new URLSearchParams(); ids.slice(i, i + BATCH).forEach(x => p.append('deviceId', x)); p.set('from', period.from); p.set('to', period.to);
+      try { for (const s of await traccarRead(req, '/reports/summary?' + p)) summaries.set(s.deviceId, s); }
+      catch (e) { if (e.code === 401) throw e; partial = true; }
+    }
+    let positions = [];
+    try { positions = await traccarRead(req, '/positions'); } catch (e) { if (e.code === 401) throw e; partial = true; }
+    const lastPos = new Map(positions.map(p => [p.deviceId, p])), extra = attributeMap();
+
+    const rows = devices.map(d => {
+      const asset = targets.get(d.id) || null, basis = basisHours(days, asset?.plannedHoursPerDay);
+      const rel = store ? reliability(workOrders.filter(w => w.deviceId === d.id), period, basis.hours) : null;
+      return {
+        deviceId: d.id, name: d.name, assetId: asset?.id ?? null, basis: basis.basis, basisHours: basis.hours,
+        reliability: rel || { failures: 0, failuresWithoutHours: 0, missingHours: 0, missingCost: 0, repairDownH: 0, cost: 0, upH: null, availability: null, mtbfH: null, mttrH: null },
+        utilization: days > SUMMARY_DAYS ? utilization(null, basis.hours) : utilization(summaries.get(d.id), basis.hours),
+        productivity: productivity(loads.filter(l => l.deviceId === d.id), period, asset?.targetTonnagePerDay, days),
+        engine: engineState(positionFrom(lastPos.get(d.id), extra), coolantMax()),
+      };
+    });
+    const fleet = fleetTotals(rows);
+    rows.forEach(r => delete r.reliability.upH);
+    return res.status(200).json({ period: { from: period.from, to: period.to, days: Math.round(days * 100) / 100 }, partial, notes, fleet, vehicles: rows });
+  } catch (e) { return fail(res, e, 'analytics'); }
+}
+class Rollback extends Error {}

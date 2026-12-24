@@ -132,6 +132,28 @@ purchased → in_stock → assigned (to a company) → installed (in a vehicle) 
 
 Who does what: Baseera staff (Traccar administrators) manage devices, SIMs and the lifecycle. A company's `tenant_admin` and `fleet_manager` add and edit their own vehicles. Company users see their company's vehicles and devices; SIM details stay with Baseera staff.
 
+## Analytics (phase 6)
+
+`GET /api/analytics?from=&to=[&deviceId=]` returns, for each vehicle the user can see, and for the fleet:
+
+| Figure | Definition | Source |
+|---|---|---|
+| Basis hours | days x planned hours per day (vehicle's `planned_hours_per_day`), or x 24 when not set | registry |
+| Availability | (basis hours - downtime of all work orders, capped at the basis) / basis hours | work orders |
+| Failures | work orders of type BD (breakdown) or CM (corrective) opened in the period | work orders |
+| MTBF | uptime / failures (empty when there are no failures) | work orders |
+| MTTR | downtime of BD and CM work orders / failures. Preventive work does not count | work orders |
+| Utilization | engine hours / basis hours | Traccar summary report |
+| Fuel | litres from the fuel level falling, per 100 km and per engine hour. Refuels during the period make it wrong; empty when Traccar reports 0 | Traccar summary report |
+| Productivity | actual tonnage / (target tonnage per day x days) x 100 | load records + vehicle's `target_tonnage_per_day` |
+| Engine | engine hours, coolant temperature (over `ENGINE_COOLANT_MAX`, default 105 °C, is flagged), fault codes, signals out of range | latest position |
+
+- Fleet figures are ratios of sums (e.g. total uptime / total basis hours), so each vehicle weighs by its hours and target.
+- A figure without data is `null` with a `reason` (no target, engine hours not reported, period too long for the summary report). Zero means a real zero.
+- Engine hours reported as 0 while the vehicle moved are treated as not reported (the device sends no ignition or hours).
+- Load records (`loads`) are entered from weighbridge tickets or by hand, never from GPS. Dispatchers may record loads; maintenance records stay with fleet and maintenance roles.
+- Limits: 366 days; utilization and fuel only for periods up to 92 days. Traccar is asked in batches of 100 vehicles.
+
 ## Database
 
 | Table | Purpose |
@@ -141,7 +163,7 @@ Who does what: Baseera staff (Traccar administrators) manage devices, SIMs and t
 | `counters` | Invoice numbers without gaps or duplicates |
 | `rate_limits` | Limits website form submissions and sign-in attempts. Visitor addresses are stored only as a hash |
 | `tenants`, `memberships` | Companies, and which Traccar account belongs to which company with which role |
-| `assets`, `devices`, `sims`, `device_history` | Fleet registry: vehicles and equipment, tracking devices (unique IMEI, one SIM each, one Traccar link each), SIM cards (unique ICCID), lifecycle steps |
+| `assets`, `devices`, `sims`, `device_history` | Fleet registry (assets also hold the tonnage target and planned hours per day): vehicles and equipment, tracking devices (unique IMEI, one SIM each, one Traccar link each), SIM cards (unique ICCID), lifecycle steps |
 | `tracking_events` | Events forwarded by Traccar, normalized, one row per event (repeats dropped), kept `EVENT_KEEP_DAYS` days (default 180) |
 
 **Known limits.** Vehicle isolation still follows Traccar's permissions: a company's users see the vehicles Traccar links to each of them. If two people edit the same record at once, the last save wins (both are in the audit log). Row level security blocks outside access but does not separate tenants; the server does that.

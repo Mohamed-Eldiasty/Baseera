@@ -10,6 +10,8 @@ B.ago = d => { if (!d) return '—'; const m = Math.round((Date.now() - new Date
 // Fuel as Traccar 6.11+ sends it: fuelLevel is the percentage, fuel is litres in the tank (review finding 8). Empty when neither came.
 B.fuelText = a => [a?.fuelLevel != null ? Math.round(a.fuelLevel) + '%' : '', a?.fuel != null ? Number(a.fuel).toLocaleString('en-US', { maximumFractionDigits: 1 }) + ' لتر' : ''].filter(Boolean).join(' · ');
 B.n = (v, d = 0) => (v === undefined || v === null || isNaN(v)) ? '—' : Number(v).toLocaleString('en-US', { maximumFractionDigits: d });
+// A number field left empty stays null ("missing"), never 0; negatives become 0.
+B.optNum = v => { if (v === '' || v === null || v === undefined) return null; const x = Number(v); return Number.isFinite(x) ? Math.max(0, x) : null; };
 B.toast = (msg, bad) => { const t = document.createElement('div'); t.className = 'toast' + (bad ? ' bad' : ''); t.textContent = msg;
   document.body.appendChild(t); setTimeout(() => t.remove(), 3500); };
 B.isoLocal = d => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 16); };

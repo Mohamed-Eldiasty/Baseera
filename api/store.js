@@ -7,13 +7,15 @@ import { base, readBody, notifyLead, sessionHeaders } from './_lib.js';
 import { storeReady, transaction } from './_store.js';
 import { roleOf, canWrite, canSeeInvoices } from './_roles.js';
 
-const FLEET = ['workOrders', 'inspections', 'installs'];     // visible to whoever can see the vehicle
+const FLEET = ['workOrders', 'inspections', 'installs', 'loads'];     // visible to whoever can see the vehicle
 const SINGLES = ['settings', 'plans', 'customerPlans'];      // administrator only
 const MAX_CHANGES = 200, MAX_IMPORT = 5000;
 
 class Bad extends Error { constructor(msg, code = 400) { super(msg); this.code = code; } }
 const str = (v, n) => String(v ?? '').trim().slice(0, n);
 const num = (v, min, max, d = 0) => { const x = Number(v); return Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : d; };
+// A figure nobody entered stays empty (null), so reports can say it is missing instead of counting it as 0.
+const opt = (v, min, max) => v === '' || v === null || v === undefined ? null : num(v, min, max, null);
 const date = v => { const x = new Date(v); if (!v || isNaN(x)) throw new Bad('invalid date'); return x.toISOString(); };
 const pick = (v, list) => { if (!list.includes(v)) throw new Bad('invalid value: ' + str(v, 30)); return v; };
 const ident = v => { const s = String(v ?? ''); if (!/^[A-Za-z0-9-]{1,40}$/.test(s)) throw new Bad('invalid id'); return s; };
@@ -23,10 +25,13 @@ const pairs = v => (Array.isArray(v) ? v : []).slice(0, 40).map(x => [str(x?.[0]
 // Whitelist every field: these records are shown to other users.
 const CLEAN = {
   workOrders: r => ({ id: ident(r.id), deviceId: intId(r.deviceId), type: pick(r.type, ['PM', 'CM', 'BD', 'INS']), status: pick(r.status, ['open', 'progress', 'waiting', 'closed']),
-    assignee: str(r.assignee, 120), opened: date(r.opened), closed: r.closed ? date(r.closed) : null, downtimeH: num(r.downtimeH, 0, 1e5), cost: num(r.cost, 0, 1e9), desc: str(r.desc, 4000) }),
+    assignee: str(r.assignee, 120), opened: date(r.opened), closed: r.closed ? date(r.closed) : null, downtimeH: opt(r.downtimeH, 0, 1e5), cost: opt(r.cost, 0, 1e9), desc: str(r.desc, 4000) }),
   inspections: r => { const items = pairs(r.items); return { id: ident(r.id), deviceId: intId(r.deviceId), by: str(r.by, 120), date: date(r.date), items, fails: items.filter(x => !x[1]).length, notes: str(r.notes, 2000) }; },
   installs: r => ({ id: ident(r.id), deviceId: intId(r.deviceId), name: str(r.name, 120), date: date(r.date), done: num(r.done, 0, 100), photos: num(r.photos, 0, 1000),
     installer: str(r.installer, 120), receiver: str(r.receiver, 120), notes: str(r.notes, 2000), checklist: pairs(r.checklist) }),
+  // One load or a day's loads of one vehicle. Tonnage comes from a weighbridge ticket or a manual entry, never from GPS.
+  loads: r => ({ id: ident(r.id), deviceId: intId(r.deviceId), date: date(r.date), tonnage: opt(r.tonnage, 0, 1e4), trips: Math.round(num(r.trips ?? 1, 0, 1000)),
+    source: pick(r.source || 'manual', ['manual', 'weighbridge', 'import']), ticketNo: str(r.ticketNo, 40), material: str(r.material, 80), notes: str(r.notes, 1000) }),
   tickets: r => ({ id: ident(r.id), name: str(r.name, 120), phone: str(r.phone, 60), device: str(r.device, 120), priority: pick(r.priority || 'normal', ['normal', 'high', 'urgent']),
     subject: str(r.subject, 160), message: str(r.message, 2000), status: pick(r.status || 'open', ['open', 'progress', 'closed']), date: date(r.date) }),
   settings: r => ({ sellerName: str(r.sellerName, 160), vatNo: str(r.vatNo, 15).replace(/\D/g, ''), crNo: str(r.crNo, 30), gpsHost: str(r.gpsHost, 200), apn: str(r.apn, 100),
