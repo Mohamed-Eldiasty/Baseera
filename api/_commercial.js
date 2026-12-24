@@ -40,14 +40,17 @@ export function unitPriceOf(sub, plans) {
 }
 
 // Whether a subscription is billed for this month, and why not. Each cycle is billed in advance in its first month.
+// Cycles count from the first month after the trial, not from the start date (review finding 7: a yearly customer who began
+// with a two-week trial in January was next billed the January after, so the first year was free).
 export function dueThisMonth(sub, month) {
-  if (sub.status === 'trial') return 'in trial';
+  const m = monthIndex(month), trialEnd = sub.trialEndsAt ? monthIndex(monthOf(sub.trialEndsAt)) : null;
+  if (sub.status === 'trial') return trialEnd != null && m > trialEnd ? 'trial ended: switch it to active or cancel it' : 'in trial';
   if (!BILLABLE.includes(sub.status)) return 'subscription ' + sub.status;
-  const m = monthIndex(month), start = monthIndex(monthOf(sub.startDate));
+  const start = monthIndex(monthOf(sub.startDate)), first = trialEnd != null ? Math.max(start, trialEnd + 1) : start;
   if (m < start) return 'starts later';
   if (sub.endDate && m > monthIndex(monthOf(sub.endDate))) return 'ended';
-  if (sub.trialEndsAt && monthIndex(monthOf(sub.trialEndsAt)) >= m) return 'in trial';
-  if ((m - start) % CYCLES[sub.cycle]) return 'not a billing month for this cycle';
+  if (m < first) return 'in trial';
+  if ((m - first) % CYCLES[sub.cycle]) return 'not a billing month for this cycle';
   return null;
 }
 
