@@ -224,8 +224,17 @@ There are two platform interfaces today: the older one in `platform.html` (Tracc
 - `GET /api/vehicles` adds `weight` to each vehicle (`api/_calibration.js`): `calibration_required` with no usable calibration,
   `no_reading` when the device sent no value, `out_of_range` when the reading is far outside the calibrated span, else
   `ok` with net and gross kg and the overload flag. `unavailable` when the store cannot be read.
-- The modern platform reads `/api/fleet` for now, which carries no calibration, so it shows "Calibration Required" until it
-  moves to signed-in, company-scoped routes. There is no screen to enter a calibration yet.
+- A signed-in account sees the weight in the modern platform's sensor screen. With the staff key (`/api/fleet`) there is
+  no calibration, so it shows "Calibration Required". There is no screen to enter a calibration yet.
+
+### Sign-in for the modern platform
+
+- The modern platform (`app.html`) signs in with the same Baseera account as the platform (`/api/traccar?p=/session`,
+  the `bsr_sid` cookie). Live mode then reads `/api/vehicles`, which checks the company on the server, so a company sees
+  only its own vehicles, events and calibrations.
+- With nobody signed in, it falls back to the staff access key (`DASHBOARD_KEY`, every device, `/api/fleet`). The key is
+  temporary and for Baseera staff only; it never reaches a customer's browser unless someone types it there.
+- The password is sent once and never kept in the browser.
 
 ## Database
 
