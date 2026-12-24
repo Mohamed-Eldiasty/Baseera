@@ -114,6 +114,9 @@ async function overview(req, me, tenantOnly) {
       members: tenant.members.length, admins: tenant.members.filter(m => m.role === 'tenant_admin').length,
       subscription: sub, history: subs.length,
       trialEnded: sub?.status === 'trial' && !!sub.trialEndsAt && sub.trialEndsAt < new Date(now).toISOString().slice(0, 10), // switch it to active or cancel it: trials are never billed
+      // A warning a week ahead, so a trial is switched to active before it runs out unbilled (review finding 7)
+      trialEndsSoon: sub?.status === 'trial' && !!sub.trialEndsAt && sub.trialEndsAt >= new Date(now).toISOString().slice(0, 10)
+        && sub.trialEndsAt <= new Date(now + 7 * 864e5).toISOString().slice(0, 10),
       vehicles: assets.length, devices: byStatus, billableVehicles: active,
       vehicleLimit: sub?.vehicleLimit ?? null, overLimit: sub?.vehicleLimit != null && active > sub.vehicleLimit,
       mrr: sub ? mrrOf(sub, plans, active) : 0,
@@ -125,7 +128,8 @@ async function overview(req, me, tenantOnly) {
   const mrr = r2(companies.reduce((s, c) => s + c.mrr, 0));
   return { companies, sla: data.sla, traccarChecked: lastUpdates != null,
     totals: tenantOnly ? undefined : { companies: companies.length, active: companies.filter(c => c.status === 'active').length,
-      trials: companies.filter(c => c.subscription?.status === 'trial').length, mrr, arr: r2(mrr * 12),
+      trials: companies.filter(c => c.subscription?.status === 'trial').length,
+      trialsEnded: companies.filter(c => c.trialEnded).length, trialsEndingSoon: companies.filter(c => c.trialEndsSoon).length, mrr, arr: r2(mrr * 12),
       billableVehicles: companies.reduce((s, c) => s + c.billableVehicles, 0), unpaidTotal: r2(companies.reduce((s, c) => s + c.invoices.unpaidTotal, 0)),
       onboardingIncomplete: companies.filter(c => !c.onboarding.complete).length, slaBreachedOpen: companies.reduce((s, c) => s + c.support.breachedOpen, 0) } };
 }

@@ -13,6 +13,13 @@ test('definitions: subscriptions and the billing run', () => {
   assert.deepEqual(['2026-01', '2026-02', '2026-04', '2025-12'].map(m => dueThisMonth(q, m)), [null, 'not a billing month for this cycle', null, 'starts later']);
   assert.equal(dueThisMonth({ ...q, cycle: 'monthly', trialEndsAt: '2026-01-20' }, '2026-01'), 'in trial');
   assert.equal(dueThisMonth({ ...q, status: 'suspended' }, '2026-01'), 'subscription suspended');
+  // Review finding 7: cycles count from the first month after the trial
+  const y = { id: 2, status: 'active', cycle: 'yearly', startDate: '2026-01-01', trialEndsAt: '2026-01-14', unitPrice: 40 };
+  assert.deepEqual(['2026-01', '2026-02', '2026-03', '2027-01', '2027-02'].map(m => dueThisMonth(y, m)),
+    ['in trial', null, 'not a billing month for this cycle', 'not a billing month for this cycle', null], 'first year billed in February 2026');
+  assert.deepEqual(['2026-02', '2026-04', '2026-05'].map(m => dueThisMonth({ ...y, cycle: 'quarterly' }, m)), [null, 'not a billing month for this cycle', null]);
+  assert.equal(dueThisMonth({ ...y, status: 'trial' }, '2026-01'), 'in trial');
+  assert.equal(dueThisMonth({ ...y, status: 'trial' }, '2026-02'), 'trial ended: switch it to active or cancel it', 'a forgotten trial is named in the billing run');
   assert.equal(dueThisMonth({ ...q, endDate: '2026-03-31' }, '2026-04'), 'ended');
   const tenant = { id: 7, name: 'Co', vatNo: '300000000000003' };
   const { invoice } = invoiceFor({ tenant, sub: q, plans: [], activeDevices: 3, month: '2026-04' });
