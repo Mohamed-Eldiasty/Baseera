@@ -7,6 +7,8 @@ B.fmtDate = d => d ? new Date(d).toLocaleString('ar-SA-u-nu-latn', { timeZone: '
 B.fmtDay = d => d ? new Date(d).toLocaleDateString('ar-SA-u-nu-latn', { timeZone: 'Asia/Riyadh' }) : '—';
 B.ago = d => { if (!d) return '—'; const m = Math.round((Date.now() - new Date(d)) / 60000);
   return m < 1 ? 'الآن' : m < 60 ? `منذ ${m} د` : m < 1440 ? `منذ ${Math.round(m / 60)} س` : `منذ ${Math.round(m / 1440)} يوم`; };
+// Fuel as Traccar 6.11+ sends it: fuelLevel is the percentage, fuel is litres in the tank (review finding 8). Empty when neither came.
+B.fuelText = a => [a?.fuelLevel != null ? Math.round(a.fuelLevel) + '%' : '', a?.fuel != null ? Number(a.fuel).toLocaleString('en-US', { maximumFractionDigits: 1 }) + ' لتر' : ''].filter(Boolean).join(' · ');
 B.n = (v, d = 0) => (v === undefined || v === null || isNaN(v)) ? '—' : Number(v).toLocaleString('en-US', { maximumFractionDigits: d });
 B.toast = (msg, bad) => { const t = document.createElement('div'); t.className = 'toast' + (bad ? ' bad' : ''); t.textContent = msg;
   document.body.appendChild(t); setTimeout(() => t.remove(), 3500); };
@@ -160,7 +162,7 @@ B.apiMany = async function (path, ids, query = {}, size = 100) {
     D.positions.push({ id, deviceId: id, latitude: b[0] + (Math.random() - .5) * .08, longitude: b[1] + (Math.random() - .5) * .08,
       speed: moving ? (30 + Math.random() * 50) / 1.852 : 0, course: Math.random() * 360, fixTime: D.devices[i].lastUpdate, address: b[2],
       attributes: { ignition: moving || i % 4 === 2, motion: moving, power: i === 4 ? 10.8 : 24 + Math.random() * 3, battery: 4.1, sat: i === 9 ? 3 : 11,
-        rssi: 4, hours: (1200 + i * 310) * 3600e3, totalDistance: (40000 + i * 9100) * 1000, fuel: c[2] === 'FMC650' ? 40 + i * 3 : undefined,
+        rssi: 4, hours: (1200 + i * 310) * 3600e3, totalDistance: (40000 + i * 9100) * 1000, fuelLevel: c[2] === 'FMC650' ? 40 + i * 3 : undefined,
         dtcs: i === 3 ? 'P0217 SPN110' : undefined, alarm: i === 6 ? 'powerCut' : undefined } });
   });
   D.geofences.push({ id: 1, name: 'مشروع الجبيل الصناعية', area: 'CIRCLE (27.0046 49.6460, 1500)', attributes: {} },

@@ -22,7 +22,7 @@ export default async function handler(req, res) {
       const units = devices.map(d => { const p = byId[d.id] || {}, a = p.attributes || {};
         return { id: d.id, name: d.name, imei: d.uniqueId, status: d.status, lastUpdate: d.lastUpdate, category: d.category || null, model: d.model || null, phone: d.phone || null,
           lat: p.latitude ?? null, lon: p.longitude ?? null, speedKmh: p.speed != null ? Math.round(p.speed * 1.852) : null, course: p.course ?? null, fixTime: p.fixTime ?? null, address: p.address ?? null,
-          ignition: a.ignition ?? null, motion: a.motion ?? null, power: a.power ?? null, battery: a.battery ?? null, fuel: a.fuel ?? null, sat: a.sat ?? null, rssi: a.rssi ?? null, driver: a.driverUniqueId ?? null,
+          ignition: a.ignition ?? null, motion: a.motion ?? null, power: a.power ?? null, battery: a.battery ?? null, fuelLevel: a.fuelLevel ?? null, fuelLitres: a.fuel ?? null, sat: a.sat ?? null, rssi: a.rssi ?? null, driver: a.driverUniqueId ?? null,
           odometerKm: a.odometer != null ? Math.round(a.odometer / 1000) : (a.totalDistance != null ? Math.round(a.totalDistance / 1000) : null), hours: a.hours != null ? Math.round(a.hours / 3600000) : null }; });
       return res.status(200).json({ updated: new Date().toISOString(), count: units.length, units });
     }
