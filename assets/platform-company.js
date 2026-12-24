@@ -8,7 +8,7 @@
   const ROLES = ['tenant_admin', 'fleet_manager', 'maintenance_manager', 'dispatcher', 'viewer'];
   const STATUS_TAG = { purchased: '', in_stock: '', assigned: 'warn', installed: 'warn', active: 'ok', faulty: 'bad', replaced: '', retired: '' };
   const SIGNAL_AR = { engineRpm: 'دورات المحرك', engineHours: 'ساعات المحرك', engineLoad: 'حمل المحرك', engineTorque: 'عزم المحرك', coolantTemp: 'حرارة سائل التبريد',
-    oilPressure: 'ضغط الزيت', fuelRate: 'معدل استهلاك الوقود', fuelLevel: 'مستوى الوقود', fuelUsed: 'الوقود المستهلك', vehicleDistance: 'عداد المسافة',
+    oilPressure: 'ضغط الزيت', fuelRate: 'معدل استهلاك الوقود', fuelLevel: 'مستوى الوقود', fuelVolume: 'الوقود في الخزان (لتر)', fuelUsed: 'الوقود المستهلك', vehicleDistance: 'عداد المسافة',
     wheelSpeed: 'سرعة العجلات', batteryVoltage: 'جهد البطارية' };
   const CONN_AR = { online: ['متصل', 'ok'], stale: ['متأخر', 'warn'], offline: ['غير متصل', 'bad'], never: ['لم يتصل أبدًا', ''] };
   const DEMO_NOTE = '<div class="card demo-note" role="note">وضع تجريبي: كل الأرقام هنا بيانات محاكاة من الأسطول التجريبي، وليست قراءات حقيقية. التعديلات تُحفظ في المتصفح فقط.</div>';
@@ -76,7 +76,7 @@
     if (name === 'vehicles') {
       const vehicles = B.state.all.map(d => { const p = B.pos(d.id) || {}, a = p.attributes || {}, sig = {};
         const put = (k, v, unit) => { if (v !== undefined && v !== null) sig[k] = { value: Math.round(v * 10) / 10, unit, quality: 'ok' }; };
-        put('batteryVoltage', a.power, 'V'); put('fuelLevel', a.fuel, '%'); put('engineHours', a.hours !== undefined ? a.hours / 3600e3 : undefined, 'h');
+        put('batteryVoltage', a.power, 'V'); put('fuelLevel', a.fuelLevel, '%'); put('fuelVolume', a.fuel, 'L'); put('engineHours', a.hours !== undefined ? a.hours / 3600e3 : undefined, 'h');
         return { id: d.id, name: d.name, imei: d.uniqueId, deviceModel: d.model || null, category: d.category || null, customer: d.attributes?.customer || null,
           connection: d.status === 'online' ? 'online' : d.lastUpdate ? 'offline' : 'never', lastUpdate: d.lastUpdate,
           position: p.latitude ? { latitude: p.latitude, longitude: p.longitude, speedKmh: B.kmh(p.speed), time: p.fixTime, ignition: a.ignition ?? null, signals: sig, faults: [] } : null }; });
