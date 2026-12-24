@@ -14,17 +14,25 @@ export function basisHours(days, plannedHoursPerDay) {
 //   failures      work orders of type BD (breakdown) or CM (corrective)
 //   availability  (basis hours - downtime) / basis hours; downtime counts every work order type, capped at the basis
 //   MTBF          uptime / failures          MTTR   repair downtime (BD + CM) / failures
+// A work order with no downtime hours entered makes availability and MTBF unknown (null), and a failure with no hours
+// makes MTTR unknown. They are counted in missingHours and failuresWithoutHours, never taken as 0.
+const known = v => v !== null && v !== undefined && v !== '' && Number.isFinite(+v);
 export function reliability(workOrders, period, basisH) {
   const w = workOrders.filter(x => inPeriod(x.opened, period));
   const fails = w.filter(x => x.type === 'BD' || x.type === 'CM');
-  const repairDownH = fails.reduce((s, x) => s + (+x.downtimeH || 0), 0);
-  const plannedDownH = w.filter(x => x.type === 'PM' || x.type === 'INS').reduce((s, x) => s + (+x.downtimeH || 0), 0);
-  const downH = Math.min(basisH, repairDownH + plannedDownH), upH = basisH - downH;
+  const hours = list => list.reduce((s, x) => s + (known(x.downtimeH) ? +x.downtimeH : 0), 0);
+  const missingHours = w.filter(x => !known(x.downtimeH)).length, failuresWithoutHours = fails.filter(x => !known(x.downtimeH)).length;
+  const repairDownH = hours(fails), plannedDownH = hours(w.filter(x => x.type === 'PM' || x.type === 'INS'));
+  const downH = Math.min(basisH, repairDownH + plannedDownH), upH = missingHours ? null : basisH - downH;
   return {
     workOrders: w.length, failures: fails.length, repairDownH: r1(repairDownH), plannedDownH: r1(plannedDownH),
-    availability: basisH ? r1(upH / basisH * 100) : null,
-    mtbfH: fails.length ? r1(upH / fails.length) : null, mttrH: fails.length ? r1(repairDownH / fails.length) : null,
-    cost: r2(w.reduce((s, x) => s + (+x.cost || 0), 0)), openWorkOrders: w.filter(x => x.status !== 'closed').length,
+    missingHours, failuresWithoutHours, failuresWithHours: fails.length - failuresWithoutHours,
+    availability: basisH && upH !== null ? r1(upH / basisH * 100) : null,
+    mtbfH: fails.length && upH !== null ? r1(upH / fails.length) : null,
+    mttrH: fails.length && !failuresWithoutHours ? r1(repairDownH / fails.length) : null,
+    cost: r2(w.reduce((s, x) => s + (known(x.cost) ? +x.cost : 0), 0)), missingCost: w.filter(x => !known(x.cost)).length,
+    openWorkOrders: w.filter(x => x.status !== 'closed').length,
+    reason: missingHours ? `downtime hours missing on ${missingHours} work order(s)` : null,
     upH, // kept for fleet totals, removed before sending
   };
 }
@@ -52,16 +60,20 @@ export function utilization(summary, basisH) {
 }
 
 // Productivity % = actual tonnage / target tonnage x 100, target = target per day x days in the period.
-// Tonnage comes from load records (weighbridge or manual), never from GPS.
+// Tonnage comes from load records (weighbridge or manual), never from GPS. With no load records in the period,
+// or a record with no tonnage, the percent is unknown (null), not 0.
 export function productivity(loads, period, targetPerDay, days) {
   const l = loads.filter(x => inPeriod(x.date, period));
-  const tonnage = l.reduce((s, x) => s + (+x.tonnage || 0), 0), trips = l.reduce((s, x) => s + (+x.trips || 0), 0);
-  const target = targetPerDay ? targetPerDay * days : null;
+  const loadsWithoutTonnage = l.filter(x => !known(x.tonnage)).length;
+  const tonnage = l.reduce((s, x) => s + (known(x.tonnage) ? +x.tonnage : 0), 0), trips = l.reduce((s, x) => s + (+x.trips || 0), 0);
+  const target = targetPerDay ? targetPerDay * days : null, complete = l.length > 0 && !loadsWithoutTonnage;
   return {
-    tonnage: r2(tonnage), trips, tonnagePerTrip: trips ? r2(tonnage / trips) : null,
+    loads: l.length, loadsWithoutTonnage,
+    tonnage: l.length ? r2(tonnage) : null, trips, tonnagePerTrip: trips && complete ? r2(tonnage / trips) : null,
     targetTonnage: target === null ? null : r2(target),
-    percent: target ? r1(tonnage / target * 100) : null,
-    reason: target ? null : 'no tonnage target for this vehicle',
+    percent: target && complete ? r1(tonnage / target * 100) : null,
+    reason: !target ? 'no tonnage target for this vehicle' : !l.length ? 'no load records in the period'
+      : loadsWithoutTonnage ? `tonnage missing on ${loadsWithoutTonnage} load record(s)` : null,
   };
 }
 
@@ -78,16 +90,22 @@ export function engineState(position, coolantMax) {
 }
 
 // Fleet totals: ratios of sums, so a big vehicle and a small one weigh by their hours and targets.
+// Each ratio uses only the vehicles whose figure is known, and says how many that is.
 export function fleetTotals(rows) {
   const sum = (f, list = rows) => list.reduce((s, r) => s + (f(r) || 0), 0);
-  const basis = sum(r => r.basisHours), failures = sum(r => r.reliability.failures), up = sum(r => r.reliability.upH);
-  const withHours = rows.filter(r => r.utilization.engineHours !== null), withTarget = rows.filter(r => r.productivity.targetTonnage);
+  const withHoursAll = rows.filter(r => r.reliability.upH !== null && r.reliability.upH !== undefined);
+  const basis = sum(r => r.basisHours, withHoursAll), up = sum(r => r.reliability.upH, withHoursAll);
+  const failures = sum(r => r.reliability.failures), failsKnown = sum(r => r.reliability.failures, withHoursAll);
+  const mttrRows = rows.filter(r => !r.reliability.failuresWithoutHours), mttrFails = sum(r => r.reliability.failures, mttrRows);
+  const withHours = rows.filter(r => r.utilization.engineHours !== null), withTarget = rows.filter(r => r.productivity.targetTonnage && r.productivity.percent !== null);
   return {
     vehicles: rows.length,
     availability: basis ? r1(up / basis * 100) : null,
-    failures, mtbfH: failures ? r1(up / failures) : null,
-    mttrH: failures ? r1(sum(r => r.reliability.repairDownH) / failures) : null,
-    maintenanceCost: r2(sum(r => r.reliability.cost)),
+    vehiclesWithDowntimeHours: withHoursAll.length,
+    failures, failuresWithoutHours: sum(r => r.reliability.failuresWithoutHours),
+    mtbfH: failsKnown ? r1(up / failsKnown) : null,
+    mttrH: mttrFails ? r1(sum(r => r.reliability.repairDownH, mttrRows) / mttrFails) : null,
+    maintenanceCost: r2(sum(r => r.reliability.cost)), workOrdersWithoutCost: sum(r => r.reliability.missingCost),
     utilization: withHours.length ? r1(sum(r => r.utilization.engineHours, withHours) / sum(r => r.basisHours, withHours) * 100) : null,
     vehiclesWithEngineHours: withHours.length,
     tonnage: r2(sum(r => r.productivity.tonnage)),
