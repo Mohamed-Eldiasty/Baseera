@@ -4,7 +4,7 @@
 //   tenant_admin, fleet_manager, maintenance_manager, dispatcher, viewer  members of a company.
 export const ROLES = ['tenant_admin', 'fleet_manager', 'maintenance_manager', 'dispatcher', 'viewer'];
 
-const FLEET = ['workOrders', 'inspections', 'installs', 'loads'];
+const FLEET = ['workOrders', 'inspections', 'installs', 'loads', 'calibrations'];
 const FLEET_WRITERS = ['super_admin', 'legacy', 'tenant_admin', 'fleet_manager', 'maintenance_manager'];
 // Traccar items a customer may change: own areas, alert rules and maintenance plans. Vehicles and accounts stay with Baseera.
 const TRACCAR_WRITES = {

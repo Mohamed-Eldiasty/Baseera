@@ -18,7 +18,7 @@ export const DEVICES = [{ id: 1, name: 'Truck A1', uniqueId: '350000000000014', 
 // Truck A1 reports engine data (knots, metres and milliseconds as Traccar does); Truck B1 has no GPS fix and nothing from the engine.
 export const POSITIONS = [
   { id: 11, deviceId: 1, valid: true, latitude: 26.42, longitude: 50.09, speed: 27, course: 90, fixTime: '2026-12-23T10:00:00.000Z',
-    attributes: { ignition: true, motion: true, sat: 12, rpm: 1450, hours: 3600000 * 1250.5, engineLoad: 61, coolantTemp: 88, fuel: 140, power: 27.6, odometer: 152345000, io89: 47, io4135: 412, dtcs: 'P0300, P0171 junk' } },
+    attributes: { ignition: true, motion: true, sat: 12, rpm: 1450, hours: 3600000 * 1250.5, engineLoad: 61, coolantTemp: 88, fuel: 140, power: 27.6, odometer: 152345000, io89: 47, io4135: 412, io9: 2965, dtcs: 'P0300, P0171 junk' } },
   { id: 12, deviceId: 2, valid: false, latitude: 0, longitude: 0, speed: 0, fixTime: '2026-01-01T00:00:00.000Z', attributes: { ignition: false, power: 0 } }];
 const HISTORY = [0, 1, 2].map(i => ({ ...POSITIONS[0], id: 100 + i, fixTime: `2026-12-22T0${i}:00:00.000Z`, attributes: { ignition: true, rpm: 1000 + i } }));
 

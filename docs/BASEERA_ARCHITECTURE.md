@@ -213,6 +213,20 @@ There are two platform interfaces today: the older one in `platform.html` (Tracc
 - `positionFrom` in `api/_tracking.js` keeps every raw attribute (`raw`) and the sensor readings (`io`: external power, the tracker's internal battery, analog input 1 from io9 in mV and volts, digital inputs and outputs). No weight is worked out without a calibration.
 - `scripts/check-syntax.mjs` (CI job `syntax`) fails on any JavaScript that does not parse, in files or inline in a page.
 
+### Weight calibration (per vehicle)
+
+- A sensor reading is never a weight by itself. Teltonika's analog input 1 (io9) is millivolts.
+- A person saves a calibration for one vehicle in the `calibrations` collection (migration 009): the empty reading, the
+  reading with a known load (from a weighbridge ticket), that load in kg, and optionally the empty vehicle's weight (tare)
+  and a payload or gross limit. A calibration that cannot give a weight (the two readings the same, a load of zero) is refused.
+- Each change is a new record, so the history stays; the newest one by date is the one in use. Only fleet writers can save one,
+  and a company reads only its own vehicles' calibrations, like work orders and loads.
+- `GET /api/vehicles` adds `weight` to each vehicle (`api/_calibration.js`): `calibration_required` with no usable calibration,
+  `no_reading` when the device sent no value, `out_of_range` when the reading is far outside the calibrated span, else
+  `ok` with net and gross kg and the overload flag. `unavailable` when the store cannot be read.
+- The modern platform reads `/api/fleet` for now, which carries no calibration, so it shows "Calibration Required" until it
+  moves to signed-in, company-scoped routes. There is no screen to enter a calibration yet.
+
 ## Database
 
 | Table | Purpose |

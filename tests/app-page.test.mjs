@@ -25,7 +25,7 @@ function sensorTable(devices) {
   const units = devices.map(d => ({ name: d.name, live: d, last: Date.parse(d.fixTime || d.lastUpdate) || 0 }));
   const ctx = { units, R: { offline: { v: 30 } }, T: (a, b) => b, Date, JSON, Object, String, isFinite, Number,
     esc: s => String(s ?? '').replace(/[<>&"]/g, ''), num: (v, d) => v == null ? '—' : Number(v).toFixed(d || 0), fDT: t => t ? 'T' : '—' };
-  vm.createContext(ctx); vm.runInContext(code + ';this.out=liveSensors();this.state=liveState;', ctx);
+  vm.createContext(ctx); vm.runInContext(code + ';this.out=liveSensors();this.state=liveState;this.weight=liveWeight;', ctx);
   return ctx;
 }
 const fresh = new Date().toISOString();
@@ -57,4 +57,16 @@ test('live state tells no data, offline, no GPS fix, moving and stopped apart', 
 test('live data: ignition is never guessed from speed, and fuel percent comes from fuelLevel', () => {
   assert.match(app, /u\.ign=d\.ignition==null\?null:!!d\.ignition;/);
   assert.match(app, /u\.fuel=d\.fuelLevel!=null\?d\.fuelLevel:null;/);
+});
+
+test('the weight column sits right after io9, and shows a weight only from a saved calibration', () => {
+  const { out, weight } = sensorTable([{ id: 1, name: 'A', status: 'online', fixTime: fresh, io9: 2965, attributes: {} }]);
+  const heads = [...out.matchAll(/<th>([^<]*)<\/th>/g)].map(m => m[1]);
+  assert.equal(heads[heads.indexOf('Analog input 1 (io9)') + 1], 'Weight');
+  for (const w of [undefined, { status: 'calibration_required' }, { status: 'unavailable' }]) assert.match(weight(w), /Calibration Required/);
+  assert.match(weight({ status: 'no_reading' }), /No reading/);
+  assert.match(weight({ status: 'out_of_range', netKg: 99999 }), /out of range/); assert.doesNotMatch(weight({ status: 'out_of_range', netKg: 99999 }), /\d+ t/);
+  const ok = weight({ status: 'ok', netKg: 19650, grossKg: 34650, overload: true });
+  assert.match(ok, /19\.65 t/); assert.match(ok, /Gross <bdi dir="ltr">34\.65 t/); assert.match(ok, /Overload/);
+  assert.doesNotMatch(weight({ status: 'ok', netKg: 1000, grossKg: null, overload: false }), /Gross|Overload/);
 });

@@ -8,9 +8,10 @@
 import { base, readBody, notifyLead, sessionHeaders } from './_lib.js';
 import { amounts, riyadhYear } from './_money.js';
 import { storeReady, transaction, whenOf, keyOf } from './_store.js';
+import { problemOf, SENSORS } from './_calibration.js';
 import { roleOf, canWrite, canSeeInvoices, companyOf, blockedBy, seesWholeCompany } from './_roles.js';
 
-const FLEET = ['workOrders', 'inspections', 'installs', 'loads'];     // visible to whoever can see the vehicle
+const FLEET = ['workOrders', 'inspections', 'installs', 'loads', 'calibrations'];     // visible to whoever can see the vehicle
 const SINGLES = ['settings', 'plans', 'customerPlans'];      // administrator only
 const MAX_CHANGES = 200, MAX_IMPORT = 5000;
 // Vercel refuses an answer over 4.5 MB (review finding 2). Stay well under it, whatever the fleet size.
@@ -39,6 +40,13 @@ const CLEAN = {
   // One load or a day's loads of one vehicle. Tonnage comes from a weighbridge ticket or a manual entry, never from GPS.
   loads: r => ({ id: ident(r.id), deviceId: intId(r.deviceId), date: date(r.date), tonnage: opt(r.tonnage, 0, 1e4), trips: Math.round(num(r.trips ?? 1, 0, 1000)),
     source: pick(r.source || 'manual', ['manual', 'weighbridge', 'import']), ticketNo: str(r.ticketNo, 40), material: str(r.material, 80), notes: str(r.notes, 1000) }),
+  // One weight calibration of one vehicle's sensor, entered by a person (see api/_calibration.js). A new calibration is a new
+  // record, so the history stays; it is refused when it cannot give a weight, so a broken one is never saved.
+  calibrations: r => { const c = { id: ident(r.id), deviceId: intId(r.deviceId), sensor: pick(r.sensor || 'io9', SENSORS), date: date(r.date),
+    emptyRaw: opt(r.emptyRaw, -1, 1e6), loadedRaw: opt(r.loadedRaw, -1, 1e6), knownLoadKg: opt(r.knownLoadKg, -1, 1e6),
+    tareKg: opt(r.tareKg, -1, 1e6), maxPayloadKg: opt(r.maxPayloadKg, -1, 1e6), maxGrossKg: opt(r.maxGrossKg, -1, 1e6),
+    ticketNo: str(r.ticketNo, 40), by: str(r.by, 120), notes: str(r.notes, 1000) };
+    const why = problemOf(c); if (why) throw new Bad('calibration: ' + why); return c; },
   tickets: r => ({ id: ident(r.id), name: str(r.name, 120), phone: str(r.phone, 60), device: str(r.device, 120), priority: pick(r.priority || 'normal', ['normal', 'high', 'urgent']),
     subject: str(r.subject, 160), message: str(r.message, 2000), status: pick(r.status || 'open', ['open', 'progress', 'closed']), date: date(r.date) }),
   settings: r => ({ sellerName: str(r.sellerName, 160), vatNo: str(r.vatNo, 15).replace(/\D/g, ''), crNo: str(r.crNo, 30), gpsHost: str(r.gpsHost, 200), apn: str(r.apn, 100),
@@ -151,6 +159,7 @@ const readAll = (who, q) => transaction(who.me.id, async t => {
     }
   }
   out.loads = []; // loads are many and no screen lists them: analytics reads them on the server, the loads screen pages them
+  out.calibrations = []; // the vehicles route applies them; the calibration screen and the backup page them
   if (Object.keys(more).length) { out.more = more; out.next = next; }
   return out;
 });
@@ -158,7 +167,7 @@ const readAll = (who, q) => transaction(who.me.id, async t => {
 // One page of one collection, newest first, older than `before` ("date|id" from `next`; a bare date also works), or the newest.
 const readPage = (who, q) => transaction(who.me.id, async t => {
   const c = String(q.c);
-  if (![...SCREEN_LISTS, 'loads'].includes(c)) throw new Bad('unknown collection');
+  if (![...SCREEN_LISTS, 'loads', 'calibrations'].includes(c)) throw new Bad('unknown collection');
   const scope = scopeFor(c, who);
   if (scope === null) return { c, records: [], more: false, next: null };
   const before = q.before ? parseCursor(q.before) : null;
