@@ -126,3 +126,16 @@ test('screens: fuel shows as percentage and litres, never litres as a percentage
   const views = await readFile(new URL('../assets/platform-views.js', import.meta.url), 'utf8');
   assert.doesNotMatch(views, /B\.n\(a\.fuel\b/, 'no screen prints the raw fuel attribute as a number without its unit');
 });
+
+test('adapter keeps the sensor readings and the raw attributes, with external power and internal battery apart (review finding 31)', () => {
+  const p = positionFrom({ id: 1, deviceId: 1, latitude: 24, longitude: 46, valid: true, fixTime: 'T',
+    attributes: { io9: 2965, power: 27.6, battery: 4.1, in1: true, in2: 0, out1: false, io999: 5, note: 'x'.repeat(300), obj: { a: 1 }, 'bad key': 1 } }, {});
+  assert.deepEqual(p.io.analogInput1, { raw: 2965, volts: 2.965, source: 'io9' }, 'io9 is a voltage, never a weight');
+  assert.equal(p.io.externalPowerV, 27.6); assert.equal(p.io.internalBatteryV, 4.1);
+  assert.deepEqual(p.io.inputs, { in1: true, in2: false }); assert.deepEqual(p.io.outputs, { out1: false });
+  assert.equal(p.raw.io999, 5, 'an attribute this layer does not know is kept'); assert.equal(p.raw.io9, 2965); assert.equal(p.raw.battery, 4.1);
+  assert.equal(p.raw.note.length, 200); assert.equal('obj' in p.raw, false); assert.equal('bad key' in p.raw, false);
+  assert.equal(JSON.stringify(p).includes('weight'), false);
+  const none = positionFrom({ id: 2, deviceId: 1, latitude: 24, longitude: 46, attributes: {} }, {});
+  assert.deepEqual([none.io.externalPowerV, none.io.internalBatteryV, none.io.analogInput1], [null, null, null], 'missing stays missing');
+});

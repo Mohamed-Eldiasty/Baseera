@@ -9,7 +9,7 @@
   const STATUS_TAG = { purchased: '', in_stock: '', assigned: 'warn', installed: 'warn', active: 'ok', faulty: 'bad', replaced: '', retired: '' };
   const SIGNAL_AR = { engineRpm: 'دورات المحرك', engineHours: 'ساعات المحرك', engineLoad: 'حمل المحرك', engineTorque: 'عزم المحرك', coolantTemp: 'حرارة سائل التبريد',
     oilPressure: 'ضغط الزيت', fuelRate: 'معدل استهلاك الوقود', fuelLevel: 'مستوى الوقود', fuelVolume: 'الوقود في الخزان (لتر)', fuelUsed: 'الوقود المستهلك', vehicleDistance: 'عداد المسافة',
-    wheelSpeed: 'سرعة العجلات', batteryVoltage: 'جهد البطارية' };
+    wheelSpeed: 'سرعة العجلات', batteryVoltage: 'جهد التغذية الخارجية (بطارية المركبة)' };
   const CONN_AR = { online: ['متصل', 'ok'], stale: ['متأخر', 'warn'], offline: ['غير متصل', 'bad'], never: ['لم يتصل أبدًا', ''] };
   const DEMO_NOTE = '<div class="card demo-note" role="note">وضع تجريبي: كل الأرقام هنا بيانات محاكاة من الأسطول التجريبي، وليست قراءات حقيقية. التعديلات تُحفظ في المتصفح فقط.</div>';
 

@@ -21,6 +21,8 @@ export const SIGNALS = {
   fuelUsed:         { spn: 250, unit: 'L', key: 'fuelUsed', min: 0, max: 2.1e8 },
   vehicleDistance:  { spn: 245, unit: 'km', key: 'odometer', scale: 1 / 1000, min: 0, max: 2.1e7 },
   wheelSpeed:       { spn: 84, unit: 'km/h', key: 'obdSpeed', min: 0, max: 250 },
+  // SPN 168 is the vehicle supply, which reaches the tracker as Traccar `power` (external power).
+  // The tracker's own backup battery (Traccar `battery`) is a different reading: see ioFrom.
   batteryVoltage:   { spn: 168, unit: 'V', key: 'power', min: 0, max: 60 },
 };
 
@@ -78,6 +80,41 @@ export function connectionOf(device, now = Date.now()) {
   return quiet > staleMinutes() * 60000 ? 'stale' : 'online';
 }
 
+// Everything the device sent, as it sent it (numbers, text and true/false only), so a screen can show a reading
+// this layer does not know yet, such as a Teltonika IO number. Capped so one odd device cannot swell a reply.
+export function rawAttributes(attributes = {}) {
+  const out = {};
+  let n = 0;
+  for (const [k, v] of Object.entries(attributes || {})) {
+    if (n >= 200 || !/^[A-Za-z0-9_]{1,40}$/.test(k)) continue;
+    if (typeof v === 'number' && Number.isFinite(v) || typeof v === 'boolean') { out[k] = v; n++; }
+    else if (typeof v === 'string') { out[k] = v.slice(0, 200); n++; }
+  }
+  return out;
+}
+
+// Readings the sensor screen shows beside the engine signals. Each is null when the device did not send it.
+// External power is the vehicle supply into the tracker (Traccar `power`), the internal battery is the tracker's
+// own backup cell (Traccar `battery`): two different things, kept apart (review finding 31).
+// Analog input 1 (Teltonika IO 9) arrives in millivolts. It is a voltage only: turning it into a weight needs a
+// calibration per vehicle, so no weight is ever worked out here.
+const bool = v => (typeof v === 'boolean' ? v : v === 1 || v === 0 ? !!v : null);
+export function ioFrom(a = {}) {
+  const ain1 = num(a.io9);
+  const io = {
+    externalPowerV: num(a.power) ?? null,
+    internalBatteryV: num(a.battery) ?? null,
+    analogInput1: ain1 === undefined ? null : { raw: ain1, volts: round(ain1 / 1000, 3), source: 'io9' },
+    inputs: {}, outputs: {},
+  };
+  for (let i = 1; i <= 4; i++) {
+    const di = bool(a['in' + i]), dout = bool(a['out' + i]);
+    if (di !== null) io.inputs['in' + i] = di;
+    if (dout !== null) io.outputs['out' + i] = dout;
+  }
+  return io;
+}
+
 // Traccar reports speed in knots.
 const kmh = knots => (num(knots) === undefined ? null : round(knots * 1.852, 1));
 
@@ -99,6 +136,8 @@ export function positionFrom(p, extra = attributeMap()) {
     gpsDistanceKm: num(a.totalDistance) !== undefined ? round(a.totalDistance / 1000, 1) : null,
     signals: signalsFrom(a, time, extra),
     faults: faultsFrom(a),
+    io: ioFrom(a),
+    raw: rawAttributes(a),
   };
 }
 
