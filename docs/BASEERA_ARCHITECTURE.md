@@ -189,6 +189,21 @@ The signed-in user's role comes from `GET /api/tenants` at start (`B.state.role`
 
 Engine readings are shown as the device sent them: a missing reading stays empty and is never estimated, and an out-of-range value is marked red. In Demo Mode these screens use an in-browser copy built from the demo fleet and show a gold note saying the numbers are simulated and changes stay in the browser.
 
+## Platform screens for the operations APIs
+
+`assets/platform-ops.js` (loaded after `platform-company.js`) adds four menu items. Every figure comes from the server; in Demo Mode the same screens use a copy built in the browser by the same rules as the server, with the gold note.
+
+| Menu item | Endpoint | Who sees it |
+|---|---|---|
+| التحليلات والحمولات | `GET /api/analytics?from&to` and loads in `/api/store` | everyone; recording a load for staff, company admins, fleet, maintenance managers and dispatchers |
+| حسابات الشركات ومستوى الخدمة | `GET/POST /api/accounts` | staff; company admins who may see invoices (read only) |
+| الجاهزية التنظيمية | `GET /api/readiness` | staff, company admins and fleet managers |
+| سجل التغييرات | `GET /api/audit` | staff |
+
+- Loads are not part of the start-up download. The loads tab reads the period's pages with `GET /api/store?c=loads&before=…` (newest first, up to 40 pages, and says so if the period holds more) and saves each load with `{op:'put'}`. Without a database it says that one is needed.
+- A missing figure shows «ناقص بيانات» with how many records lack it: availability and MTBF when a work order has no downtime hours, MTTR when a failure has none, productivity when there are no loads or a load has no tonnage. Fleet figures say how many vehicles they cover.
+- With a server, the maintenance screen's reliability tab shows the same server figures for the last 30 days.
+
 ## Database
 
 | Table | Purpose |
