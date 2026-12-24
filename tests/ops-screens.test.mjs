@@ -63,3 +63,20 @@ test('with a server, the maintenance reliability tab uses the server figures (ev
   const views = await readFile(new URL('../assets/platform-views.js', import.meta.url), 'utf8');
   assert.match(views, /b\.dataset\.t === 'rel' && V\.reliabilityPanel && \(B\.store\.remote \|\| B\.demo\)/);
 });
+
+test('the subscription cycles on the screen are the ones the server accepts (review finding 32)', async () => {
+  const { CYCLES } = await import('../api/_commercial.js');
+  const shown = src.match(/const CYCLE_AR = \{([^}]*)\}/)[1].match(/(\w+):/g).map(k => k.slice(0, -1));
+  assert.deepEqual(shown.sort(), Object.keys(CYCLES).sort());
+  assert.doesNotMatch(src, /'annual'/, 'the demo data uses the same words');
+});
+
+test('report dates stay the days that were picked, in Riyadh time too (review finding 33)', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const code = src.slice(src.indexOf('  // A date as the user'), src.indexOf('  // The reliability table'));
+  assert.ok(code.includes('function range'));
+  const run = js => JSON.parse(execFileSync(process.execPath, ['-e', code + ';console.log(JSON.stringify(' + js + '))'], { env: { ...process.env, TZ: 'Asia/Riyadh' } }).toString());
+  assert.deepEqual(run('(()=>{let p={from:"2026-12-01",to:"2026-12-24"};const seen=[];for(let i=0;i<3;i++){p=range(p);seen.push(p)}return seen})()'),
+    [1, 2, 3].map(() => ({ from: '2026-12-01', to: '2026-12-24' })), 'three presses of Show keep the same days');
+  assert.equal(run('day(new Date("2026-12-24T22:30:00Z"))'), '2026-12-25', '1:30 AM in Riyadh is already the 25th');
+});
