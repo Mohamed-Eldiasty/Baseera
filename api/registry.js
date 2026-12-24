@@ -115,13 +115,30 @@ const history = (t, me, d, action, from, to, note) =>
 // own history) with the unique id changed so it gets no new data, and the IMEI gets a new Traccar device with no history,
 // no groups, no alert numbers and no users. Retired devices get no new Traccar device.
 // Returns the new Traccar device id (null when retired) and a note for the device history.
+// Review finding 1أ: Traccar answers /devices?id= only with devices linked to the signed-in account, even for an administrator,
+// so the device is found in the whole list (all=true). A device that cannot be found stops the move with a message.
+// Review finding 1ب: the IMEI comes from the registry, a device already archived is not archived again, and when the new
+// device cannot be made the old one gets its unique id and name back, so the IMEI is never left without a Traccar device.
+const ARCHIVED = /-archived-\d{12}$/, ARCHIVE_NAME = / \(أرشيف \d{4}-\d{2}-\d{2}\)$/;
 async function archiveInTraccar(req, d, again) {
-  const [old] = await traccarRead(req, `/devices?id=${d.traccarId}`);
-  if (!old) return { traccarId: null, note: `جهاز Traccar رقم ${d.traccarId} غير موجود، فُكّ الربط` };
+  const all = await traccarRead(req, '/devices?all=true');
+  const old = all.find(x => x.id === d.traccarId);
+  if (!old) throw new Bad(`جهاز Traccar رقم ${d.traccarId} غير موجود، فلم يُنقل الجهاز حتى لا يصل سجل الشركة الحالية لغيرها. راجع الجهاز في Traccar ثم أعد المحاولة`, 409);
+  const imei = String(d.imei || old.uniqueId).replace(ARCHIVED, ''), name = String(old.name || imei).replace(ARCHIVE_NAME, '');
   const day = new Date().toISOString().slice(0, 10), stamp = new Date().toISOString().replace(/\D/g, '').slice(0, 12);
-  await traccarSend(req, 'PUT', `/devices/${old.id}`, { ...old, uniqueId: `${old.uniqueId}-archived-${stamp}`, name: `${old.name} (أرشيف ${day})` });
+  const before = { uniqueId: old.uniqueId, name: old.name };
+  if (!ARCHIVED.test(old.uniqueId)) await traccarSend(req, 'PUT', `/devices/${old.id}`, { ...old, uniqueId: `${imei}-archived-${stamp}`, name: `${name} (أرشيف ${day})` });
   if (!again) return { traccarId: null, note: `أُرشف جهاز Traccar رقم ${old.id} للشركة السابقة` };
-  const fresh = await traccarSend(req, 'POST', '/devices', { name: String(old.uniqueId), uniqueId: old.uniqueId, phone: old.phone || null, model: old.model || null, category: old.category || null });
+  // A device made for this IMEI by an earlier try whose registry save failed is used, not made twice
+  const made = all.find(x => x.id !== old.id && x.uniqueId === imei);
+  let fresh = made;
+  if (!fresh) try {
+    fresh = await traccarSend(req, 'POST', '/devices', { name, uniqueId: imei, phone: old.phone || null, model: old.model || null, category: old.category || null });
+  } catch (e) {
+    if (!ARCHIVED.test(before.uniqueId)) await traccarSend(req, 'PUT', `/devices/${old.id}`, { ...old, ...before })
+      .catch(x => console.error('registry: could not give the archived Traccar device its IMEI back', old.id, x.message));
+    throw e;
+  }
   return { traccarId: fresh.id, note: `أُرشف جهاز Traccar رقم ${old.id} للشركة السابقة، والجهاز يرسل الآن إلى ${fresh.id}` };
 }
 const leaves = (d, patch) => d.tenantId != null && 'tenantId' in patch && patch.tenantId !== d.tenantId && d.traccarId != null;
