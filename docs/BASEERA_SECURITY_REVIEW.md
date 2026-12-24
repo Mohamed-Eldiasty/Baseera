@@ -19,6 +19,26 @@
 
 The tests cover one company reading, editing, or taking over another company's records.
 
+### A tracking device that moves between companies (review finding 1)
+
+`tests/isolation.test.mjs` repeats the move: company A's device goes back to stock, then to company B's truck.
+
+| Area | Now |
+|---|---|
+| Work orders, inspections, installs, loads | Each record is stamped with the company that owned the vehicle when it was made (migration `008`, which also stamps older records from the registry). A company reads its own records, plus unstamped ones for its vehicles, never another company's. It keeps its records after the device leaves, and can still close them; it cannot add new ones for a vehicle it no longer tracks |
+| Overwriting | A company cannot save over a record that belongs to another company (404), or attach a new one to a vehicle the registry gives to another company (403) |
+| Traccar history | When a device leaves a company, the registry renames its Traccar device to `IMEI-archived-<time>` (it keeps the old company's positions and stops receiving data) and creates a fresh Traccar device for the IMEI. The registry shows the new Traccar id. If Traccar refuses, the move is refused and nothing changes |
+| Forwarded events | Stamped with the device's company; each company sees only its own |
+| Device history | Company users see only the steps made while the device was theirs, without staff notes. SIM details stay staff only |
+| Removed members | A user taken out of a company reads nothing through Baseera (store, vehicles, analytics, registry, Traccar reads) and writes nothing, until added to a company again (`former_members`). Sign-in still works so the screen can say why. Staff should also unlink their devices in Traccar (review finding 5) |
+| Suspended companies | Every read and write is refused except sign-in, including Traccar positions and reports through the proxy (review finding 4) |
+| Suspended company | Also refused through `/api/traccar` reads (devices, positions, reports, events). If the database cannot be reached, reads continue and the error is logged |
+| `/permissions/bulk` | Checked like `/permissions`: no `userId` or `managedUserId` |
+
+Staff step that stays manual: in Traccar, link the new company's users to the **new** Traccar device id shown in the registry, never to the archived one, and leave the old company linked to the archived device if it should keep its trip history. Traccar's own permissions decide which routes a user can read.
+
+If Traccar renames and creates the device but the registry save then fails, Traccar is left with the archived device plus a new one that the registry does not know. The error is logged; `link` in the registry finds the new device by IMEI.
+
 ## Before the first external customer
 
 1. **Make the GitHub repository private.** It is public today.

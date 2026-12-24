@@ -1,15 +1,19 @@
 // Vehicles in one normalized shape (see api/_tracking.js), for the signed-in user.
 //   GET                                   every vehicle the user can see + counts by connection state
 //   GET ?id=7                             one vehicle
-//   GET ?id=7&from=ISO&to=ISO             its positions in that window (at most HISTORY_DAYS days, MAX_POINTS points)
+//   GET ?id=7&from=ISO&to=ISO             its route in that window (at most HISTORY_DAYS days): compact points
+//                                         [time, lat, lon, km/h, course, ignition], thinned evenly to MAX_POINTS, first and last kept.
+//                                         (review finding 2: full positions for a busy week were over Vercel's 4.5 MB limit)
+//   GET ?id=7&from=ISO&to=ISO&detail=1    full positions with engine readings, at most MAX_DETAIL (the first ones; `truncated` says so)
 //   GET ?events=1&from=ISO&to=ISO[&id=7][&type=alarm]   stored events (needs the store and migration 003)
 // Traccar decides which vehicles a user sees; this route never widens that.
 import { base, sessionHeaders } from './_lib.js';
 import { storeReady, transaction } from './_store.js';
 import { Bad, fail, traccarRead as tc } from './_auth.js';
-import { vehicleFrom, positionFrom, summaryOf, attributeMap } from './_tracking.js';
+import { vehicleFrom, positionFrom, summaryOf, attributeMap, compactTrack } from './_tracking.js';
+import { blockedBy } from './_roles.js';
 
-const HISTORY_DAYS = 7, MAX_POINTS = 20000, MAX_EVENTS = 2000;
+const HISTORY_DAYS = 7, MAX_POINTS = 20000, MAX_DETAIL = 3000, MAX_EVENTS = 2000; // 20,000 compact points are about 1.3 MB
 
 const idOf = v => { const x = Number(v); if (!Number.isInteger(x) || x <= 0) throw new Bad('invalid id'); return x; };
 function span(q, maxDays) {
@@ -27,11 +31,11 @@ export default async function handler(req, res) {
     if (!sessionHeaders(req).Cookie) throw new Bad('Unauthorized', 401);
     const me = await tc(req, '/session');
     if (!me?.id) throw new Bad('Unauthorized', 401);
+    let co = null;
     if (!me.administrator && storeReady()) { // a suspended company sees nothing
-      let co = null;
       try { co = await transaction(me.id, t => t.membership(me.id)); }
       catch (e) { if (e.code !== '42P01') console.error('vehicles: company not checked:', e.message); }
-      if (co?.status === 'suspended') throw new Bad('حساب الشركة موقوف', 403);
+      const why = blockedBy(co); if (why) throw new Bad(why, 403);
     }
     const q = req.query || {}, extra = attributeMap(), now = Date.now();
     const devices = await tc(req, '/devices');
@@ -42,7 +46,9 @@ export default async function handler(req, res) {
       if (type && !/^[A-Za-z]{1,40}$/.test(type)) throw new Bad('invalid type');
       let ids = me.administrator ? undefined : devices.map(d => d.id);
       if (q.id) { const id = idOf(q.id); if (ids && !ids.includes(id)) throw new Bad('غير مصرّح', 403); ids = [id]; }
-      const events = await transaction(me.id, t => t.events({ ...w, devices: ids, type, limit: MAX_EVENTS }));
+      // A company sees its own events and events of no company, never those of a vehicle's earlier company
+      const scope = me.administrator ? {} : { within: co?.tenantId ?? null };
+      const events = await transaction(me.id, t => t.events({ ...w, devices: ids, type, limit: MAX_EVENTS, ...scope }));
       return res.status(200).json({ ...w, count: events.length, truncated: events.length === MAX_EVENTS, events });
     }
 
@@ -52,9 +58,11 @@ export default async function handler(req, res) {
       if (q.from || q.to) {
         const w = span(q, HISTORY_DAYS);
         const raw = await tc(req, `/positions?deviceId=${id}&from=${encodeURIComponent(w.from)}&to=${encodeURIComponent(w.to)}`);
-        const list = Array.isArray(raw) ? raw : [];
-        const points = list.slice(0, MAX_POINTS).map(p => positionFrom(p, extra));
-        return res.status(200).json({ id, ...w, count: points.length, truncated: list.length > MAX_POINTS, points });
+        if (q.detail) {
+          const all = Array.isArray(raw) ? raw : [], points = all.slice(0, MAX_DETAIL).map(p => positionFrom(p, extra));
+          return res.status(200).json({ id, ...w, count: points.length, total: all.length, truncated: all.length > MAX_DETAIL, points });
+        }
+        return res.status(200).json({ id, ...w, ...compactTrack((Array.isArray(raw) ? raw : []).map(p => positionFrom(p, extra)), MAX_POINTS) });
       }
       const [p] = await tc(req, `/positions?id=${Number(d.positionId) || 0}`).catch(e => { if (e.code === 401) throw e; return []; });
       return res.status(200).json(vehicleFrom(d, d.positionId && p?.deviceId === id ? p : null, now, extra));

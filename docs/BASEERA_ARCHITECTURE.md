@@ -156,7 +156,7 @@ Who does what: Baseera staff (Traccar administrators) manage devices, SIMs and t
 
 ## Commercial (phase 7)
 
-> `/api/analytics` and `/api/accounts` are served by one function, `api/views.js`, through rewrites in `vercel.json`, because Vercel's Hobby plan deploys at most 12 functions (every `api/*.js` not starting with `_`). A test fails if a 13th is added. A new endpoint goes into `views.js` as another view.
+> `/api/analytics`, `/api/accounts` and `/api/readiness` are served by one function, `api/views.js`, through rewrites in `vercel.json`, because Vercel's Hobby plan deploys at most 12 functions (every `api/*.js` not starting with `_`). A test fails if a 13th is added. A new endpoint goes into `views.js` as another view.
 
 `/api/accounts` covers company subscriptions, the monthly billing run, onboarding progress and support SLA. Staff (Traccar administrators) see every company and run billing; a company admin (`tenant_admin`) sees only their own company, read only.
 
@@ -184,9 +184,12 @@ Who does what: Baseera staff (Traccar administrators) manage devices, SIMs and t
 | `counters` | Invoice numbers without gaps or duplicates |
 | `rate_limits` | Limits website form submissions and sign-in attempts. Visitor addresses are stored only as a hash |
 | `tenants`, `memberships` | Companies, and which Traccar account belongs to which company with which role |
-| `assets`, `devices`, `sims`, `device_history` | Fleet registry (assets also hold the tonnage target and planned hours per day): vehicles and equipment, tracking devices (unique IMEI, one SIM each, one Traccar link each), SIM cards (unique ICCID), lifecycle steps |
+| `assets`, `devices`, `sims`, `device_history` | Fleet registry (assets also hold the tonnage target, planned hours per day, registration sequence number and plate type): vehicles and equipment, tracking devices (unique IMEI, one SIM each, one Traccar link each), SIM cards (unique ICCID), lifecycle steps |
 | `subscriptions` | Company subscriptions: plan, cycle, status, price per vehicle, vehicle limit, dates |
-| `tracking_events` | Events forwarded by Traccar, normalized, one row per event (repeats dropped), kept `EVENT_KEEP_DAYS` days (default 180) |
+| `tracking_events` | Events forwarded by Traccar, normalized, one row per event (repeats dropped), kept `EVENT_KEEP_DAYS` days (default 180), stamped with the device's company |
+| `former_members` | Users taken out of a company, so they stay view only instead of falling back to single-account rules |
+
+Fleet records (`business_records` for work orders, inspections, installs and loads) carry `tenant_id`, the company that owned the vehicle when the record was made. See the security review for what happens when a device moves between companies.
 
 **Known limits.** Vehicle isolation still follows Traccar's permissions: a company's users see the vehicles Traccar links to each of them. If two people edit the same record at once, the last save wins (both are in the audit log). Row level security blocks outside access but does not separate tenants; the server does that.
 
@@ -196,4 +199,13 @@ Add the entities from the handover as proper tables: tenant, user, role, members
 
 **Tracking adapter.** Built in phase 4 (above). Next: move the screens from Traccar's raw format to `/api/vehicles`.
 
-**Regulatory integration.** A separate module with its own queue, retries and audit log. It should not be written until the authority provides the official specification.
+**Regulatory integration.** A separate module with its own queue, retries and audit log. It should not be written until the authority provides the official specification. Phase 8 added only a readiness check of our own data (`/api/readiness`); see docs/REGULATORY_READINESS.md.
+
+## Answer sizes (review finding 2)
+
+Vercel refuses any function answer over 4.5 MB. So:
+
+- `GET /api/store` sends the last 31 days (`?days=` up to 366) plus everything still open (open work orders and tickets, unpaid invoices), newest first, within a 3 MB budget. Lists that were cut short are named in `more`. Loads are not sent here.
+- `GET /api/store?c=<list>&before=<ISO>` sends the next page of one list, older than `before`, within the same budget. Loads come only this way. The screens show "تحميل الأقدم" when `more` is set.
+- `GET /api/vehicles?id=&from=&to=` sends a compact route (`[time, lat, lon, km/h, course, ignition]`, about 65 bytes a point), thinned evenly to 20,000 points with the first and last fix kept. `&detail=1` gives full positions with engine readings, at most 3,000. Route playback uses the compact route.
+- A backup exported from the browser holds only the records loaded on screen; staff take full backups from PostgreSQL.

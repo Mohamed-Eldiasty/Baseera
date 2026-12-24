@@ -11,7 +11,7 @@ process.env.BASEERA_STORE_FILE ||= join(root, "data", "baseera-store.json"); // 
 const ROUTES = ["audit", "events-hook", "fleet", "lead", "monthly-report", "status", "store", "tenants", "registry", "traccar", "vehicles", "views"];
 const api = Object.fromEntries(await Promise.all(ROUTES.map(async n => ["/api/" + n, (await import(`./api/${n}.js`)).default])));
 // Same rewrites as vercel.json: these paths are served by api/views.js
-for (const v of ["analytics", "accounts"]) api["/api/" + v] = api["/api/views"];
+for (const v of ["analytics", "accounts", "readiness"]) api["/api/" + v] = api["/api/views"];
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".webmanifest": "application/manifest+json" };
 // Only site files are served: pages and scripts in the main folder, plus /assets and /icons
 const PUBLIC = /^\/(?:(?:assets|icons)\/)?[A-Za-z0-9_-]+\.(?:html|js|css|png|webmanifest)$/;

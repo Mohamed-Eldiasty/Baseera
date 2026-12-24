@@ -26,6 +26,16 @@ export function roleOf(me, membership) {
 // Dispatchers also record loads (tonnage per trip); they do not touch maintenance records.
 export const canWrite = (role, collection) =>
   collection === 'tickets' ? true : collection === 'loads' && role === 'dispatcher' ? true : FLEET.includes(collection) ? FLEET_WRITERS.includes(role) : role === 'super_admin';
+// The company to scope data by: none for someone taken out of a company (their membership() says former, role viewer).
+export const companyOf = m => m?.tenantId ? m : null;
+// Why a signed-in customer may read nothing at all: their company is suspended, or they were taken out of their company
+// (review finding 5: an ex-employee must not keep watching the company's vehicles through links still left in Traccar).
+export const SUSPENDED = 'حساب الشركة موقوف. تواصل مع إدارة بصيرة';
+export const REMOVED = 'حسابك لم يعد ضمن شركة. تواصل مع مدير شركتك';
+export const blockedBy = m => m?.status === 'suspended' ? SUSPENDED : m?.former ? REMOVED : null;
+// Who sees every record of the company, including those of vehicles whose device has since left it (review finding 21).
+// Every other member sees the records of the vehicles linked to them in Traccar, as before companies existed.
+export const seesWholeCompany = role => role === 'tenant_admin';
 export const canSeeInvoices = role => ['super_admin', 'legacy', 'tenant_admin'].includes(role);
 export function canChangeTraccar(role, path) {
   const list = TRACCAR_WRITES[role];

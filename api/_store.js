@@ -12,7 +12,7 @@ export const storeReady = () => !!(dbUrl() || file());
 // type: id = bigint read as a number, num = numeric read as a number, date = 'YYYY-MM-DD', time = ISO timestamp, text/int as they are.
 export const REGISTRY = {
   assets: { tenantId: 'id', kind: 'text', name: 'text', plate: 'text', vin: 'text', make: 'text', model: 'text', year: 'int', category: 'text', status: 'text', notes: 'text',
-    targetTonnagePerDay: 'num', plannedHoursPerDay: 'num' },
+    targetTonnagePerDay: 'num', plannedHoursPerDay: 'num', sequenceNo: 'text', plateType: 'text' },
   sims: { iccid: 'text', msisdn: 'text', operator: 'text', apn: 'text', holder: 'text', status: 'text', renewalDate: 'date', notes: 'text' },
   devices: { imei: 'text', model: 'text', serial: 'text', firmware: 'text', status: 'text', tenantId: 'id', assetId: 'id', simId: 'id', traccarId: 'id',
     purchasedAt: 'date', warrantyUntil: 'date', notes: 'text' },
@@ -27,6 +27,29 @@ const fromRow = r => { for (const k in r) if (r[k] instanceof Date) r[k] = r[k].
 const checkTable = t => { if (!Object.hasOwn(REGISTRY, t)) throw new Error('unknown table ' + t); };
 const columns = (t, o) => Object.keys(o).filter(k => Object.hasOwn(REGISTRY[t], k));
 
+// What membership() returns for someone who was taken out of a company: they only view, and belong to no company.
+/* Pages of records for the screens (review finding 2: one answer for everything outgrew Vercel's 4.5 MB limit).
+   A record's date is when it closed, opened or happened; open work orders and tickets and unpaid invoices always count as recent.
+   Pages go newest first by (date, id) together, so records with the same date are never lost at a page border (review finding 26).
+   page: { since, before: {when, id}, closed, limit }  since = recent or open only; before = strictly older than that (date, id);
+   closed = leave out records that are still open. */
+const WHEN_SQL = "COALESCE(data->>'closed', data->>'opened', data->>'date', data->>'createdAt', '')";
+const OPEN_SQL = "COALESCE(data->>'status' IN ('open','progress','waiting') OR data->>'paid' = 'false', false)";
+export const whenOf = r => r.closed ?? r.opened ?? r.date ?? r.createdAt ?? '';
+export const keyOf = r => String(r.no || r.id || '');
+const isOpen = r => ['open', 'progress', 'waiting'].includes(r.status) || r.paid === false;
+const older = (r, b) => { const w = whenOf(r); return w < b.when || (w === b.when && keyOf(r) < b.id); };
+export function pageOf(list, page) {
+  if (!page) return list;
+  let out = list;
+  if (page.since) out = out.filter(r => isOpen(r) || whenOf(r) >= page.since);
+  if (page.before) out = out.filter(r => older(r, page.before));
+  if (page.closed) out = out.filter(r => !isOpen(r));
+  const cmp = (a, b) => (b < a) - (a < b), first = r => page.before ? 0 : isOpen(r) ? 1 : 0;
+  return out.sort((a, b) => first(b) - first(a) || cmp(whenOf(b), whenOf(a)) || cmp(keyOf(b), keyOf(a))).slice(0, page.limit);
+}
+
+const FORMER = Object.freeze({ tenantId: null, role: 'viewer', status: 'active', name: null, members: [], former: true });
 // Days a tracking event is kept (EVENT_KEEP_DAYS, 7 to 3650, default 180).
 const keepDays = () => Math.min(3650, Math.max(7, Number(process.env.EVENT_KEEP_DAYS) || 180));
 export const transaction = (actor, fn) => dbUrl() ? pgTransaction(actor, fn) : fileTransaction(actor, fn);
@@ -47,14 +70,30 @@ async function pgTransaction(actor, fn) {
     [actor, action, col, id, before ? JSON.stringify(before) : null, JSON.stringify(after)]);
   const t = {
     async get(col, id) { return (await c.query('SELECT data FROM business_records WHERE collection=$1 AND id=$2 FOR UPDATE', [col, id])).rows[0]?.data ?? null; },
-    /* scope: undefined = everything; {devices:[ids]}, {owner:id} or {tenant:id, owners:[ids]} (company records or records of its members) = only those rows */
-    async all(col, scope) {
-      const q = 'SELECT data FROM business_records WHERE collection=$1';
-      const r = !scope ? await c.query(q, [col]) : scope.devices ? await c.query(q + ' AND device_id = ANY($2::bigint[])', [col, scope.devices])
-        : scope.tenant ? await c.query(q + ' AND (tenant_id=$2 OR owner_user_id = ANY($3::bigint[]))', [col, scope.tenant, scope.owners || []])
-        : await c.query(q + ' AND owner_user_id=$2', [col, scope.owner]);
-      return r.rows.map(x => x.data);
+    /* scope: undefined = everything; {devices:[ids]}, {owner:id} or {tenant:id, owners:[ids]} (company records or records of its members) = only those rows.
+       {devices, within: tenantId or null}: rows of those vehicles that are the company's own or of no company; never another company's.
+       {devices, within, wide: true}: also every other row of the company (whatever vehicle it is for, so the company keeps its records
+       after a device leaves it). Only members who see the whole company get wide (review finding 21). */
+    async all(col, scope, page) {
+      let q = 'SELECT data FROM business_records WHERE collection=$1';
+      const p = [col];
+      if (scope?.devices && 'within' in scope) { p.push(scope.devices, scope.within); q += scope.wide
+        ? ` AND ((tenant_id IS NULL AND device_id = ANY($${p.length - 1}::bigint[])) OR tenant_id = $${p.length})`
+        : ` AND device_id = ANY($${p.length - 1}::bigint[]) AND (tenant_id IS NULL OR tenant_id = $${p.length})`; }
+      else if (scope?.devices) { p.push(scope.devices); q += ` AND device_id = ANY($${p.length}::bigint[])`; }
+      else if (scope?.tenant) { p.push(scope.tenant, scope.owners || []); q += ` AND (tenant_id=$${p.length - 1} OR owner_user_id = ANY($${p.length}::bigint[]))`; }
+      else if (scope) { p.push(scope.owner); q += ` AND owner_user_id=$${p.length}`; }
+      if (page) { // newest first by (date, id), still-open records first; see pageOf() for the same rule in the file store
+        const W = `${WHEN_SQL} COLLATE "C"`, I = 'id COLLATE "C"';
+        if (page.since) { p.push(page.since); q += ` AND (${OPEN_SQL} OR ${W} >= $${p.length})`; }
+        if (page.before) { p.push(page.before.when, page.before.id); q += ` AND (${W} < $${p.length - 1} OR (${W} = $${p.length - 1} AND ${I} < $${p.length}))`; }
+        if (page.closed) q += ` AND NOT ${OPEN_SQL}`;
+        p.push(page.limit); q += ` ORDER BY ${page.before ? '' : OPEN_SQL + ' DESC, '}${W} DESC, ${I} DESC LIMIT $${p.length}`;
+      }
+      return (await c.query(q, p)).rows.map(x => x.data);
     },
+    /* The company a record belongs to (null for none or no such record) */
+    async tenantOf(col, id) { return (await c.query('SELECT tenant_id::int AS t FROM business_records WHERE collection=$1 AND id=$2', [col, id])).rows[0]?.t ?? null; },
     async set(col, id, data, { device = null, owner = null, tenant = null } = {}, before = null) {
       await c.query(`INSERT INTO business_records (collection,id,device_id,owner_user_id,tenant_id,data,created_by,updated_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$7)
         ON CONFLICT (collection,id) DO UPDATE SET device_id=EXCLUDED.device_id, owner_user_id=EXCLUDED.owner_user_id, tenant_id=COALESCE(EXCLUDED.tenant_id, business_records.tenant_id),
@@ -69,6 +108,15 @@ async function pgTransaction(actor, fn) {
       if (r.rowCount) await audit(action, col, id, null, data);
       return r.rowCount === 1;
     },
+    /* Moves a company's records of the given collections from one Traccar device to another (a device replaced in a vehicle,
+       review finding 11), so the vehicle keeps its work orders, inspections and loads. Returns how many moved. */
+    async moveRecords(cols, from, to, tenant) {
+      const r = await c.query(`UPDATE business_records b SET device_id=$3, data=jsonb_set(b.data, '{deviceId}', to_jsonb($3::bigint)), updated_by=$5, updated_at=now()
+        FROM business_records o WHERE o.collection=b.collection AND o.id=b.id AND b.collection = ANY($1::text[]) AND b.device_id=$2 AND b.tenant_id=$4
+        RETURNING b.collection, b.id, o.data AS before, b.data AS after`, [cols, from, to, tenant, actor]);
+      for (const x of r.rows) await audit('update', x.collection, x.id, x.before, x.after);
+      return r.rowCount;
+    },
     /* Holds a named lock until this transaction ends: two runs of the same job (a billing run) then go one after the other */
     async lock(name) { await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [name]); },
     async next(name) { return Number((await c.query('INSERT INTO counters VALUES ($1,1) ON CONFLICT (name) DO UPDATE SET value=counters.value+1 RETURNING value', [name])).rows[0].value); },
@@ -80,7 +128,8 @@ async function pgTransaction(actor, fn) {
     /* ---- companies ---- */
     async membership(userId) {
       const r = (await c.query('SELECT m.tenant_id::int AS "tenantId", m.role, t.status, t.name FROM memberships m JOIN tenants t ON t.id=m.tenant_id WHERE m.user_id=$1', [userId])).rows[0];
-      return r ? { ...r, members: (await c.query('SELECT user_id::int AS id FROM memberships WHERE tenant_id=$1', [r.tenantId])).rows.map(x => x.id) } : null;
+      if (r) return { ...r, members: (await c.query('SELECT user_id::int AS id FROM memberships WHERE tenant_id=$1', [r.tenantId])).rows.map(x => x.id) };
+      return (await c.query('SELECT 1 FROM former_members WHERE user_id=$1', [userId])).rowCount ? FORMER : null;
     },
     async tenants(id) {
       const t = (await c.query('SELECT id::int, name, cr_no AS "crNo", vat_no AS "vatNo", status FROM tenants' + (id ? ' WHERE id=$1' : '') + ' ORDER BY id', id ? [id] : [])).rows;
@@ -98,22 +147,30 @@ async function pgTransaction(actor, fn) {
     /* tenantId null removes the user from their company */
     async setMember(userId, tenantId, role) {
       const before = (await c.query('SELECT tenant_id::int AS "tenantId", role FROM memberships WHERE user_id=$1 FOR UPDATE', [userId])).rows[0] || null;
-      if (tenantId) await c.query('INSERT INTO memberships (user_id, tenant_id, role) VALUES ($1,$2,$3) ON CONFLICT (user_id) DO UPDATE SET tenant_id=EXCLUDED.tenant_id, role=EXCLUDED.role', [userId, tenantId, role]);
-      else await c.query('DELETE FROM memberships WHERE user_id=$1', [userId]);
+      if (tenantId) {
+        await c.query('INSERT INTO memberships (user_id, tenant_id, role) VALUES ($1,$2,$3) ON CONFLICT (user_id) DO UPDATE SET tenant_id=EXCLUDED.tenant_id, role=EXCLUDED.role', [userId, tenantId, role]);
+        await c.query('DELETE FROM former_members WHERE user_id=$1', [userId]);
+      } else {
+        await c.query('DELETE FROM memberships WHERE user_id=$1', [userId]);
+        if (before) await c.query('INSERT INTO former_members (user_id, tenant_id) VALUES ($1,$2) ON CONFLICT (user_id) DO UPDATE SET tenant_id=EXCLUDED.tenant_id, removed_at=now()', [userId, before.tenantId]);
+      }
       await audit(tenantId ? (before ? 'update' : 'create') : 'delete', 'memberships', String(userId), before, tenantId ? { tenantId, role } : null);
     },
     /* ---- tracking events (not audited: they come from devices, not from people) ---- */
     /* Returns true when the event is new. Events older than EVENT_KEEP_DAYS are cleared now and then. */
     async saveEvent(e) {
-      const r = await c.query(`INSERT INTO tracking_events (source, source_event_id, device_id, type, event_time, latitude, longitude, speed_kmh, data)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING`, [e.source, e.sourceId, e.deviceId, e.type, e.time, e.latitude, e.longitude, e.speedKmh, JSON.stringify(e.data)]);
+      const r = await c.query(`INSERT INTO tracking_events (source, source_event_id, device_id, type, event_time, latitude, longitude, speed_kmh, data, tenant_id)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT DO NOTHING`, [e.source, e.sourceId, e.deviceId, e.type, e.time, e.latitude, e.longitude, e.speedKmh, JSON.stringify(e.data), e.tenantId ?? null]);
       if (r.rowCount && Math.random() < 0.01) await c.query('DELETE FROM tracking_events WHERE event_time < now() - make_interval(days => $1)', [keepDays()]);
       return r.rowCount === 1;
     },
-    /* q: {devices?:[ids], from, to, type?, limit}; devices undefined means every vehicle */
+    /* q: {devices?:[ids], within?: tenantId or null, from, to, type?, limit}; devices undefined means every vehicle.
+       within keeps only events of that company, or of no company for a device that is not in the registry: an event of no company
+       for a registered device came while it was in stock, and belongs to no customer (review finding 23). */
     async events(q) {
       const w = ['event_time >= $1', 'event_time < $2'], p = [q.from, q.to];
       if (q.devices) { p.push(q.devices); w.push('device_id = ANY($' + p.length + '::bigint[])'); }
+      if ('within' in q) { p.push(q.within); w.push('(tenant_id = $' + p.length + ' OR (tenant_id IS NULL AND NOT EXISTS (SELECT 1 FROM devices d WHERE d.traccar_id = tracking_events.device_id)))'); }
       if (q.type) { p.push(q.type); w.push('type=$' + p.length); }
       p.push(q.limit);
       return (await c.query(`SELECT source, source_event_id AS "sourceId", device_id::int AS "deviceId", type, event_time AS time, latitude, longitude, speed_kmh AS "speedKmh", data
@@ -174,18 +231,24 @@ function fileTransaction(actor, fn) {
     const log = (action, c, id, before, after) => { dirty = true; db.audit.push({ at: new Date().toISOString(), actor, action, collection: c, id, before, after }); };
     const put = (c, id, data, { device = null, owner = null, tenant = null } = {}, action, before) => { dirty = true;
       col(c)[id] = { device, owner, tenant: tenant ?? col(c)[id]?.tenant ?? null, data }; log(action, c, id, before, data); };
-    const inScope = (x, s) => !s || (s.devices ? s.devices.includes(x.device) : s.tenant ? x.tenant === s.tenant || (s.owners || []).includes(x.owner) : x.owner === s.owner);
+    const inScope = (x, s) => !s || (s.devices ? ('within' in s ? (x.tenant == null ? s.devices.includes(x.device) : s.within != null && x.tenant === s.within && (s.wide || s.devices.includes(x.device))) : s.devices.includes(x.device))
+      : s.owners ? (s.tenant != null && x.tenant === s.tenant) || s.owners.includes(x.owner) : x.owner === s.owner);
     const out = await fn({
       get: async (c, id) => col(c)[id]?.data ?? null,
-      all: async (c, s) => Object.values(col(c)).filter(x => inScope(x, s)).map(x => x.data),
+      tenantOf: async (c, id) => col(c)[id]?.tenant ?? null,
+      all: async (c, s, page) => pageOf(Object.values(col(c)).filter(x => inScope(x, s)).map(x => x.data), page),
       set: async (c, id, data, meta, before = null) => put(c, id, data, meta, before ? 'update' : 'create', before),
       add: async (c, id, data, meta, action = 'create') => { if (Object.hasOwn(col(c), id)) return false; put(c, id, data, meta, action, null); return true; },
+      moveRecords: async (cols, from, to, tenant) => { let n = 0;
+        for (const c of cols) for (const [id, x] of Object.entries(col(c))) if (x.device === from && x.tenant === tenant && tenant != null) {
+          const before = x.data; x.device = to; x.data = { ...x.data, deviceId: to }; log('update', c, id, before, x.data); n++; }
+        return n; },
       lock: async () => {}, // one transaction at a time already
       next: async n => { dirty = true; return db.counters[n] = (db.counters[n] || 0) + 1; },
       raise: async (n, min) => { dirty = true; db.counters[n] = Math.max(db.counters[n] || 0, min); },
       hit: async (k, s) => { dirty = true; const now = Date.now(); for (const x in db.limits) if (db.limits[x].until < now) delete db.limits[x];
         const l = db.limits[k] ??= { n: 0, until: now + s * 1000 }; return ++l.n; },
-      membership: async u => { const m = db.members[u], t = m && db.tenants[m.tenantId]; if (!t) return null;
+      membership: async u => { const m = db.members[u], t = m && db.tenants[m.tenantId]; if (!t) return db.former?.[u] ? FORMER : null;
         return { tenantId: m.tenantId, role: m.role, status: t.status, name: t.name, members: Object.keys(db.members).filter(k => db.members[k].tenantId === m.tenantId).map(Number) }; },
       tenants: async id => Object.values(db.tenants).filter(t => !id || t.id === id).sort((a, b) => a.id - b.id)
         .map(t => ({ ...t, members: Object.entries(db.members).filter(([, m]) => m.tenantId === t.id).map(([u, m]) => ({ userId: +u, role: m.role })) })),
@@ -194,15 +257,16 @@ function fileTransaction(actor, fn) {
         const id = v.id || (db.counters.tenant = (db.counters.tenant || 0) + 1); const after = { id, name: v.name, crNo: v.crNo, vatNo: v.vatNo, status: v.status };
         db.tenants[id] = after; log(before ? 'update' : 'create', 'tenants', String(id), before ? { ...before } : null, after); return id; },
       setMember: async (u, tenantId, role) => { const before = db.members[u] || null;
-        if (tenantId) db.members[u] = { tenantId, role }; else delete db.members[u];
+        db.former ??= {};
+        if (tenantId) { db.members[u] = { tenantId, role }; delete db.former[u]; } else { delete db.members[u]; if (before) db.former[u] = { tenantId: before.tenantId, at: new Date().toISOString() }; }
         log(tenantId ? (before ? 'update' : 'create') : 'delete', 'memberships', String(u), before, tenantId ? { tenantId, role } : null); },
       // The file keeps the newest FILE_EVENTS events only: it is for one PC, not for history.
       saveEvent: async e => { db.events ??= [];
         if (e.sourceId && db.events.some(x => x.source === e.source && x.sourceId === e.sourceId)) return false;
         dirty = true; db.events.push(e); db.events.sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : 0);
         if (db.events.length > FILE_EVENTS) db.events.splice(0, db.events.length - FILE_EVENTS); return true; },
-      events: async q => (db.events || []).filter(x => x.time >= q.from && x.time < q.to && (!q.devices || q.devices.includes(x.deviceId)) && (!q.type || x.type === q.type))
-        .reverse().slice(0, q.limit),
+      events: async q => (db.events || []).filter(x => x.time >= q.from && x.time < q.to && (!q.devices || q.devices.includes(x.deviceId)) && (!q.type || x.type === q.type)
+        && (!('within' in q) || (x.tenantId == null ? !Object.values(reg('devices')).some(d => d.traccarId === x.deviceId) : x.tenantId === q.within))).reverse().slice(0, q.limit).map(({ tenantId, ...x }) => x),
       // Registry: same rules as the database, including unique IMEI, ICCID, SIM per device and Traccar link.
       rows: async (table, where = {}) => { checkTable(table); const k = columns(table, where);
         const list = Object.values(reg(table)).filter(r => k.every(x => (r[x] ?? null) === where[x])).map(r => ({ ...r }));

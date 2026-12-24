@@ -1,15 +1,21 @@
 // Shared business data for the platform. The caller is identified by their Traccar session (HttpOnly cookie).
-//   GET  /api/store                      -> everything this user may see
+//   GET  /api/store[?days=31]            -> what this user may see: records of the last `days` days plus everything still open,
+//                                           newest first, within BUDGET bytes (invoices: a year). `more` names lists with older records, `next` where each goes on.
+//   GET  /api/store?c=workOrders&before=CURSOR -> the next page of one collection, from `next` ("date|id"; loads only come this way)
 //   POST {op:'put', changes:[{c, r}]}    -> create / update records
 //   POST {op:'invoice', invoice}         -> issue an invoice (number assigned here)   [administrator]
 //   POST {op:'import', data}             -> add records from a backup, never overwrites [administrator]
 import { base, readBody, notifyLead, sessionHeaders } from './_lib.js';
-import { storeReady, transaction } from './_store.js';
-import { roleOf, canWrite, canSeeInvoices } from './_roles.js';
+import { storeReady, transaction, whenOf, keyOf } from './_store.js';
+import { roleOf, canWrite, canSeeInvoices, companyOf, blockedBy, seesWholeCompany } from './_roles.js';
 
 const FLEET = ['workOrders', 'inspections', 'installs', 'loads'];     // visible to whoever can see the vehicle
 const SINGLES = ['settings', 'plans', 'customerPlans'];      // administrator only
 const MAX_CHANGES = 200, MAX_IMPORT = 5000;
+// Vercel refuses an answer over 4.5 MB (review finding 2). Stay well under it, whatever the fleet size.
+const BUDGET = 3_000_000, PAGE = 2000, DAYS = 31, MAX_DAYS = 366;
+// What the screens read first: the order decides who keeps room when the budget runs out.
+const SCREEN_LISTS = ['workOrders', 'tickets', 'invoices', 'installs', 'inspections', 'leads'];
 
 class Bad extends Error { constructor(msg, code = 400) { super(msg); this.code = code; } }
 const str = (v, n) => String(v ?? '').trim().slice(0, n);
@@ -73,11 +79,11 @@ export default async function handler(req, res) {
     const admin = !!me.administrator;
     const mine = admin ? null : new Set((await traccar(req, '/devices')).map(d => d.id));
     // The user's company, if they belong to one: its members share tickets and invoices
-    const co = admin ? null : await transaction(me.id, t => t.membership(me.id));
-    if (co?.status === 'suspended') throw new Bad('حساب الشركة موقوف. تواصل مع إدارة بصيرة', 403);
-    const who = { me, admin, mine, co, role: roleOf(me, co) };
+    const m = admin ? null : await transaction(me.id, t => t.membership(me.id));
+    const why = blockedBy(m); if (why) throw new Bad(why, 403);
+    const who = { me, admin, mine, co: companyOf(m), role: roleOf(me, m) };
 
-    if (req.method === 'GET') return res.status(200).json(await readAll(who));
+    if (req.method === 'GET') return res.status(200).json(req.query?.c ? await readPage(who, req.query) : await readAll(who, req.query || {}));
     if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
     if (!/^application\/json/i.test(req.headers['content-type'] || '')) throw new Bad('JSON only', 415);
     const b = await readBody(req);
@@ -94,17 +100,73 @@ export default async function handler(req, res) {
   }
 }
 
-const readAll = ({ me, admin, mine, co, role }) => transaction(me.id, async t => {
-  const out = {}, scope = admin ? undefined : { devices: [...mine] };
-  const own = admin ? undefined : co ? { tenant: co.tenantId, owners: co.members } : { owner: me.id };
-  for (const c of FLEET) out[c] = await t.all(c, scope);
-  out.tickets = await t.all('tickets', own);
-  out.invoices = canSeeInvoices(role) ? await t.all('invoices', own) : [];
-  out.leads = admin ? await t.all('leads') : [];
+// Who may read which rows of a collection (null = this user may not read it at all)
+function scopeFor(c, { me, admin, mine, co, role }) {
+  if (admin) return undefined;
+  // A company sees fleet records of its vehicles that are its own or have no company; never another company's,
+  // even for a vehicle it now has (a tracker that moved between companies).
+  if (FLEET.includes(c)) return { devices: [...mine], within: co?.tenantId ?? null, wide: !!co && seesWholeCompany(role) };
+  if (c === 'invoices' && !canSeeInvoices(role)) return null;
+  if (c === 'leads') return null;
+  return co ? { tenant: co.tenantId, owners: co.members } : { owner: me.id };
+}
+// Adds records while they fit in the budget; returns how many did not fit.
+function fill(list, room) {
+  const out = []; let used = 0;
+  for (const r of list) { const n = JSON.stringify(r).length + 1; if (used + n > room.left) break; out.push(r); used += n; }
+  room.left -= used;
+  return out;
+}
+
+// Where the next page of a list starts: the (date, id) of the last record sent, as "date|id" (review finding 25: the server
+// says where to go on, so an old record that is still open no longer moves the start).
+const cursor = r => whenOf(r) + '|' + keyOf(r);
+function parseCursor(v) {
+  const [when, id = ''] = String(v).split('|');
+  if (!/^[0-9TZ:.+-]{0,40}$/.test(when) || !/^[A-Za-z0-9-]{0,40}$/.test(id)) throw new Bad('invalid before');
+  return { when, id };
+}
+// Invoices are few: the first answer has a year of them (review finding 24)
+const INVOICE_DAYS = 366;
+
+const readAll = (who, q) => transaction(who.me.id, async t => {
+  const days = Math.min(MAX_DAYS, Math.max(1, Math.round(Number(q.days)) || DAYS));
+  const since = new Date(Date.now() - days * 864e5).toISOString();
+  const out = { window: { days, since } }, more = {}, next = {}, room = { left: BUDGET };
   for (const k of SINGLES) out[k] = await t.get('config', k);
-  if (!admin) { const p = out.customerPlans?.[me.id]; out.customerPlans = p ? { [me.id]: p } : {}; }
+  if (!who.admin) { const p = out.customerPlans?.[who.me.id]; out.customerPlans = p ? { [who.me.id]: p } : {}; }
+  room.left -= JSON.stringify(out).length;
+  for (const c of SCREEN_LISTS) {
+    const scope = scopeFor(c, who);
+    if (scope === null) { out[c] = []; continue; }
+    const from = c === 'invoices' ? new Date(Date.now() - Math.max(days, INVOICE_DAYS) * 864e5).toISOString() : since;
+    const got = await t.all(c, scope, { since: from, limit: PAGE + 1 });
+    out[c] = fill(got.slice(0, PAGE), room);
+    // Review finding 24: `more` also says when older closed records exist, not only when this page was cut short
+    if (got.length > out[c].length) {
+      const last = out[c].filter(r => !isOpenRecord(r)).pop();
+      more[c] = true; next[c] = last ? cursor(last) : null; // null: page from the newest
+    } else if ((await t.all(c, scope, { before: { when: from, id: '' }, closed: true, limit: 1 })).length) {
+      more[c] = true; next[c] = from + '|';
+    }
+  }
+  out.loads = []; // loads are many and no screen lists them: analytics reads them on the server, the loads screen pages them
+  if (Object.keys(more).length) { out.more = more; out.next = next; }
   return out;
 });
+
+// One page of one collection, newest first, older than `before` ("date|id" from `next`; a bare date also works), or the newest.
+const readPage = (who, q) => transaction(who.me.id, async t => {
+  const c = String(q.c);
+  if (![...SCREEN_LISTS, 'loads'].includes(c)) throw new Bad('unknown collection');
+  const scope = scopeFor(c, who);
+  if (scope === null) return { c, records: [], more: false, next: null };
+  const before = q.before ? parseCursor(q.before) : null;
+  const got = await t.all(c, scope, { before, limit: PAGE + 1 });
+  const records = fill(got.slice(0, PAGE), { left: BUDGET }), more = got.length > records.length;
+  return { c, records, more, next: more && records.length ? cursor(records.at(-1)) : null };
+});
+const isOpenRecord = r => ['open', 'progress', 'waiting'].includes(r.status) || r.paid === false;
 
 async function put(changes, { me, admin, mine, co, role }) {
   if (!Array.isArray(changes) || !changes.length || changes.length > MAX_CHANGES) throw new Bad('invalid changes');
@@ -115,8 +177,13 @@ async function put(changes, { me, admin, mine, co, role }) {
     if (!x.r) throw new Bad('missing record');
     return { c, r: CLEAN[c](x.r), forUser: c === 'tickets' && admin && Number.isInteger(x.r.userId) ? x.r.userId : null };
   });
-  const fresh = [];
+  const fresh = [], own = co?.tenantId ?? null;
   await transaction(me.id, async t => {
+    const registry = new Map(); // Traccar device id -> the company that has it in the device registry
+    const companyOfDevice = async deviceId => {
+      if (!registry.has(deviceId)) registry.set(deviceId, (await t.rows('devices', { traccarId: deviceId }))[0]?.tenantId ?? null);
+      return registry.get(deviceId);
+    };
     for (const { c, r, forUser } of list) {
       const single = SINGLES.includes(c);
       if (!admin && (single || c === 'invoices')) throw new Bad('للمدير فقط', 403);
@@ -125,9 +192,20 @@ async function put(changes, { me, admin, mine, co, role }) {
         if (!canWrite(role, c)) throw new Bad(role === 'viewer' ? 'حسابك للمشاهدة فقط' : 'صلاحيتك لا تسمح بهذا التعديل', 403);
         if (c === 'tickets') { // a ticket belongs to its author, or to the author's company
           if (prev && prev.userId !== me.id && !(co && (prev.tenantId === co.tenantId || co.members.includes(prev.userId)))) throw new Bad('غير مصرّح', 403); }
-        else if (!mine.has(r.deviceId) || (prev && !mine.has(prev.deviceId))) throw new Bad('غير مصرّح', 403);
+        else { // a company may still close or correct its own record after the vehicle's device has left it
+          const kept = FLEET.includes(c) && seesWholeCompany(role) && prev && own != null && r.deviceId === prev.deviceId && await t.tenantOf(c, r.id) === own;
+          if (!kept && (!mine.has(r.deviceId) || (prev && !mine.has(prev.deviceId)))) throw new Bad('غير مصرّح', 403);
+        }
       }
-      const tenant = co?.tenantId ?? null;
+      // Fleet records stay with the company they were made for: another company may not read or overwrite them.
+      let fleetTenant = null;
+      if (FLEET.includes(c)) {
+        const before = prev ? await t.tenantOf(c, r.id) : null, device = await companyOfDevice(r.deviceId);
+        if (!admin && before != null && before !== own) throw new Bad('غير موجود', 404);
+        if (!admin && device != null && device !== own) throw new Bad('المركبة مسجلة لشركة أخرى', 403);
+        fleetTenant = before ?? device ?? own;
+      }
+      const tenant = own;
       if (single) await t.set('config', c, r, {}, prev);
       else if (c === 'invoices') { // an issued invoice is fixed: only its payment status can change
         if (!prev) throw new Bad('invoice not found', 404);
@@ -141,7 +219,7 @@ async function put(changes, { me, admin, mine, co, role }) {
         r.respondedAt = prev?.respondedAt ?? (admin && prev && r.status !== 'open' ? now : null);
         r.closedAt = r.status === 'closed' ? prev?.closedAt ?? now : null;
         await t.set(c, r.id, r, { owner: r.userId, tenant: r.tenantId }, prev);
-      } else await t.set(c, r.id, r, { device: r.deviceId, tenant }, prev);
+      } else await t.set(c, r.id, r, { device: r.deviceId, tenant: fleetTenant }, prev);
     }
   });
   for (const x of fresh) await notifyLead({ ...x, type: 'support', message: (x.device ? `[${x.device}] ` : '') + x.message });
@@ -173,7 +251,7 @@ async function importAll(d, req, me) {
   }
   const invoices = Array.isArray(d.invoices) ? d.invoices : [], find = invoices.length ? await ownerFinder(req) : null;
   for (const x of invoices) {
-    try { const no = ident(x?.no), r = { no, ...cleanInvoice(x) }; r.customerUserId = find(r.customer);
+    try { const no = ident(x?.no), r = { no, ...cleanInvoice(x) }; r.customerUserId = Number.isInteger(x.customerUserId) && find.id(x.customerUserId) ? x.customerUserId : find(r.customer); // the backup's customer id when that customer exists, else by name
       for (const k of ['sub', 'vat', 'total']) r[k] = num(x[k], 0, 1e10, r[k]); // keep the amounts exactly as they were issued
       list.push(['invoices', no, r, { owner: r.customerUserId }]); maxNo = Math.max(maxNo, +(no.match(/^INV-\d{4}-(\d{1,9})$/)?.[1] || 0)); } catch { invalid++; }
   }
@@ -181,8 +259,14 @@ async function importAll(d, req, me) {
   const config = [];
   for (const k of SINGLES) if (d[k]) { try { config.push([k, CLEAN[k](d[k])]); } catch { invalid++; } }
   return transaction(me.id, async t => {
-    let added = 0;
-    for (const [c, id, r, meta] of list) if (await t.add(c, id, r, meta, 'import')) added++;
+    let added = 0; const registry = new Map();
+    for (const [c, id, r, meta] of list) {
+      if (meta.device) { // a restored fleet record belongs to the company that has the vehicle in the registry
+        if (!registry.has(meta.device)) registry.set(meta.device, (await t.rows('devices', { traccarId: meta.device }))[0]?.tenantId ?? null);
+        meta.tenant = registry.get(meta.device);
+      }
+      if (await t.add(c, id, r, meta, 'import')) added++;
+    }
     for (const [k, r] of config) await t.add('config', k, r, {}, 'import');
     if (maxNo) await t.raise('invoice', maxNo);
     return { ok: true, added, skipped: list.length - added, invalid };

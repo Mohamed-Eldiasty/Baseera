@@ -8,6 +8,7 @@ import { storeReady, transaction } from './_store.js';
 import { Bad, fail, traccarRead } from './_auth.js';
 import { positionFrom, attributeMap } from './_tracking.js';
 import { basisHours, reliability, utilization, productivity, engineState, fleetTotals } from './_analytics.js';
+import { blockedBy, roleOf, seesWholeCompany } from './_roles.js';
 
 const MAX_DAYS = 366, SUMMARY_DAYS = 92, BATCH = 100;
 const coolantMax = () => Number(process.env.ENGINE_COOLANT_MAX) || 105;
@@ -39,12 +40,15 @@ export default async function handler(req, res) {
     if (!store) notes.push('store not configured: no reliability or productivity');
     else {
       await transaction(me.id, async t => {
+        // A company counts only its own records (or records of no company), never those of a vehicle's earlier company
+        let scope = { devices: ids };
         if (!me.administrator) {
-          const co = await t.membership(me.id);
-          if (co?.status === 'suspended') throw new Bad('حساب الشركة موقوف', 403);
+          const m = await t.membership(me.id);
+          const why = blockedBy(m); if (why) throw new Bad(why, 403);
+          scope = { devices: ids, within: m?.tenantId ?? null, wide: !!m?.tenantId && seesWholeCompany(roleOf(me, m)) };
         }
-        workOrders = await t.all('workOrders', { devices: ids });
-        loads = await t.all('loads', { devices: ids });
+        workOrders = await t.all('workOrders', scope);
+        loads = await t.all('loads', scope);
         try {
           const assets = new Map((await t.rows('assets')).map(a => [a.id, a]));
           for (const d of await t.rows('devices'))

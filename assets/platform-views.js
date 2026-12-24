@@ -101,7 +101,7 @@ V.history = async function (el, params) {
     const id = +$('#h-d').value, from = new Date($('#h-f').value), to = new Date($('#h-t').value);
     if (!(to > from)) return B.toast('تأكد من الفترة', 1);
     $('#h-info').textContent = 'جارِ التحميل…';
-    try { pts = await B.api('/reports/route', { query: { deviceId: id, from: from.toISOString(), to: to.toISOString() } }); } catch (e) { return B.toast(e.message, 1); }
+    try { pts = await B.route(id, from, to); } catch (e) { return B.toast(e.message, 1); }
     clearInterval(timer); line?.remove(); mk?.remove();
     if (!pts.length) { $('#h-k').innerHTML = ''; $('#h-info').textContent = 'لا توجد بيانات في هذه الفترة'; $('#h-play').disabled = true; return; }
     let dist = 0, max = 0, stops = 0;
@@ -116,6 +116,18 @@ V.history = async function (el, params) {
     timer = setInterval(() => { if (!document.body.contains($('#h-map') || document.createElement('i')) || i >= pts.length - 1) { clearInterval(timer); timer = null; const b = $('#h-play'); if (b) b.textContent = '▶ تشغيل'; return; } setPos(Math.min(pts.length - 1, i + +$('#h-sp').value)); }, 250); };
   $('#h-r').oninput = e => setPos(+e.target.value);
   if (params.d) $('#h-go').click();
+};
+/* A vehicle's route for playback. Live data comes compact and thinned from /api/vehicles, because a busy week of full
+   Traccar positions is over Vercel's 4.5 MB limit (review finding 2). Demo mode keeps its own sample route. */
+B.route = async function (id, from, to) {
+  if (B.demo) return B.api('/reports/route', { query: { deviceId: id, from: from.toISOString(), to: to.toISOString() } });
+  const q = new URLSearchParams({ id, from: from.toISOString(), to: to.toISOString() });
+  const r = await fetch('/api/vehicles?' + q, { credentials: 'same-origin' }), j = await r.json().catch(() => ({}));
+  if (r.status === 401) { B.logout(true); throw new Error('انتهت الجلسة'); }
+  if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+  if (j.thinned) B.toast(`المسار فيه ${j.total} نقطة، معروض منها ${j.count} بالتساوي`);
+  // Same names as Traccar's route: speed in knots, fixTime
+  return j.points.map(([fixTime, latitude, longitude, kmh, course]) => ({ fixTime, latitude, longitude, speed: (kmh || 0) / 1.852, course }));
 };
 function hav(a, b) { const R = 6371, r = x => x * Math.PI / 180, dLa = r(b.latitude - a.latitude), dLo = r(b.longitude - a.longitude);
   const h = Math.sin(dLa / 2) ** 2 + Math.cos(r(a.latitude)) * Math.cos(r(b.latitude)) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); }
@@ -570,7 +582,7 @@ V.settings = async function (el) {
   $('#st-f').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target), S = B.store.data.settings;
     ['sellerName', 'vatNo', 'crNo', 'gpsHost', 'apn'].forEach(k => S[k] = String(f.get(k) || '').trim());
     S.workHours = Math.min(24, Math.max(1, +f.get('workHours') || 10)); S.lowVoltage = Math.min(30, Math.max(5, +f.get('lowVoltage') || 11.5)); if (await B.store.save()) B.toast('تم الحفظ ✅'); };
-  $('#st-exp').onclick = () => B.store.exportJson();
+  $('#st-exp').onclick = async e => { e.target.disabled = true; try { await B.store.exportJson(); } catch (x) { B.toast(x.message, 1); } e.target.disabled = false; };
   const summary = r => r ? `أُضيف ${r.added}، موجود مسبقًا ${r.skipped}${r.invalid ? '، غير صالح ' + r.invalid : ''}` : 'تمت الاستعادة ✅';
   $('#st-imp').onchange = async e => { const file = e.target.files[0]; if (!file) return;
     try { let d; try { d = JSON.parse(await file.text()); } catch { throw new Error('ملف غير صالح'); } B.toast(summary(await B.store.restore(d))); V.settings(el); } catch (err) { B.toast(err.message, 1); } };

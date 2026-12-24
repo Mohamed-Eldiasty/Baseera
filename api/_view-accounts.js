@@ -23,7 +23,7 @@ export default async function handler(req, res) {
     const me = await whoAmI(req), admin = !!me.administrator;
     const co = admin ? null : await transaction(me.id, t => t.membership(me.id));
     const role = roleOf(me, co);
-    if (!admin && (!co || role !== 'tenant_admin' || !canSeeInvoices(role))) throw new Bad('لمدير حساب الشركة فقط', 403);
+    if (!admin && (!co?.tenantId || role !== 'tenant_admin' || !canSeeInvoices(role))) throw new Bad('لمدير حساب الشركة فقط', 403);
 
     if (req.method === 'GET') return res.status(200).json(await overview(req, me, admin ? null : co.tenantId));
     if (req.method !== 'POST') throw new Bad('Method not allowed', 405);

@@ -13,7 +13,7 @@ export const USERS = [
   { id: 4, name: 'Viewer A', email: 'v@test', password: 'pw-test-4', administrator: false, readonly: true, devices: [1] },
   { id: 5, name: 'Dispatcher A', email: 'd@test', password: 'pw-test-5', administrator: false, devices: [1] },
   { id: 6, name: 'Mechanic A', email: 'm@test', password: 'pw-test-6', administrator: false, devices: [1] }];
-const DEVICES = [{ id: 1, name: 'Truck A1', uniqueId: '350000000000014', status: 'online', positionId: 11, model: 'FMC130', attributes: { customer: 'Company A' } },
+export const DEVICES = [{ id: 1, name: 'Truck A1', uniqueId: '350000000000014', status: 'online', positionId: 11, model: 'FMC130', attributes: { customer: 'Company A' } },
   { id: 2, name: 'Truck B1', uniqueId: '350000000000022', status: 'offline', positionId: 12, lastUpdate: '2026-01-01T00:00:00.000Z', attributes: { customer: 'Company B' } }];
 // Truck A1 reports engine data (knots, metres and milliseconds as Traccar does); Truck B1 has no GPS fix and nothing from the engine.
 export const POSITIONS = [
@@ -23,7 +23,10 @@ export const POSITIONS = [
 const HISTORY = [0, 1, 2].map(i => ({ ...POSITIONS[0], id: 100 + i, fixTime: `2026-12-22T0${i}:00:00.000Z`, attributes: { ignition: true, rpm: 1000 + i } }));
 
 const listen = s => new Promise(r => s.listen(0, '127.0.0.1', () => r(s.address().port)));
+// Each fake Traccar starts from the same devices and permissions, since tests may add or change devices
+const INITIAL = { devices: structuredClone(DEVICES), users: USERS.map(u => [...u.devices]) };
 export async function startTraccar() {
+  DEVICES.splice(0, DEVICES.length, ...structuredClone(INITIAL.devices)); USERS.forEach((u, i) => { if (INITIAL.users[i]) u.devices = [...INITIAL.users[i]]; });
   const seen = [], pub = ({ password, devices, ...u }) => u;
   const server = http.createServer(async (req, res) => {
     let body = ''; for await (const c of req) body += c;
@@ -39,7 +42,21 @@ export async function startTraccar() {
     }
     if (u.pathname === '/api/server') return send(200, { version: 'test' });
     if (!me) return send(401, {});
-    if (u.pathname === '/api/devices') return send(200, DEVICES.filter(d => me.devices.includes(d.id)).map(d => ({ lastUpdate: new Date().toISOString(), ...d })));
+    if (u.pathname === '/api/devices' && server.devicesBroken) return send(500, {});
+    // Device changes (administrators only), as Traccar does: a new device is linked to the administrator who made it
+    const devId = +(u.pathname.match(/^\/api\/devices\/(\d+)$/)?.[1] || 0);
+    if ((u.pathname === '/api/devices' && req.method === 'POST') || (devId && req.method === 'PUT')) {
+      if (!me.administrator || server.devicesReadOnly) return send(400, {});
+      const v = JSON.parse(body || '{}');
+      if (DEVICES.some(d => d.uniqueId === v.uniqueId && d.id !== devId)) return send(400, {});
+      if (req.method === 'POST' && server.failCreate > 0) { server.failCreate--; return send(500, {}); }
+      if (devId) { const d = DEVICES.find(x => x.id === devId); if (!d) return send(404, {}); Object.assign(d, v, { id: devId }); return send(200, d); }
+      const d = { ...v, id: Math.max(...DEVICES.map(x => x.id)) + 1, status: 'offline' }; DEVICES.push(d); me.devices.push(d.id); return send(200, d);
+    }
+    if (u.pathname === '/api/devices') { const want = +u.searchParams.get('id');
+      // As the real server: ?id= answers only with devices linked to the account, even for an administrator; all=true without ids gives every device
+      const every = me.administrator && !want && u.searchParams.get('all') === 'true';
+      return send(200, DEVICES.filter(d => (every || me.devices.includes(d.id)) && (!want || d.id === want)).map(d => ({ lastUpdate: new Date().toISOString(), ...d }))); }
     if (u.pathname === '/api/reports/summary') { // Truck A1: 100 h, 2,000 km, 300 L over the period; Truck B1: moved but no engine hours, no fuel
       const want = u.searchParams.getAll('deviceId').map(Number).filter(d => me.devices.includes(d));
       return send(200, want.map(d => d === 1 ? { deviceId: 1, engineHours: 100 * 3600000, distance: 2000000, spentFuel: 300, maxSpeed: 54 }

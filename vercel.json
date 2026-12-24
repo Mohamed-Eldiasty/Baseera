@@ -36,6 +36,10 @@
     {
       "source": "/api/accounts",
       "destination": "/api/views?view=accounts"
+    },
+    {
+      "source": "/api/readiness",
+      "destination": "/api/views?view=readiness"
     }
   ]
 }

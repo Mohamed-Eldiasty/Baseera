@@ -67,7 +67,9 @@ export function cleanAsset(v = {}) {
   const positive = (x, max, what) => { if (x == null || x === '') return null; const n = Number(x); if (!Number.isFinite(n) || n < 0 || n > max) throw new Bad('invalid ' + what); return n; };
   const targetTonnagePerDay = positive(v.targetTonnagePerDay, 1e5, 'tonnage target'), plannedHoursPerDay = positive(v.plannedHoursPerDay, 24, 'planned hours');
   if (plannedHoursPerDay === 0) throw new Bad('invalid planned hours');
-  return { targetTonnagePerDay, plannedHoursPerDay, kind, name, plate: str(v.plate, 20), vin: str(v.vin, 17)?.toUpperCase() ?? null, make: str(v.make, 60), model: str(v.model, 60),
+  // Registration facts a regulator may ask for. Kept as written on the registration card; their exact format is confirmed only with the official specification.
+  const sequenceNo = str(v.sequenceNo, 12); if (sequenceNo && !/^\d{1,12}$/.test(sequenceNo)) throw new Bad('الرقم التسلسلي أرقام فقط');
+  return { sequenceNo, plateType: str(v.plateType, 40), targetTonnagePerDay, plannedHoursPerDay, kind, name, plate: str(v.plate, 20), vin: str(v.vin, 17)?.toUpperCase() ?? null, make: str(v.make, 60), model: str(v.model, 60),
     year, category: str(v.category, 30), status, notes: str(v.notes, 1000) };
 }
 // Inventory facts only. Status, company, vehicle and SIM change through the lifecycle operations.

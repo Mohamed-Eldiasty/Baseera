@@ -39,7 +39,18 @@
     try {
       if (B.store.remote) await B.store.pull().catch(e => { if (!B.store.loaded && NEEDS_DATA.includes(k)) throw e; });
       if (location.hash.slice(1).split('?')[0] !== k0) return; // user moved on while loading
-      await V[k](el, params); } catch (e) { el.innerHTML = `<div class="card empty">تعذّر التحميل: ${B.esc(e.message)}</div>`; }
+      await V[k](el, params); moreBar(el, k); } catch (e) { el.innerHTML = `<div class="card empty">تعذّر التحميل: ${B.esc(e.message)}</div>`; }
+  }
+
+  // The server sends recent records only (review finding 2). Say so on the screens that list records, with a way to load older ones.
+  const LIST_VIEWS = ['maintenance', 'onboard', 'billing', 'support', 'customers'];
+  function moreBar(el, k) {
+    if (!B.store.remote || !Object.keys(B.store.more).length || !LIST_VIEWS.includes(k)) return;
+    const bar = document.createElement('div'); bar.className = 'warn-note';
+    bar.innerHTML = `يظهر هنا آخر ${B.store.window?.days || 31} يوم وكل المفتوح فقط. <button type="button" class="btn sm ghost">تحميل الأقدم</button>`;
+    bar.querySelector('button').onclick = async e => { e.target.disabled = true;
+      try { const n = await B.store.loadMore(); B.toast(n ? `تم تحميل ${n} سجل أقدم` : 'لا توجد سجلات أقدم'); route(); } catch (x) { B.toast(x.message, 1); e.target.disabled = false; } };
+    el.prepend(bar);
   }
 
   async function tick() {
