@@ -29,18 +29,24 @@ const columns = (t, o) => Object.keys(o).filter(k => Object.hasOwn(REGISTRY[t], 
 
 // What membership() returns for someone who was taken out of a company: they only view, and belong to no company.
 /* Pages of records for the screens (review finding 2: one answer for everything outgrew Vercel's 4.5 MB limit).
-   A record's date is when it closed, opened or happened; open work orders and tickets and unpaid invoices always count as recent. */
+   A record's date is when it closed, opened or happened; open work orders and tickets and unpaid invoices always count as recent.
+   Pages go newest first by (date, id) together, so records with the same date are never lost at a page border (review finding 26).
+   page: { since, before: {when, id}, closed, limit }  since = recent or open only; before = strictly older than that (date, id);
+   closed = leave out records that are still open. */
 const WHEN_SQL = "COALESCE(data->>'closed', data->>'opened', data->>'date', data->>'createdAt', '')";
 const OPEN_SQL = "COALESCE(data->>'status' IN ('open','progress','waiting') OR data->>'paid' = 'false', false)";
-const whenOf = r => r.closed || r.opened || r.date || r.createdAt || '';
+export const whenOf = r => r.closed ?? r.opened ?? r.date ?? r.createdAt ?? '';
+export const keyOf = r => String(r.no || r.id || '');
 const isOpen = r => ['open', 'progress', 'waiting'].includes(r.status) || r.paid === false;
+const older = (r, b) => { const w = whenOf(r); return w < b.when || (w === b.when && keyOf(r) < b.id); };
 export function pageOf(list, page) {
   if (!page) return list;
   let out = list;
   if (page.since) out = out.filter(r => isOpen(r) || whenOf(r) >= page.since);
-  if (page.before) out = out.filter(r => whenOf(r) < page.before);
-  const key = r => (page.before ? '' : isOpen(r) ? '1' : '0') + whenOf(r) + '\u0000' + (r.no || r.id || '');
-  return out.sort((a, b) => key(b).localeCompare(key(a))).slice(0, page.limit);
+  if (page.before) out = out.filter(r => older(r, page.before));
+  if (page.closed) out = out.filter(r => !isOpen(r));
+  const cmp = (a, b) => (b < a) - (a < b), first = r => page.before ? 0 : isOpen(r) ? 1 : 0;
+  return out.sort((a, b) => first(b) - first(a) || cmp(whenOf(b), whenOf(a)) || cmp(keyOf(b), keyOf(a))).slice(0, page.limit);
 }
 
 const FORMER = Object.freeze({ tenantId: null, role: 'viewer', status: 'active', name: null, members: [], former: true });
@@ -77,10 +83,12 @@ async function pgTransaction(actor, fn) {
       else if (scope?.devices) { p.push(scope.devices); q += ` AND device_id = ANY($${p.length}::bigint[])`; }
       else if (scope?.tenant) { p.push(scope.tenant, scope.owners || []); q += ` AND (tenant_id=$${p.length - 1} OR owner_user_id = ANY($${p.length}::bigint[]))`; }
       else if (scope) { p.push(scope.owner); q += ` AND owner_user_id=$${p.length}`; }
-      if (page) { // newest first, still-open records first; see pageOf() for the same rule in the file store
-        if (page.since) { p.push(page.since); q += ` AND (${OPEN_SQL} OR ${WHEN_SQL} >= $${p.length})`; }
-        if (page.before) { p.push(page.before); q += ` AND ${WHEN_SQL} < $${p.length}`; }
-        p.push(page.limit); q += ` ORDER BY ${page.before ? '' : OPEN_SQL + ' DESC, '}${WHEN_SQL} DESC, id DESC LIMIT $${p.length}`;
+      if (page) { // newest first by (date, id), still-open records first; see pageOf() for the same rule in the file store
+        const W = `${WHEN_SQL} COLLATE "C"`, I = 'id COLLATE "C"';
+        if (page.since) { p.push(page.since); q += ` AND (${OPEN_SQL} OR ${W} >= $${p.length})`; }
+        if (page.before) { p.push(page.before.when, page.before.id); q += ` AND (${W} < $${p.length - 1} OR (${W} = $${p.length - 1} AND ${I} < $${p.length}))`; }
+        if (page.closed) q += ` AND NOT ${OPEN_SQL}`;
+        p.push(page.limit); q += ` ORDER BY ${page.before ? '' : OPEN_SQL + ' DESC, '}${W} DESC, ${I} DESC LIMIT $${p.length}`;
       }
       return (await c.query(q, p)).rows.map(x => x.data);
     },
