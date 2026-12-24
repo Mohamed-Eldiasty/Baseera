@@ -22,7 +22,7 @@ B.drawGeofence = function (map, g, color = '#C9A227') {
 };
 const popup = d => { const p = B.pos(d.id) || {}, a = p.attributes || {}, s = B.status(d);
   return `<b>${esc(d.name)}</b><br>${esc(s.t)} — ${B.kmh(p.speed)} كم/س<br>السائق: ${esc(d.contact || '—')}<br>آخر تحديث: ${B.ago(d.lastUpdate)}
-  ${a.power !== undefined ? `<br>الجهد: ${B.n(a.power, 1)}V` : ''}${a.fuel !== undefined ? ` | وقود: ${B.n(a.fuel)}` : ''}
+  ${a.power !== undefined ? `<br>الجهد: ${B.n(a.power, 1)}V` : ''}${B.fuelText(a) ? ` | وقود: ${B.fuelText(a)}` : ''}
   <br><a href="#history?d=${d.id}">سجل المسار</a> · <a href="https://maps.google.com/?q=${p.latitude},${p.longitude}" target="_blank" rel="noopener">Google Maps</a>`; };
 
 /* ---------- Dashboard ---------- */
@@ -298,7 +298,7 @@ V.equipment = async function (el) {
     ${list.map(d => { const a = B.pos(d.id)?.attributes || {}, s = B.status(d);
       return `<tr><td><b>${esc(d.name)}</b><br><small>${esc(d.attributes?.customer || '')}</small></td><td>${esc(B.CATS[d.category])}</td><td><span class="dot ${s.k}"></span> ${s.t}</td>
       <td>${a.hours !== undefined ? B.n(a.hours / 3600e3) : '—'}</td><td>${a.totalDistance !== undefined ? B.n(a.totalDistance / 1000) : a.odometer !== undefined ? B.n(a.odometer / 1000) : '—'}</td>
-      <td>${a.fuel !== undefined ? B.n(a.fuel, 1) : '—'}</td><td>${a.power !== undefined ? `<span class="tag ${a.power < B.store.data.settings.lowVoltage ? 'bad' : 'ok'}">${B.n(a.power, 1)}V</span>` : '—'}</td>
+      <td>${B.fuelText(a) || '—'}</td><td>${a.power !== undefined ? `<span class="tag ${a.power < B.store.data.settings.lowVoltage ? 'bad' : 'ok'}">${B.n(a.power, 1)}V</span>` : '—'}</td>
       <td>${a.dtcs ? `<span class="tag warn">${esc(a.dtcs)}</span> <button type="button" class="btn sm ghost" data-wo="${d.id}" data-dtc="${esc(a.dtcs)}">أمر عمل</button>` : '—'}</td></tr>`; }).join('') || '<tr><td colspan="8" class="empty">لا توجد معدات ثقيلة (حدد نوع الوحدة: شاحنة، رافعة، معدة حفر…)</td></tr>'}</table></div></div>`;
   $('#eq-t').addEventListener('click', e => { if (e.target.dataset.wo) V.woForm({ deviceId: +e.target.dataset.wo, type: 'CM', desc: 'أكواد أعطال: ' + e.target.dataset.dtc }); });
 };
