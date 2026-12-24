@@ -44,7 +44,7 @@ V.dash = async function (el) {
     <section class="card"><h3>آخر التنبيهات (24 ساعة)</h3><div id="dash-ev">جارِ التحميل…</div></section>
   </div>`;
   V.pmTable(true).then(h => { const x = $('#dash-pm'); if (x) x.innerHTML = h; });
-  if (devs.length) B.api('/reports/events', { query: { deviceId: devs.map(d => d.id), from: new Date(Date.now() - 864e5).toISOString(), to: new Date().toISOString() } })
+  if (devs.length) B.apiMany('/reports/events', devs.map(d => d.id), { from: new Date(Date.now() - 864e5).toISOString(), to: new Date().toISOString() })
     .then(ev => { const x = $('#dash-ev'); if (!x) return; ev.sort((a, b) => b.eventTime.localeCompare(a.eventTime));
       x.innerHTML = ev.length ? `<table>${ev.slice(0, 10).map(e => `<tr><td>${esc(B.dev(e.deviceId)?.name || '')}</td><td>${esc(V.evText(e))}</td><td>${B.ago(e.eventTime)}</td></tr>`).join('')}</table>` : '<p class="ok">لا توجد تنبيهات</p>'; })
     .catch(() => { const x = $('#dash-ev'); if (x) x.textContent = 'تعذّر التحميل'; });
@@ -179,7 +179,7 @@ V.alerts = async function (el) {
     await B.refresh(); B.toast('تم حفظ أرقام واتساب ✅'); };
   let rows = [];
   const load = async () => { const days = +$('#ev-r').value; if (!B.state.devices.length) return $('#ev-l').innerHTML = '<div class="empty">لا توجد أجهزة</div>';
-    const ev = await B.api('/reports/events', { query: { deviceId: B.state.devices.map(d => d.id), from: new Date(Date.now() - days * 864e5).toISOString(), to: new Date().toISOString() } });
+    const ev = await B.apiMany('/reports/events', B.state.devices.map(d => d.id), { from: new Date(Date.now() - days * 864e5).toISOString(), to: new Date().toISOString() });
     ev.sort((a, b) => b.eventTime.localeCompare(a.eventTime));
     rows = ev.map(e => ({ 'الوقت': B.fmtDate(e.eventTime), 'المركبة': B.dev(e.deviceId)?.name || '', 'التنبيه': V.evText(e) }));
     $('#ev-l').innerHTML = ev.length ? `<div class="scroll"><table><tr><th>الوقت</th><th>المركبة</th><th>التنبيه</th></tr>${rows.slice(0, 300).map(r => `<tr><td>${r['الوقت']}</td><td>${esc(r['المركبة'])}</td><td>${esc(r['التنبيه'])}</td></tr>`).join('')}</table></div>` : '<div class="empty">لا توجد تنبيهات</div>'; };
@@ -397,8 +397,8 @@ V.reports = async function (el) {
     if (!(to > from)) return B.toast('تأكد من الفترة', 1);
     const devs = B.state.devices.filter(d => !c || d.attributes?.customer === c); if (!devs.length) return;
     $('#r-o').innerHTML = 'جارِ التحميل…';
-    const q = { deviceId: devs.map(d => d.id), from: from.toISOString(), to: to.toISOString() };
-    const [sum, ev] = await Promise.all([B.api('/reports/summary', { query: q }), B.api('/reports/events', { query: q }).catch(() => [])]);
+    const ids = devs.map(d => d.id), q = { from: from.toISOString(), to: to.toISOString() };
+    const [sum, ev] = await Promise.all([B.apiMany('/reports/summary', ids, q), B.apiMany('/reports/events', ids, q).catch(() => [])]);
     const days = Math.max(1, Math.round((to - from) / 864e5)), wh = +B.store.data.settings.workHours || 10;
     rows = sum.map(x => { const d = B.dev(x.deviceId), e = ev.filter(k => k.deviceId === x.deviceId);
       const over = e.filter(k => k.type === 'deviceOverspeed').length, harsh = e.filter(k => k.type === 'alarm' && /^hard/.test(k.attributes?.alarm || '')).length;
