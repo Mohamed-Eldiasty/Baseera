@@ -28,6 +28,21 @@ const checkTable = t => { if (!Object.hasOwn(REGISTRY, t)) throw new Error('unkn
 const columns = (t, o) => Object.keys(o).filter(k => Object.hasOwn(REGISTRY[t], k));
 
 // What membership() returns for someone who was taken out of a company: they only view, and belong to no company.
+/* Pages of records for the screens (review finding 2: one answer for everything outgrew Vercel's 4.5 MB limit).
+   A record's date is when it closed, opened or happened; open work orders and tickets and unpaid invoices always count as recent. */
+const WHEN_SQL = "COALESCE(data->>'closed', data->>'opened', data->>'date', data->>'createdAt', '')";
+const OPEN_SQL = "COALESCE(data->>'status' IN ('open','progress','waiting') OR data->>'paid' = 'false', false)";
+const whenOf = r => r.closed || r.opened || r.date || r.createdAt || '';
+const isOpen = r => ['open', 'progress', 'waiting'].includes(r.status) || r.paid === false;
+export function pageOf(list, page) {
+  if (!page) return list;
+  let out = list;
+  if (page.since) out = out.filter(r => isOpen(r) || whenOf(r) >= page.since);
+  if (page.before) out = out.filter(r => whenOf(r) < page.before);
+  const key = r => (page.before ? '' : isOpen(r) ? '1' : '0') + whenOf(r) + '\u0000' + (r.no || r.id || '');
+  return out.sort((a, b) => key(b).localeCompare(key(a))).slice(0, page.limit);
+}
+
 const FORMER = Object.freeze({ tenantId: null, role: 'viewer', status: 'active', name: null, members: [], former: true });
 // Days a tracking event is kept (EVENT_KEEP_DAYS, 7 to 3650, default 180).
 const keepDays = () => Math.min(3650, Math.max(7, Number(process.env.EVENT_KEEP_DAYS) || 180));
@@ -52,14 +67,19 @@ async function pgTransaction(actor, fn) {
     /* scope: undefined = everything; {devices:[ids]}, {owner:id} or {tenant:id, owners:[ids]} (company records or records of its members) = only those rows.
        {devices, within: tenantId or null}: the company's own rows (whatever vehicle they are for, so a company keeps its records
        after a device leaves it) plus rows of no company for those vehicles; never another company's rows. */
-    async all(col, scope) {
-      const q = 'SELECT data FROM business_records WHERE collection=$1';
-      const r = !scope ? await c.query(q, [col])
-        : scope.devices && 'within' in scope ? await c.query(q + ' AND ((tenant_id IS NULL AND device_id = ANY($2::bigint[])) OR tenant_id = $3)', [col, scope.devices, scope.within])
-        : scope.devices ? await c.query(q + ' AND device_id = ANY($2::bigint[])', [col, scope.devices])
-        : scope.tenant ? await c.query(q + ' AND (tenant_id=$2 OR owner_user_id = ANY($3::bigint[]))', [col, scope.tenant, scope.owners || []])
-        : await c.query(q + ' AND owner_user_id=$2', [col, scope.owner]);
-      return r.rows.map(x => x.data);
+    async all(col, scope, page) {
+      let q = 'SELECT data FROM business_records WHERE collection=$1';
+      const p = [col];
+      if (scope?.devices && 'within' in scope) { p.push(scope.devices, scope.within); q += ` AND ((tenant_id IS NULL AND device_id = ANY($${p.length - 1}::bigint[])) OR tenant_id = $${p.length})`; }
+      else if (scope?.devices) { p.push(scope.devices); q += ` AND device_id = ANY($${p.length}::bigint[])`; }
+      else if (scope?.tenant) { p.push(scope.tenant, scope.owners || []); q += ` AND (tenant_id=$${p.length - 1} OR owner_user_id = ANY($${p.length}::bigint[]))`; }
+      else if (scope) { p.push(scope.owner); q += ` AND owner_user_id=$${p.length}`; }
+      if (page) { // newest first, still-open records first; see pageOf() for the same rule in the file store
+        if (page.since) { p.push(page.since); q += ` AND (${OPEN_SQL} OR ${WHEN_SQL} >= $${p.length})`; }
+        if (page.before) { p.push(page.before); q += ` AND ${WHEN_SQL} < $${p.length}`; }
+        p.push(page.limit); q += ` ORDER BY ${page.before ? '' : OPEN_SQL + ' DESC, '}${WHEN_SQL} DESC, id DESC LIMIT $${p.length}`;
+      }
+      return (await c.query(q, p)).rows.map(x => x.data);
     },
     /* The company a record belongs to (null for none or no such record) */
     async tenantOf(col, id) { return (await c.query('SELECT tenant_id::int AS t FROM business_records WHERE collection=$1 AND id=$2', [col, id])).rows[0]?.t ?? null; },
@@ -193,7 +213,7 @@ function fileTransaction(actor, fn) {
     const out = await fn({
       get: async (c, id) => col(c)[id]?.data ?? null,
       tenantOf: async (c, id) => col(c)[id]?.tenant ?? null,
-      all: async (c, s) => Object.values(col(c)).filter(x => inScope(x, s)).map(x => x.data),
+      all: async (c, s, page) => pageOf(Object.values(col(c)).filter(x => inScope(x, s)).map(x => x.data), page),
       set: async (c, id, data, meta, before = null) => put(c, id, data, meta, before ? 'update' : 'create', before),
       add: async (c, id, data, meta, action = 'create') => { if (Object.hasOwn(col(c), id)) return false; put(c, id, data, meta, action, null); return true; },
       next: async n => { dirty = true; return db.counters[n] = (db.counters[n] || 0) + 1; },

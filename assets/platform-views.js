@@ -101,7 +101,7 @@ V.history = async function (el, params) {
     const id = +$('#h-d').value, from = new Date($('#h-f').value), to = new Date($('#h-t').value);
     if (!(to > from)) return B.toast('تأكد من الفترة', 1);
     $('#h-info').textContent = 'جارِ التحميل…';
-    try { pts = await B.api('/reports/route', { query: { deviceId: id, from: from.toISOString(), to: to.toISOString() } }); } catch (e) { return B.toast(e.message, 1); }
+    try { pts = await B.route(id, from, to); } catch (e) { return B.toast(e.message, 1); }
     clearInterval(timer); line?.remove(); mk?.remove();
     if (!pts.length) { $('#h-k').innerHTML = ''; $('#h-info').textContent = 'لا توجد بيانات في هذه الفترة'; $('#h-play').disabled = true; return; }
     let dist = 0, max = 0, stops = 0;
@@ -116,6 +116,18 @@ V.history = async function (el, params) {
     timer = setInterval(() => { if (!document.body.contains($('#h-map') || document.createElement('i')) || i >= pts.length - 1) { clearInterval(timer); timer = null; const b = $('#h-play'); if (b) b.textContent = '▶ تشغيل'; return; } setPos(Math.min(pts.length - 1, i + +$('#h-sp').value)); }, 250); };
   $('#h-r').oninput = e => setPos(+e.target.value);
   if (params.d) $('#h-go').click();
+};
+/* A vehicle's route for playback. Live data comes compact and thinned from /api/vehicles, because a busy week of full
+   Traccar positions is over Vercel's 4.5 MB limit (review finding 2). Demo mode keeps its own sample route. */
+B.route = async function (id, from, to) {
+  if (B.demo) return B.api('/reports/route', { query: { deviceId: id, from: from.toISOString(), to: to.toISOString() } });
+  const q = new URLSearchParams({ id, from: from.toISOString(), to: to.toISOString() });
+  const r = await fetch('/api/vehicles?' + q, { credentials: 'same-origin' }), j = await r.json().catch(() => ({}));
+  if (r.status === 401) { B.logout(true); throw new Error('انتهت الجلسة'); }
+  if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+  if (j.thinned) B.toast(`المسار فيه ${j.total} نقطة، معروض منها ${j.count} بالتساوي`);
+  // Same names as Traccar's route: speed in knots, fixTime
+  return j.points.map(([fixTime, latitude, longitude, kmh, course]) => ({ fixTime, latitude, longitude, speed: (kmh || 0) / 1.852, course }));
 };
 function hav(a, b) { const R = 6371, r = x => x * Math.PI / 180, dLa = r(b.latitude - a.latitude), dLo = r(b.longitude - a.longitude);
   const h = Math.sin(dLa / 2) ** 2 + Math.cos(r(a.latitude)) * Math.cos(r(b.latitude)) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); }

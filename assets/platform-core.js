@@ -18,7 +18,7 @@ B.isoLocal = d => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTi
    Screens edit B.store.data and call save(); save() works out what changed and sends just those records. */
 B.store = {
   LEGACY: 'bsr_data_v1', LISTS: ['workOrders', 'inspections', 'installs', 'tickets', 'invoices', 'leads'], SINGLES: ['settings', 'plans', 'customerPlans'],
-  data: null, mode: 'local', loaded: false, synced: new Map(), rev: 0, pulledAt: 0, flushing: null,
+  data: null, mode: 'local', loaded: false, synced: new Map(), rev: 0, pulledAt: 0, flushing: null, more: {}, older: {}, window: null,
   get remote() { return this.mode === 'remote'; },
   get key() { return B.demo ? 'bsr_data_demo' : this.LEGACY; },
   get pendingKey() { return 'bsr_pending_' + (B.state.user?.id ?? 0); },
@@ -35,8 +35,8 @@ B.store = {
     if (this.remote) this.LISTS.forEach(k => d[k].sort((a, b) => t(a).localeCompare(t(b)) || String(a.no || a.id).localeCompare(String(b.no || b.id))));
     return d;
   },
-  async request(body) {
-    const r = await fetch('/api/store', body ? { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { credentials: 'same-origin' });
+  async request(body, qs = '') {
+    const r = await fetch('/api/store' + qs, body ? { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { credentials: 'same-origin' });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(j.error || 'HTTP ' + r.status), { status: r.status });
     return j;
@@ -45,7 +45,7 @@ B.store = {
   async init() {
     this.mode = 'local'; this.loaded = true; this.synced = new Map(); this.rev++; this.data = this.defaults(this.read(this.key));
     if (B.demo) return;
-    this.mode = 'remote'; this.loaded = false; this.data = this.defaults({});
+    this.mode = 'remote'; this.loaded = false; this.data = this.defaults({}); this.more = {}; this.older = {};
     try { await this.pull(true); }
     catch (e) {
       if (e.message === 'store-not-configured' || e.status === 404) { this.mode = 'local'; this.loaded = true; this.data = this.defaults(this.read(this.key)); }
@@ -59,9 +59,24 @@ B.store = {
     if (this.loaded && this.changes().length) { await this.flush(); if (this.changes().length) return; }
     const rev = this.rev, d = await this.request();
     if (rev !== this.rev) return; // something was edited (or the user changed) while loading
+    // The server sends the last weeks and everything still open (review finding 2); pages of older records the user loaded stay in view.
+    this.more = d.more || {}; this.window = d.window || null;
+    for (const [c, list] of Object.entries(this.older)) { if (!Array.isArray(d[c])) continue; const have = new Set(d[c].map(r => r.no || r.id)); list.forEach(r => have.has(r.no || r.id) || d[c].push(r)); }
     this.data = this.defaults(d); this.synced = new Map(); this.each((c, id, r) => this.synced.set(c + ':' + id, JSON.stringify(r)));
     this.pulledAt = Date.now();
     if (!this.loaded) { this.loaded = true; this.applyPending(); }
+  },
+  /* Loads the next page of older records of one list (or of every list the server cut short). Resolves to how many were added. */
+  async loadMore(c) {
+    if (!this.remote) return 0;
+    if (!c) { let n = 0; for (const k of Object.keys(this.more)) n += await this.loadMore(k); return n; }
+    const when = r => r.closed || r.opened || r.date || r.createdAt || '';
+    const list = this.data[c] || [], oldest = list.map(when).filter(Boolean).sort()[0];
+    const p = await this.request(null, '?c=' + encodeURIComponent(c) + (oldest ? '&before=' + encodeURIComponent(oldest) : ''));
+    const have = new Set(list.map(r => r.no || r.id)), add = p.records.filter(r => !have.has(r.no || r.id));
+    (this.older[c] ??= []).push(...add); list.push(...add); add.forEach(r => this.synced.set(c + ':' + (r.no || r.id), JSON.stringify(r)));
+    if (p.more) this.more[c] = true; else delete this.more[c];
+    this.defaults(this.data); return add.length;
   },
   applyPending() { // edits that did not reach the server before the page was closed
     const p = this.read(this.pendingKey); if (!Array.isArray(p) || !p.length) return;
@@ -110,7 +125,8 @@ B.store = {
   },
   legacy() { const d = this.read(this.LEGACY); const n = d ? this.LISTS.reduce((s, k) => s + (d[k]?.length || 0), 0) : 0; return n ? { d, n } : null; },
   id: p => p + '-' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase(),
-  exportJson() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(this.data, null, 2)], { type: 'application/json' }));
+  exportJson() { if (Object.keys(this.more).length) B.toast('النسخة فيها السجلات المحمّلة على الشاشة بس. حمّل الأقدم الأول لو محتاجها كلها', 1);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(this.data, null, 2)], { type: 'application/json' }));
     a.download = 'baseera-backup-' + new Date().toISOString().slice(0, 10) + '.json'; a.click(); }
 };
 

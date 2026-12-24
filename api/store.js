@@ -1,5 +1,7 @@
 // Shared business data for the platform. The caller is identified by their Traccar session (HttpOnly cookie).
-//   GET  /api/store                      -> everything this user may see
+//   GET  /api/store[?days=31]            -> what this user may see: records of the last `days` days plus everything still open,
+//                                           newest first, within BUDGET bytes. `more` names collections that were cut short.
+//   GET  /api/store?c=workOrders&before=ISO -> the next page of one collection, older than `before` (loads only come this way)
 //   POST {op:'put', changes:[{c, r}]}    -> create / update records
 //   POST {op:'invoice', invoice}         -> issue an invoice (number assigned here)   [administrator]
 //   POST {op:'import', data}             -> add records from a backup, never overwrites [administrator]
@@ -10,6 +12,10 @@ import { roleOf, canWrite, canSeeInvoices, companyOf, blockedBy } from './_roles
 const FLEET = ['workOrders', 'inspections', 'installs', 'loads'];     // visible to whoever can see the vehicle
 const SINGLES = ['settings', 'plans', 'customerPlans'];      // administrator only
 const MAX_CHANGES = 200, MAX_IMPORT = 5000;
+// Vercel refuses an answer over 4.5 MB (review finding 2). Stay well under it, whatever the fleet size.
+const BUDGET = 3_000_000, PAGE = 2000, DAYS = 31, MAX_DAYS = 366;
+// What the screens read first: the order decides who keeps room when the budget runs out.
+const SCREEN_LISTS = ['workOrders', 'tickets', 'invoices', 'installs', 'inspections', 'leads'];
 
 class Bad extends Error { constructor(msg, code = 400) { super(msg); this.code = code; } }
 const str = (v, n) => String(v ?? '').trim().slice(0, n);
@@ -75,7 +81,7 @@ export default async function handler(req, res) {
     const why = blockedBy(m); if (why) throw new Bad(why, 403);
     const who = { me, admin, mine, co: companyOf(m), role: roleOf(me, m) };
 
-    if (req.method === 'GET') return res.status(200).json(await readAll(who));
+    if (req.method === 'GET') return res.status(200).json(req.query?.c ? await readPage(who, req.query) : await readAll(who, req.query || {}));
     if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
     if (!/^application\/json/i.test(req.headers['content-type'] || '')) throw new Bad('JSON only', 415);
     const b = await readBody(req);
@@ -92,18 +98,53 @@ export default async function handler(req, res) {
   }
 }
 
-const readAll = ({ me, admin, mine, co, role }) => transaction(me.id, async t => {
+// Who may read which rows of a collection (null = this user may not read it at all)
+function scopeFor(c, { me, admin, mine, co, role }) {
+  if (admin) return undefined;
   // A company sees fleet records of its vehicles that are its own or have no company; never another company's,
   // even for a vehicle it now has (a tracker that moved between companies).
-  const out = {}, scope = admin ? undefined : { devices: [...mine], within: co?.tenantId ?? null };
-  const own = admin ? undefined : co ? { tenant: co.tenantId, owners: co.members } : { owner: me.id };
-  for (const c of FLEET) out[c] = await t.all(c, scope);
-  out.tickets = await t.all('tickets', own);
-  out.invoices = canSeeInvoices(role) ? await t.all('invoices', own) : [];
-  out.leads = admin ? await t.all('leads') : [];
-  for (const k of SINGLES) out[k] = await t.get('config', k);
-  if (!admin) { const p = out.customerPlans?.[me.id]; out.customerPlans = p ? { [me.id]: p } : {}; }
+  if (FLEET.includes(c)) return { devices: [...mine], within: co?.tenantId ?? null };
+  if (c === 'invoices' && !canSeeInvoices(role)) return null;
+  if (c === 'leads') return null;
+  return co ? { tenant: co.tenantId, owners: co.members } : { owner: me.id };
+}
+// Adds records while they fit in the budget; returns how many did not fit.
+function fill(list, room) {
+  const out = []; let used = 0;
+  for (const r of list) { const n = JSON.stringify(r).length + 1; if (used + n > room.left) break; out.push(r); used += n; }
+  room.left -= used;
   return out;
+}
+
+const readAll = (who, q) => transaction(who.me.id, async t => {
+  const days = Math.min(MAX_DAYS, Math.max(1, Math.round(Number(q.days)) || DAYS));
+  const since = new Date(Date.now() - days * 864e5).toISOString();
+  const out = { window: { days, since } }, more = {}, room = { left: BUDGET };
+  for (const k of SINGLES) out[k] = await t.get('config', k);
+  if (!who.admin) { const p = out.customerPlans?.[who.me.id]; out.customerPlans = p ? { [who.me.id]: p } : {}; }
+  room.left -= JSON.stringify(out).length;
+  for (const c of SCREEN_LISTS) {
+    const scope = scopeFor(c, who);
+    if (scope === null) { out[c] = []; continue; }
+    const got = await t.all(c, scope, { since, limit: PAGE + 1 });
+    out[c] = fill(got.slice(0, PAGE), room);
+    if (got.length > out[c].length) more[c] = true;
+  }
+  out.loads = []; // loads are many and no screen lists them: analytics reads them on the server, the loads screen pages them
+  if (Object.keys(more).length) out.more = more;
+  return out;
+});
+
+// One page of one collection, newest first, older than `before` (or the newest if no `before`).
+const readPage = (who, q) => transaction(who.me.id, async t => {
+  const c = String(q.c);
+  if (![...SCREEN_LISTS, 'loads'].includes(c)) throw new Bad('unknown collection');
+  const scope = scopeFor(c, who);
+  if (scope === null) return { c, records: [], more: false };
+  const before = q.before ? date(q.before) : null;
+  const got = await t.all(c, scope, { before, limit: PAGE + 1 });
+  const records = fill(got.slice(0, PAGE), { left: BUDGET });
+  return { c, records, more: got.length > records.length };
 });
 
 async function put(changes, { me, admin, mine, co, role }) {

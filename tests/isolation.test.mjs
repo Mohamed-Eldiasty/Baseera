@@ -104,7 +104,7 @@ async function suite(t, env) {
     USERS[1].devices = [];
     const mine = await store(a);
     assert.deepEqual(mine.workOrders.map(x => x.id).sort(), ['WO-A1', 'WO-ADM']);
-    assert.deepEqual(mine.loads.map(x => x.id), ['L-A1']);
+    assert.deepEqual((await json(a, '/api/store?c=loads')).records.map(x => x.id), ['L-A1'], 'loads come by page');
     assert.equal((await put(a, [{ ...wo('WO-A1', 1, 960), r: { ...wo('WO-A1', 1, 960).r, desc: 'closed after the contract' } }])).status, 200, 'can still close it');
     assert.equal((await put(a, [wo('WO-A2', 1, 1)])).status, 403, 'no new records for a vehicle it no longer tracks');
     USERS[1].devices = [1];
