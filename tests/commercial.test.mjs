@@ -13,6 +13,13 @@ test('definitions: subscriptions and the billing run', () => {
   assert.deepEqual(['2026-01', '2026-02', '2026-04', '2025-12'].map(m => dueThisMonth(q, m)), [null, 'not a billing month for this cycle', null, 'starts later']);
   assert.equal(dueThisMonth({ ...q, cycle: 'monthly', trialEndsAt: '2026-01-20' }, '2026-01'), 'in trial');
   assert.equal(dueThisMonth({ ...q, status: 'suspended' }, '2026-01'), 'subscription suspended');
+  // Review finding 7: cycles count from the first month after the trial
+  const y = { id: 2, status: 'active', cycle: 'yearly', startDate: '2026-01-01', trialEndsAt: '2026-01-14', unitPrice: 40 };
+  assert.deepEqual(['2026-01', '2026-02', '2026-03', '2027-01', '2027-02'].map(m => dueThisMonth(y, m)),
+    ['in trial', null, 'not a billing month for this cycle', 'not a billing month for this cycle', null], 'first year billed in February 2026');
+  assert.deepEqual(['2026-02', '2026-04', '2026-05'].map(m => dueThisMonth({ ...y, cycle: 'quarterly' }, m)), [null, 'not a billing month for this cycle', null]);
+  assert.equal(dueThisMonth({ ...y, status: 'trial' }, '2026-01'), 'in trial');
+  assert.equal(dueThisMonth({ ...y, status: 'trial' }, '2026-02'), 'trial ended: switch it to active or cancel it', 'a forgotten trial is named in the billing run');
   assert.equal(dueThisMonth({ ...q, endDate: '2026-03-31' }, '2026-04'), 'ended');
   const tenant = { id: 7, name: 'Co', vatNo: '300000000000003' };
   const { invoice } = invoiceFor({ tenant, sub: q, plans: [], activeDevices: 3, month: '2026-04' });
@@ -117,3 +124,29 @@ async function suite(t, env) {
 test('commercial: JSON file', t => suite(t, {}));
 test('commercial: PostgreSQL', { skip: !process.env.TEST_DATABASE_URL && 'TEST_DATABASE_URL not set' }, async t =>
   suite(t, { DATABASE_URL: await freshDatabase(process.env.TEST_DATABASE_URL, 'baseera_commercial_test') }));
+
+// Review finding 6: with no price list saved nothing else held the billing run back, and three clicks at once issued a month up to three times.
+test('billing run: three clicks at the same moment issue each month once', { skip: !process.env.TEST_DATABASE_URL && 'TEST_DATABASE_URL not set' }, async () => {
+  const { default: pg } = await import('pg');
+  const url = await freshDatabase(process.env.TEST_DATABASE_URL, 'baseera_billing_race_test');
+  const traccar = await startTraccar(), s = await startBaseera({ TRACCAR_URL: 'http://127.0.0.1:' + traccar.port, DATABASE_URL: url });
+  const db = new pg.Client({ connectionString: url }); await db.connect();
+  try {
+    const admin = await s.login(1);
+    const ok = async (path, body) => { const r = await s.call(path, { cookie: admin, body }); assert.equal(r.status, 200, path + ' ' + r.text); return r.json; };
+    const imei = x => { let sum = 0; const d = x + '0'; for (let i = 0; i < 15; i++) { let v = +d[14 - i]; if (i % 2) { v *= 2; if (v > 9) v -= 9; } sum += v; } return x + ((10 - sum % 10) % 10); };
+    const T = (await ok('/api/tenants', { op: 'save', tenant: { name: 'Co' } })).id;
+    const asset = (await ok('/api/registry', { op: 'saveAsset', asset: { tenantId: T, name: 'T1' } })).asset;
+    const dev = (await ok('/api/registry', { op: 'saveDevice', device: { imei: imei('35000000000011'), model: 'FMC130' } })).device;
+    await ok('/api/registry', { op: 'move', deviceId: dev.id, to: 'assigned', tenantId: T });
+    await ok('/api/registry', { op: 'move', deviceId: dev.id, to: 'installed', assetId: asset.id });
+    await db.query('UPDATE devices SET traccar_id=1 WHERE id=$1', [dev.id]);
+    await ok('/api/registry', { op: 'move', deviceId: dev.id, to: 'active' });
+    await ok('/api/accounts', { op: 'saveSubscription', subscription: { tenantId: T, cycle: 'monthly', status: 'active', unitPrice: 100, startDate: '2026-01-01' } });
+    const months = Array.from({ length: 12 }, (_, i) => `2027-${String(i + 1).padStart(2, '0')}`);
+    for (const m of months) await Promise.all([1, 2, 3].map(() => ok('/api/accounts', { op: 'billIssue', month: m })));
+    const twice = (await db.query("SELECT data->>'month' m FROM business_records WHERE collection='invoices' GROUP BY 1 HAVING count(*) > 1")).rows;
+    assert.deepEqual(twice, [], 'no month billed more than once');
+    assert.equal((await db.query("SELECT count(*)::int n FROM business_records WHERE collection='invoices'")).rows[0].n, 12);
+  } finally { await db.end(); s.stop(); traccar.close(); }
+});
