@@ -341,12 +341,13 @@ V.woForm = function (w = {}) {
     <label>المسؤول<input name="assignee" value="${esc(w.assignee || '')}"></label>
     <label>تاريخ الفتح<input type="datetime-local" name="opened" value="${B.isoLocal(w.opened || Date.now())}"></label>
     <label>تاريخ الإغلاق<input type="datetime-local" name="closed" value="${w.closed ? B.isoLocal(w.closed) : ''}"></label>
-    <label>ساعات التوقف<input type="number" step="0.5" min="0" name="downtimeH" value="${w.downtimeH ?? 0}"></label>
-    <label>التكلفة (ر.س)<input type="number" step="1" min="0" name="cost" value="${w.cost ?? 0}"></label></div>
+    <label>ساعات التوقف<input type="number" step="0.5" min="0" name="downtimeH" value="${w.downtimeH ?? ''}" placeholder="اتركها فاضية لو غير معروفة"></label>
+    <label>التكلفة (ر.س)<input type="number" step="1" min="0" name="cost" value="${w.cost ?? ''}" placeholder="اتركها فاضية لو غير معروفة"></label></div>
+    <p class="muted small">الحقل الفاضي يفضل «ناقص بيانات» في التقارير، ولا يُحسب صفراً.</p>
     <label>الوصف<textarea name="desc" rows="3">${esc(w.desc || '')}</textarea></label>`, async f => {
     const o = { id: w.id, deviceId: +f.get('deviceId'), type: f.get('type'), status: f.get('status'), assignee: f.get('assignee'), opened: new Date(f.get('opened') || Date.now()).toISOString(),
       closed: f.get('closed') ? new Date(f.get('closed')).toISOString() : (f.get('status') === 'closed' ? new Date().toISOString() : null),
-      downtimeH: Math.max(0, +f.get('downtimeH') || 0), cost: Math.max(0, +f.get('cost') || 0), desc: f.get('desc') };
+      downtimeH: B.optNum(f.get('downtimeH')), cost: B.optNum(f.get('cost')), desc: f.get('desc') };
     if (isNew) { o.id = B.store.id('WO'); B.store.data.workOrders.push(o); } else Object.assign(B.store.data.workOrders.find(x => x.id === w.id), o);
     if (await B.store.save()) B.toast('تم حفظ أمر العمل ✅'); if (location.hash.startsWith('#maintenance')) V.maintenance($('#view'));
   });
@@ -356,24 +357,28 @@ V.maintenance = async function (el) {
   const D = B.store.data, WO = { PM: 'وقائية', CM: 'تصحيحية', BD: 'عطل', INS: 'فحص' }, ST = { open: 'مفتوح', progress: 'قيد التنفيذ', waiting: 'بانتظار قطع', closed: 'مغلق' };
   const since = Date.now() - 30 * 864e5, periodH = 30 * 24;
   const rel = B.state.devices.map(d => { const w = D.workOrders.filter(x => x.deviceId === d.id && new Date(x.opened) >= since);
-    const fails = w.filter(x => x.type === 'BD' || x.type === 'CM').length, down = w.reduce((s, x) => s + (+x.downtimeH || 0), 0);
-    return { d, fails, down, avail: Math.max(0, (periodH - down) / periodH * 100), mtbf: fails ? (periodH - down) / fails : null, mttr: fails ? down / fails : null, cost: w.reduce((s, x) => s + (+x.cost || 0), 0) }; });
-  const fleetAvail = rel.length ? rel.reduce((s, r) => s + r.avail, 0) / rel.length : 0;
+    const f = w.filter(x => x.type === 'BD' || x.type === 'CM'), fails = f.length, has = x => B.optNum(x.downtimeH) !== null;
+    const missing = w.filter(x => !has(x)).length, failsNoHours = f.filter(x => !has(x)).length, down = w.reduce((s, x) => s + (B.optNum(x.downtimeH) || 0), 0);
+    const avail = missing ? null : Math.max(0, (periodH - Math.min(periodH, down)) / periodH * 100);
+    return { d, fails, down, missing, failsNoHours, avail, mtbf: fails && !missing ? (periodH - Math.min(periodH, down)) / fails : null, mttr: fails && !failsNoHours ? down / fails : null, cost: w.reduce((s, x) => s + (B.optNum(x.cost) || 0), 0) }; });
+  // Fleet availability uses only vehicles whose downtime is fully entered; the rest are counted, not guessed.
+  const known = rel.filter(r => r.avail !== null), fleetAvail = known.length ? known.reduce((s, r) => s + r.avail, 0) / known.length : null;
+  const noHours = rel.reduce((s, r) => s + r.failsNoHours, 0), MISSING = '<span class="tag warn">ناقص بيانات</span>';
   el.innerHTML = `<div class="tabs" role="tablist">${[['pm', 'خطط الصيانة الوقائية'], ['wo', 'أوامر العمل'], ['ins', 'الفحص اليومي'], ['rel', 'الاعتمادية (30 يوم)']].map(([k, t], i) => `<button type="button" role="tab" class="tab ${i ? '' : 'on'}" data-t="${k}">${t}</button>`).join('')}</div>
   <div class="tp" data-p="pm"><div class="card"><div class="toolbar"><button type="button" class="btn" id="pm-new">+ خطة صيانة</button></div><div id="pm-t">جارِ الحساب…</div></div></div>
   <div class="tp" data-p="wo" hidden><div class="card"><div class="toolbar"><button type="button" class="btn" id="wo-new">+ أمر عمل</button><button type="button" class="btn ghost" id="wo-x">تصدير Excel</button></div><div class="scroll"><table id="wo-t">
     <tr><th>الرقم</th><th>المركبة</th><th>النوع</th><th>الحالة</th><th>الفتح</th><th>التوقف (س)</th><th>التكلفة</th><th>الوصف</th></tr>
-    ${B.scoped('workOrders').slice().reverse().map(w => `<tr data-id="${w.id}" class="click"><td class="mono">${w.id}</td><td>${esc(B.dev(w.deviceId)?.name || '')}</td><td>${WO[w.type]}</td><td><span class="tag ${w.status === 'closed' ? 'ok' : 'warn'}">${ST[w.status]}</span></td><td>${B.fmtDay(w.opened)}</td><td>${w.downtimeH}</td><td>${B.n(w.cost)}</td><td>${esc((w.desc || '').slice(0, 60))}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">لا توجد أوامر عمل</td></tr>'}</table></div></div></div>
+    ${B.scoped('workOrders').slice().reverse().map(w => `<tr data-id="${w.id}" class="click"><td class="mono">${w.id}</td><td>${esc(B.dev(w.deviceId)?.name || '')}</td><td>${WO[w.type]}</td><td><span class="tag ${w.status === 'closed' ? 'ok' : 'warn'}">${ST[w.status]}</span></td><td>${B.fmtDay(w.opened)}</td><td>${w.downtimeH ?? '—'}</td><td>${w.cost == null ? '—' : B.n(w.cost)}</td><td>${esc((w.desc || '').slice(0, 60))}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">لا توجد أوامر عمل</td></tr>'}</table></div></div></div>
   <div class="tp" data-p="ins" hidden><div class="grid2"><section class="card"><h3>فحص يومي جديد</h3><form id="in-f"><label>المركبة<select name="d" required>${B.devOptions()}</select></label><label>الفاحص<input name="by" required></label>
     <table><tr><th>البند</th><th>سليم</th><th>به ملاحظة</th></tr>${INSPECT.map((c, i) => `<tr><td>${c}</td><td><input type="radio" name="i${i}" value="1" checked aria-label="سليم"></td><td><input type="radio" name="i${i}" value="0" aria-label="به ملاحظة"></td></tr>`).join('')}</table>
     <label>ملاحظات<textarea name="n" rows="2"></textarea></label><button class="btn" type="submit">حفظ الفحص</button></form></section>
     <section class="card"><h3>سجل الفحوصات</h3><div class="scroll"><table><tr><th>التاريخ</th><th>المركبة</th><th>النتيجة</th><th>الفاحص</th></tr>${B.scoped('inspections').slice(-30).reverse().map(x => `<tr><td>${B.fmtDate(x.date)}</td><td>${esc(B.dev(x.deviceId)?.name || '')}</td><td><span class="tag ${x.fails ? 'bad' : 'ok'}">${x.fails ? x.fails + ' ملاحظة' : 'سليم'}</span></td><td>${esc(x.by)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">لا يوجد</td></tr>'}</table></div></section></div></div>
-  <div class="tp" data-p="rel" hidden><div class="kpis small"><div class="kpi"><div class="v">${B.n(fleetAvail, 1)}%</div><div class="t">متوسط الإتاحة</div></div>
-    <div class="kpi"><div class="v">${rel.reduce((s, r) => s + r.fails, 0)}</div><div class="t">الأعطال</div></div><div class="kpi"><div class="v">${B.n(rel.reduce((s, r) => s + r.down, 0), 1)}</div><div class="t">ساعات التوقف</div></div>
+  <div class="tp" data-p="rel" hidden><div class="kpis small"><div class="kpi"><div class="v">${fleetAvail === null ? MISSING : B.n(fleetAvail, 1) + '%'}</div><div class="t">متوسط الإتاحة${known.length < rel.length ? ` (${known.length} من ${rel.length} مركبة)` : ''}</div></div>
+    <div class="kpi"><div class="v">${rel.reduce((s, r) => s + r.fails, 0)}</div><div class="t">الأعطال${noHours ? ` · ${noHours} من غير ساعات` : ''}</div></div><div class="kpi"><div class="v">${B.n(rel.reduce((s, r) => s + r.down, 0), 1)}</div><div class="t">ساعات التوقف</div></div>
     <div class="kpi"><div class="v">${B.n(rel.reduce((s, r) => s + r.cost, 0))}</div><div class="t">تكلفة الصيانة (ر.س)</div></div></div>
-    <div class="card"><p class="muted">الإتاحة = (ساعات الفترة − ساعات التوقف) ÷ ساعات الفترة. MTBF = ساعات الإتاحة ÷ عدد الأعطال. MTTR = ساعات التوقف ÷ عدد الأعطال. المصدر: أوامر العمل من نوع "عطل" و"تصحيحية".</p>
-    <div class="scroll"><table><tr><th>المركبة</th><th>الأعطال</th><th>التوقف (س)</th><th>الإتاحة</th><th>MTBF (س)</th><th>MTTR (س)</th><th>التكلفة</th></tr>${rel.sort((a, b) => a.avail - b.avail).map(r => `<tr><td>${esc(r.d.name)}</td><td>${r.fails}</td><td>${B.n(r.down, 1)}</td>
-    <td><span class="tag ${r.avail < 90 ? 'bad' : r.avail < 95 ? 'warn' : 'ok'}">${B.n(r.avail, 1)}%</span></td><td>${r.mtbf === null ? '—' : B.n(r.mtbf)}</td><td>${r.mttr === null ? '—' : B.n(r.mttr, 1)}</td><td>${B.n(r.cost)}</td></tr>`).join('')}</table></div></div></div>`;
+    <div class="card"><p class="muted">أمر العمل اللي ساعات توقفه فاضية بيخلي الإتاحة وMTBF للمركبة «ناقص بيانات»، والعطل من غير ساعات بيخلي MTTR «ناقص بيانات». الإتاحة = (ساعات الفترة − ساعات التوقف) ÷ ساعات الفترة. MTBF = ساعات الإتاحة ÷ عدد الأعطال. MTTR = ساعات التوقف ÷ عدد الأعطال. المصدر: أوامر العمل من نوع "عطل" و"تصحيحية".</p>
+    <div class="scroll"><table><tr><th>المركبة</th><th>الأعطال</th><th>التوقف (س)</th><th>الإتاحة</th><th>MTBF (س)</th><th>MTTR (س)</th><th>التكلفة</th></tr>${rel.sort((a, b) => (a.avail ?? -1) - (b.avail ?? -1)).map(r => `<tr><td>${esc(r.d.name)}</td><td>${r.fails}${r.failsNoHours ? ` <span class="muted">(${r.failsNoHours} من غير ساعات)</span>` : ''}</td><td>${B.n(r.down, 1)}${r.missing ? ' +؟' : ''}</td>
+    <td>${r.avail === null ? MISSING : `<span class="tag ${r.avail < 90 ? 'bad' : r.avail < 95 ? 'warn' : 'ok'}">${B.n(r.avail, 1)}%</span>`}</td><td>${r.mtbf === null ? (r.fails && r.missing ? MISSING : '—') : B.n(r.mtbf)}</td><td>${r.mttr === null ? (r.failsNoHours ? MISSING : '—') : B.n(r.mttr, 1)}</td><td>${B.n(r.cost)}</td></tr>`).join('')}</table></div></div></div>`;
   $$('.tab', el).forEach(b => b.onclick = () => { $$('.tab', el).forEach(x => x.classList.toggle('on', x === b)); $$('.tp', el).forEach(p => p.hidden = p.dataset.p !== b.dataset.t); });
   V.pmTable(false).then(h => { const x = $('#pm-t'); if (x) x.innerHTML = h; });
   $('#pm-t').addEventListener('click', e => { if (e.target.dataset.wo) V.woForm({ deviceId: +e.target.dataset.wo, type: 'PM', desc: e.target.dataset.pm }); });

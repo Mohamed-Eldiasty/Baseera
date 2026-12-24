@@ -2,7 +2,7 @@
 // Run with: npm test   and   TEST_DATABASE_URL=postgres://... npm test   (creates and replaces a database named baseera_analytics_test)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { basisHours, reliability, utilization, productivity, engineState } from '../api/_analytics.js';
+import { basisHours, reliability, utilization, productivity, engineState, fleetTotals } from '../api/_analytics.js';
 import { startTraccar, startBaseera, freshDatabase } from './helpers.mjs';
 
 const P = { fromMs: Date.parse('2026-12-01T00:00:00Z'), toMs: Date.parse('2026-12-31T00:00:00Z') };
@@ -25,11 +25,30 @@ test('definitions: utilization, fuel and productivity never fill in missing data
   assert.deepEqual([n.engineHours, n.utilization, n.fuelL, n.reason], [null, null, null, 'engine hours not reported']);
   assert.equal(utilization(null, 720).reason, 'no report');
   const loads = [{ date: '2026-12-05T00:00:00Z', tonnage: 40, trips: 1 }, { date: '2026-12-06T00:00:00Z', tonnage: 60, trips: 2 }, { date: '2027-01-02T00:00:00Z', tonnage: 99, trips: 1 }];
-  assert.deepEqual(productivity(loads, P, 50, 30), { tonnage: 100, trips: 3, tonnagePerTrip: 33.33, targetTonnage: 1500, percent: 6.7, reason: null });
+  assert.deepEqual(productivity(loads, P, 50, 30), { loads: 2, loadsWithoutTonnage: 0, tonnage: 100, trips: 3, tonnagePerTrip: 33.33, targetTonnage: 1500, percent: 6.7, reason: null });
   assert.deepEqual([productivity(loads, P, null, 30).percent, productivity(loads, P, null, 30).reason], [null, 'no tonnage target for this vehicle']);
   const e = engineState({ signals: { coolantTemp: { value: 110, quality: 'ok' }, fuelLevel: { value: 140, quality: 'out_of_range' } }, faults: [] }, 105);
   assert.deepEqual([e.overheating, e.badSignals], [true, ['fuelLevel']]);
   assert.equal(engineState(null, 105).coolantTemp, null);
+});
+
+// Finding 10 of the launch review: a figure nobody entered is missing, never 0 or 100%.
+test('a breakdown with no downtime hours, or a vehicle with no loads, shows as missing, not 100% or 0%', () => {
+  const r = reliability([wo('BD', '2026-12-02T08:00:00Z', null), wo('BD', '2026-12-03T08:00:00Z', 4), wo('PM', '2026-12-04T08:00:00Z', 2)], P, 720);
+  assert.deepEqual([r.failures, r.failuresWithoutHours, r.missingHours, r.availability, r.mtbfH, r.mttrH], [2, 1, 1, null, null, null]);
+  assert.match(r.reason, /missing on 1/);
+  const pm = reliability([wo('PM', '2026-12-04T08:00:00Z', ''), wo('BD', '2026-12-03T08:00:00Z', 4)], P, 720);
+  assert.deepEqual([pm.availability, pm.mtbfH, pm.mttrH], [null, null, 4], 'MTTR is known when every failure has hours');
+  const cost = reliability([wo('CM', '2026-12-02T08:00:00Z', 1, { cost: null })], P, 720);
+  assert.deepEqual([cost.cost, cost.missingCost], [0, 1]);
+  const none = productivity([], P, 50, 30);
+  assert.deepEqual([none.tonnage, none.percent, none.reason], [null, null, 'no load records in the period']);
+  const gap = productivity([{ date: '2026-12-05T00:00:00Z', tonnage: null, trips: 1 }, { date: '2026-12-06T00:00:00Z', tonnage: 30, trips: 1 }], P, 50, 30);
+  assert.deepEqual([gap.loadsWithoutTonnage, gap.tonnage, gap.percent, gap.tonnagePerTrip], [1, 30, null, null]);
+  const row = (rel, prod) => ({ basisHours: 720, reliability: { cost: 0, missingCost: 0, ...rel }, utilization: { engineHours: null }, productivity: prod, engine: { faults: [] } });
+  const fleet = fleetTotals([row(r, none), row(reliability([wo('BD', '2026-12-02T08:00:00Z', 72)], P, 720), productivity([{ date: '2026-12-05T00:00:00Z', tonnage: 150, trips: 1 }], P, 50, 30))]);
+  assert.deepEqual([fleet.availability, fleet.vehiclesWithDowntimeHours, fleet.failures, fleet.failuresWithoutHours, fleet.mttrH, fleet.productivity, fleet.vehiclesWithTarget],
+    [90, 1, 3, 1, 72, 10, 1], 'fleet figures use only vehicles whose figure is known, and say how many');
 });
 
 async function suite(t, env) {
@@ -87,7 +106,23 @@ async function suite(t, env) {
     traccar.broken = true; const p = (await report(a)).json; traccar.broken = false;
     assert.equal(p.partial, true); assert.equal(p.vehicles[0].reliability.failures, 1, 'store figures still come back');
   });
+  await t.test('a work order saved with empty hours stays empty and the report says it is missing', async () => {
+    const r0 = (await report(admin)).json, v2 = r0.vehicles.find(v => v.deviceId === 2);
+    assert.deepEqual([v2.productivity.percent, v2.productivity.tonnage], [null, null]);
+    assert.equal((await put(a, { c: 'workOrders', r: { id: 'WO-9', deviceId: 1, type: 'BD', status: 'open', opened: '2026-12-08T08:00:00Z', downtimeH: '', cost: '', desc: 'x' } })).status, 200);
+    const r = (await report(a)).json, v = r.vehicles[0];
+    assert.deepEqual([v.reliability.failures, v.reliability.failuresWithoutHours, v.reliability.availability, v.reliability.mtbfH, v.reliability.mttrH, v.reliability.missingCost, v.reliability.cost],
+      [2, 1, null, null, null, 1, 1000]);
+    assert.deepEqual([r.fleet.availability, r.fleet.failuresWithoutHours, r.fleet.workOrdersWithoutCost], [null, 1, 1]);
+  });
 }
 test('analytics: JSON file', t => suite(t, {}));
 test('analytics: PostgreSQL', { skip: !process.env.TEST_DATABASE_URL && 'TEST_DATABASE_URL not set' }, async t =>
   suite(t, { DATABASE_URL: await freshDatabase(process.env.TEST_DATABASE_URL, 'baseera_analytics_test') }));
+test('screens: the maintenance screen keeps empty hours and cost empty and says «ناقص بيانات»', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const views = await readFile(new URL('../assets/platform-views.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(views, /\+x\.downtimeH \|\| 0|\+f\.get\('downtimeH'\) \|\| 0|w\.downtimeH \?\? 0/, 'no empty hours turned into 0');
+  assert.match(views, /ناقص بيانات/);
+  assert.match(views, /من غير ساعات/, 'the count of breakdowns without hours is shown');
+});
