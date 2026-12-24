@@ -91,3 +91,11 @@ test('live fuel shows only what the devices sent: no consumption, tank size or l
   assert.match(f, /r\.cap==null\?'—':num\(r\.cap\)/);
   assert.match(f, /demoF\?num\(tot\)/);
 });
+
+test('live mode reads the signed-in company first and falls back to the staff key only when nobody is signed in', () => {
+  const f = app.slice(app.indexOf('function liveRefresh(){'), app.indexOf('function whoAmI('));
+  assert.match(f, /fetch\(VEH,\{credentials:'same-origin'/);
+  assert.match(f, /if\(r\.status===401\)\{S\.via=null;S\.user=null;return keyRefresh\(\)\}/);
+  assert.match(app, /var VEH='api\/vehicles',SESS='api\/traccar\?p=%2Fsession';/);
+  assert.doesNotMatch(app.slice(app.indexOf('function signIn('), app.indexOf('function signOut(')), /sessionStorage|localStorage|ss\(/, 'the password is never kept');
+});
