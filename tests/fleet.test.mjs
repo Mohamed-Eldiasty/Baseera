@@ -77,6 +77,25 @@ test('/api/fleet says when Traccar refuses the sign-in or answers with an error'
   status = 200;
 });
 
+// The modern platform reads either feed: /api/fleet with the staff key, or /api/vehicles once a user signs in.
+// app.html turns a vehicle from /api/vehicles into the same fields, so the screens show the same readings either way.
+test('a signed-in vehicle (api/vehicles) reaches the screens with the same readings as /api/fleet', async () => {
+  const { readFileSync } = await import('node:fs'), vm = await import('node:vm');
+  const { vehicleFrom } = await import('../api/_tracking.js');
+  const app = readFileSync(new URL('../app.html', import.meta.url), 'utf8');
+  const code = app.slice(app.indexOf('/* One sign-in.'), app.indexOf('function liveDone('));
+  const ctx = { S: {} }; vm.createContext(ctx); vm.runInContext(code + ';this.fromVehicle=fromVehicle;', ctx);
+  const unit = (await call({ TRACCAR_TOKEN: 'tok' })).body.units.find(u => u.id === 1);
+  const mine = ctx.fromVehicle(JSON.parse(JSON.stringify({ ...vehicleFrom({ id: 1, name: 'T1', uniqueId: '350000000000014', status: 'online', lastUpdate: now }, POS), weight: { status: 'calibration_required' } })));
+  for (const k of ['id', 'name', 'imei', 'status', 'lat', 'lon', 'valid', 'fixTime', 'sat', 'ignition', 'motion', 'power', 'battery', 'io9', 'sensorVoltage',
+    'fuelLevel', 'fuelLitres', 'in1', 'out1', 'odometerKm', 'hours']) assert.deepEqual(mine[k], unit[k], k);
+  assert.equal(Math.round(mine.speedKmh), Math.round(unit.speedKmh));
+  assert.equal(mine.attributes.io999, 5, 'unknown readings are kept');
+  assert.deepEqual(mine.weight, { status: 'calibration_required' });
+  const none = ctx.fromVehicle(JSON.parse(JSON.stringify(vehicleFrom({ id: 2, name: 'T2', status: 'offline' }, null))));
+  assert.deepEqual([none.status, none.fixTime, none.lat, none.io9, none.power, none.ignition], ['unknown', null, null, null, null, null], 'nothing is made up for a device with no position');
+});
+
 test('/api/fleet reads io9 from adc1 in volts when a device model is set in Traccar (review finding 41)', async () => {
   const before = POS.attributes;
   POS.attributes = { ...before, adc1: 2.965 }; delete POS.attributes.io9;

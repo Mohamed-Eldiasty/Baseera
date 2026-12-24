@@ -773,7 +773,7 @@ table.cmp td:nth-child(3){color:var(--mut)}
     $$(".subtab").forEach(function(t){t.classList.toggle("on",t.dataset.p===pSub);t.setAttribute("aria-selected",t.dataset.p===pSub)});
     $("#p-title").textContent=pSub==="live"?"بصيرة · التتبع المباشر":"بصيرة · المنصة";
     var fr=$("#p-frame");
-    if(!pLoaded){pLoaded=true;fr.addEventListener("load",applySub);fr.src="/app.html";}
+    if(!pLoaded){pLoaded=true;fr.addEventListener("load",applySub,{once:true});fr.src="/app.html";}
     else applySub();
   }
   window.DTSITE={theme:function(t){if(html.getAttribute("data-theme")!==t)setTheme(t,true)},lang:function(l){if(html.lang!==l)setLang(l,true)}};

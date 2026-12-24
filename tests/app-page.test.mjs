@@ -97,6 +97,116 @@ test('live fuel shows only what the devices sent: no consumption, tank size or l
   assert.match(f, /demoF\?num\(tot\)/);
 });
 
+// The sign-in block of app.html run on its own, with fetch, the key route and the page around it stubbed.
+function signInBlock({ key = '', keymode = null, owner = null } = {}) {
+  const code = app.slice(app.indexOf('/* One sign-in.'), app.indexOf('function mergeLive('));
+  const store = new Map(Object.entries({ 'dtp-keymode': keymode, 'dtp-owner': owner, 'dtp-key': key || null }).filter(([, v]) => v != null));
+  const calls = { fetch: [], keyApi: 0, merged: [], reloads: 0, went: [] };
+  let next = [];
+  const ctx = {
+    S: { source: 'live', key, view: 'map' }, PAGE_OWNER: owner, Date, JSON, Promise, Error, String, Number, isFinite, encodeURIComponent,
+    ss: (k, v) => { if (v === undefined) return store.get(k) ?? null; if (v === null) store.delete(k); else store.set(k, v); },
+    T: (a, b) => b, go: v => calls.went.push(v), units: [], byId: {}, events: [],
+    clearMap() {}, refreshAll() {}, badgeSrc() {}, rSettings() {}, geoCheck() {},
+    location: { reload: () => { calls.reloads++; } },
+    mergeLive: list => { calls.merged.push(list.map(d => d.name)); ctx.units = list.map(d => ({ id: 'L' + d.id })); },
+    api: () => { calls.keyApi++; return Promise.resolve({ units: [{ id: 9, name: 'EVERY-COMPANY' }] }); },
+    fetch: (url, opt) => { calls.fetch.push(url + ' ' + ((opt && opt.method) || 'GET')); const f = next.shift(); return f ? f(url, opt) : Promise.reject(new TypeError('Failed to fetch')); },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(code + ';this.liveRefresh=liveRefresh;this.signIn=signIn;this.signOut=signOut;this.newGen=newGen;this.vehRoute=vehRoute;', ctx);
+  const reply = (status, body) => () => Promise.resolve({ status, ok: status >= 200 && status < 300, json: () => Promise.resolve(body) });
+  return { ctx, calls, store, queue: f => next.push(f), reply };
+}
+const alpha = { account: { id: 2 }, vehicles: [{ id: 1, name: 'ALPHA-1', connection: 'online' }] };
+
+test('a signed-in account never falls back to the staff key: not on a dropped request, not when its session ends (review finding 47)', async () => {
+  const t = signInBlock({ key: 'staff-key', owner: 'u2' });
+  t.queue(t.reply(200, alpha));
+  await t.ctx.liveRefresh();
+  assert.deepEqual(t.calls.merged, [['ALPHA-1']]);
+  await t.ctx.liveRefresh();   // the network drops this one
+  assert.equal(t.calls.keyApi, 0, 'the key is not used');
+  assert.equal(t.ctx.units.length, 1, 'the last readings of this account stay on screen');
+  assert.match(t.ctx.S.connMsg, /Server unreachable/);
+  t.queue(t.reply(401, {}));
+  await t.ctx.liveRefresh();   // the session ended on the server
+  assert.equal(t.calls.keyApi, 0, 'still not the key');
+  assert.equal(t.ctx.units.length, 0, 'the vehicles are cleared');
+  assert.equal(t.calls.reloads, 1, 'the page reloads under nobody, so nothing of the account stays in memory');
+  assert.equal(t.store.get('dtp-owner'), 'none');
+  const k = signInBlock({ key: 'staff-key', keymode: '1', owner: 'staff' });
+  await k.ctx.liveRefresh();
+  assert.equal(k.calls.keyApi, 1, 'the key is used once staff chose it');
+  assert.deepEqual(k.calls.fetch, [], 'and then the account route is not asked');
+});
+
+test('signing in clears the staff key from the tab and never keeps the password', async () => {
+  const t = signInBlock({ key: 'staff-key', keymode: '1', owner: 'staff' });
+  t.queue(t.reply(200, { id: 3, name: 'B', email: 'b@sample.test' }));
+  await t.ctx.signIn('b@sample.test', 'pw-sample');
+  assert.equal(t.ctx.S.key, ''); assert.equal(t.store.has('dtp-key'), false); assert.equal(t.store.has('dtp-keymode'), false);
+  assert.equal([...t.store.values()].some(v => String(v).includes('pw-sample')), false, 'the password is never kept');
+  assert.doesNotMatch(app.slice(app.indexOf('function signIn('), app.indexOf('function signOut(')), /localStorage|sessionStorage|ss\([^)]*password/);
+});
+
+test('a late reply for the previous account, or for live mode after switching to the simulation, is thrown away (review findings 48 and 56)', async () => {
+  const t = signInBlock({ owner: 'u2' });
+  let release; t.queue(() => new Promise(r => { release = r; }));
+  const pending = t.ctx.liveRefresh();
+  t.ctx.newGen();   // someone signs out or in while Alpha's reply is on its way
+  release({ status: 200, ok: true, json: () => Promise.resolve(alpha) });
+  await pending;
+  assert.deepEqual(t.calls.merged, [], "Alpha's vehicles never reach the next account");
+  const k = signInBlock({ key: 'staff-key', keymode: '1', owner: 'staff' });
+  let done; k.ctx.api = () => new Promise(r => { done = r; });
+  const p2 = k.ctx.liveRefresh(); k.ctx.newGen(); done({ units: [{ id: 9, name: 'EVERY-COMPANY' }] }); await p2;
+  assert.deepEqual(k.calls.merged, [], 'the same for a late reply on the staff key');
+  const d = signInBlock({ owner: 'u2' });
+  let back; d.queue(() => new Promise(r => { back = r; }));
+  const p3 = d.ctx.liveRefresh(); d.ctx.S.source = 'demo';   // back to the simulation before the reply lands
+  back({ status: 200, ok: true, json: () => Promise.resolve(alpha) }); await p3;
+  assert.deepEqual(d.calls.merged, [], 'a late live reply never lands in the simulation (review finding 56)');
+  assert.match(app, /S\.source=s;saveSet\(\);newGen\(\);/, 'switching source starts a new generation');
+});
+
+test('another account signing in from a second tab reloads this tab under that account (review finding 53)', async () => {
+  const t = signInBlock({ owner: 'u2' });
+  t.queue(t.reply(200, { account: { id: 3 }, vehicles: [{ id: 5, name: 'BRAVO-1' }] }));
+  await t.ctx.liveRefresh();
+  assert.equal(t.calls.reloads, 1); assert.deepEqual(t.calls.merged, [], 'nothing of the other account is shown under this one');
+  assert.equal(t.store.get('dtp-owner'), 'u3');
+  const n = signInBlock({ owner: 'u2' });
+  n.queue(n.reply(200, { vehicles: [{ id: 5, name: 'X' }] }));
+  await n.ctx.liveRefresh();
+  assert.deepEqual(n.calls.merged, [], 'a reply that does not say whose it is is not shown');
+});
+
+test('a signed-in account reads a route from api/vehicles, and the live screen does not jump to Settings (review findings 50 and 51)', async () => {
+  const t = signInBlock({ owner: 'u2' });
+  t.queue(t.reply(200, { points: [['2026-12-24T08:00:00Z', 24.7, 46.7, 40, 90, true]] }));
+  const r = await t.ctx.vehRoute(7, Date.parse('2026-12-24T00:00:00Z'), Date.parse('2026-12-25T00:00:00Z'));
+  assert.equal(t.calls.fetch[0], 'api/vehicles?id=7&from=2026-12-24T00%3A00%3A00.000Z&to=2026-12-25T00%3A00%3A00.000Z GET');
+  assert.deepEqual(JSON.parse(JSON.stringify(r)), [{ t: Date.parse('2026-12-24T08:00:00Z'), lat: 24.7, lon: 46.7, spd: 40, ign: true }], 'the same shape the replay reads from the staff route');
+  assert.match(app, /S\.via==='session'\?vehRoute\(u\.devId,/);
+  assert.match(app, /window\.DTP=\{setSource:function\(s\)\{setSource\(s==='live'\?'live':'demo'\)\},/);
+  const none = signInBlock({ owner: 'none' });
+  none.queue(none.reply(401, {}));
+  await none.ctx.liveRefresh();
+  assert.deepEqual(none.calls.went, ['settings'], 'Settings opens only when nobody is signed in and the server said so');
+});
+
+test('work saved in this browser belongs to the account reading it; the staff key keeps what was saved before accounts (review finding 49)', () => {
+  const run = (owner, source = 'live') => { const ctx = { S: { source }, PAGE_OWNER: owner }; vm.createContext(ctx); vm.runInContext(fnOf('lsKey') + ';this.k=lsKey;', ctx); return ctx.k; };
+  assert.equal(run('u2')('dtp-wo'), 'dtp-wo@u2'); assert.equal(run('u3')('dtp-insp'), 'dtp-insp@u3');
+  assert.equal(run('staff')('dtp-wo'), 'dtp-wo', 'the key reads the work saved before accounts existed, so none of it is lost');
+  assert.equal(run(null)('dtp-geo'), 'dtp-geo@none', 'nobody signed in reads nothing of anyone');
+  assert.equal(run('u2')('dtp-set'), 'dtp-set'); assert.equal(run('u2')('dt-lang'), 'dt-lang');
+  assert.equal(run('u2', 'demo')('dtp-demo-wo'), 'dtp-demo-wo');
+  for (const f of ['ls', 'lsRaw']) assert.match(fnOf(f), /k=lsKey\(k\)/, f + ' goes through lsKey');
+  assert.match(app, /function dropLive\(\)\{units=\[\];byId=\{\};events=\[\];/, 'alerts go with the vehicles');
+});
+
 // Small pieces of app.html run on their own, the way sensorTable does it.
 const fnOf = name => { const at = app.indexOf('function ' + name + '('); assert.ok(at > 0, name); return app.slice(at, app.indexOf('\n', at)); };
 
@@ -136,9 +246,9 @@ test('simulated work orders and geofences never show in live mode, and only the 
   const block = app.slice(app.indexOf('var DEF_GEO=['), app.indexOf("var plans=ls('dtp-plans')"));
   const run = (source, saved) => {
     const store = new Map(Object.entries(saved).map(([k, v]) => [k, JSON.stringify(v)]));
-    const ctx = { S: { source }, JSON, localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) } };
+    const ctx = { S: { source }, PAGE_OWNER: 'staff', JSON, localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) } };
     vm.createContext(ctx);
-    vm.runInContext(fnOf('ls') + '\n' + block + ";this.geos=geos;this.WOK=WOK;", ctx);
+    vm.runInContext(fnOf('lsKey') + '\n' + fnOf('ls') + '\n' + block + ";this.geos=geos;this.WOK=WOK;", ctx);
     return { ctx, store: Object.fromEntries([...store].map(([k, v]) => [k, JSON.parse(v)])) };
   };
   const sample = [
@@ -162,6 +272,6 @@ test('simulated work orders and geofences never show in live mode, and only the 
   const demo = run('demo', { 'dtp-wo': [mine] });
   assert.equal(demo.ctx.WOK(), 'dtp-demo-wo'); assert.equal(demo.ctx.geos.length, 5, 'the simulation has its sample geofences');
   assert.deepEqual(demo.store['dtp-wo'], [mine], 'the simulation never touches the real list');
-  assert.match(app, /S\.source=s;saveSet\(\);wos=ls\(WOK\(\)\)\|\|\[\];geos=loadGeo\(\);/, 'switching source reloads both lists');
+  assert.match(app, /S\.source=s;saveSet\(\);newGen\(\);wos=ls\(WOK\(\)\)\|\|\[\];geos=loadGeo\(\);/, 'switching source reloads both lists');
   assert.doesNotMatch(app, /ls\('dtp-wo',/, 'nothing writes work orders to the real key directly');
 });
