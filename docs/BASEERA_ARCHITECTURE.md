@@ -154,6 +154,27 @@ Who does what: Baseera staff (Traccar administrators) manage devices, SIMs and t
 - Load records (`loads`) are entered from weighbridge tickets or by hand, never from GPS. Dispatchers may record loads; maintenance records stay with fleet and maintenance roles.
 - Limits: 366 days; utilization and fuel only for periods up to 92 days. Traccar is asked in batches of 100 vehicles.
 
+## Commercial (phase 7)
+
+> `/api/analytics` and `/api/accounts` are served by one function, `api/views.js`, through rewrites in `vercel.json`, because Vercel's Hobby plan deploys at most 12 functions (every `api/*.js` not starting with `_`). A test fails if a 13th is added. A new endpoint goes into `views.js` as another view.
+
+`/api/accounts` covers company subscriptions, the monthly billing run, onboarding progress and support SLA. Staff (Traccar administrators) see every company and run billing; a company admin (`tenant_admin`) sees only their own company, read only.
+
+**Subscriptions** (table `subscriptions`): one live subscription per company (others are cancelled history). Fields: plan (from the existing plans list), cycle (monthly, quarterly, yearly), status (trial, active, past_due, suspended, cancelled), unit price per vehicle per month before VAT (empty = the plan's price), vehicle limit, start and end dates, trial end. Statuses are set by staff; nothing changes them by itself. A trial whose end date passed is flagged (`trialEnded`) and is never billed until staff switch it to active.
+
+**Billing run** (`billPreview`, then `billIssue` for a month):
+
+- Billed: subscriptions in status active or past_due, in the first month of each cycle (billed in advance), between start and end date, after the trial.
+- Quantity = devices of the company in status **active** in the registry, x months in the cycle. Amount = quantity x unit price; VAT 15%.
+- One subscription invoice per company per month: running it again reports "already invoiced". Suspended companies are skipped.
+- Over the vehicle limit is flagged on the invoice (`overLimit`) and on the account, never blocked.
+- Invoices use the same numbering and collection as invoices issued by hand, carry the company (`tenantId`), and are marked `einvoice: false`. **They are not ZATCA (FATOORA) e-invoices**: no QR, no cryptographic stamp, no clearance. Use a ZATCA-compliant provider before relying on them as tax invoices.
+- MRR = unit price x active devices for active and past_due subscriptions; ARR = MRR x 12.
+
+**Onboarding** steps per company: company details (CR and VAT numbers), a company admin, a trial or active subscription, at least one vehicle, at least one device installed or active, at least one device reported to Traccar in the last 24 hours (unknown when Traccar cannot be read).
+
+**Support SLA**: the server now stamps tickets with `createdAt`, `respondedAt` (the first time staff move it out of "open") and `closedAt` (cleared if reopened). Targets per priority, in calendar hours, default urgent 2 h response / 24 h resolution, high 4 / 48, normal 8 / 72; staff change them with `saveSla`. A ticket closed by the customer before any staff response has no response result. Compliance % counts finished results only; open tickets past their target count as breached.
+
 ## Database
 
 | Table | Purpose |
@@ -164,6 +185,7 @@ Who does what: Baseera staff (Traccar administrators) manage devices, SIMs and t
 | `rate_limits` | Limits website form submissions and sign-in attempts. Visitor addresses are stored only as a hash |
 | `tenants`, `memberships` | Companies, and which Traccar account belongs to which company with which role |
 | `assets`, `devices`, `sims`, `device_history` | Fleet registry (assets also hold the tonnage target and planned hours per day): vehicles and equipment, tracking devices (unique IMEI, one SIM each, one Traccar link each), SIM cards (unique ICCID), lifecycle steps |
+| `subscriptions` | Company subscriptions: plan, cycle, status, price per vehicle, vehicle limit, dates |
 | `tracking_events` | Events forwarded by Traccar, normalized, one row per event (repeats dropped), kept `EVENT_KEEP_DAYS` days (default 180) |
 
 **Known limits.** Vehicle isolation still follows Traccar's permissions: a company's users see the vehicles Traccar links to each of them. If two people edit the same record at once, the last save wins (both are in the audit log). Row level security blocks outside access but does not separate tenants; the server does that.

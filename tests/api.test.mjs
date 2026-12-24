@@ -101,7 +101,7 @@ test('storage: PostgreSQL', { skip: !process.env.TEST_DATABASE_URL && 'TEST_DATA
   const { default: pg } = await import('pg'), c = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL }); await c.connect();
   const sql = await migrations();
   await c.query(sql); await c.query(sql); // must be safe to run twice
-  await c.query('TRUNCATE business_records, counters, audit_log, rate_limits, memberships, tenants, tracking_events, device_history, devices, sims, assets RESTART IDENTITY CASCADE'); await c.end();
+  await c.query('TRUNCATE business_records, counters, audit_log, rate_limits, subscriptions, memberships, tenants, tracking_events, device_history, devices, sims, assets RESTART IDENTITY CASCADE'); await c.end();
   await suite(t, { DATABASE_URL: process.env.TEST_DATABASE_URL });
 });
 

@@ -16,6 +16,7 @@ export const REGISTRY = {
   sims: { iccid: 'text', msisdn: 'text', operator: 'text', apn: 'text', holder: 'text', status: 'text', renewalDate: 'date', notes: 'text' },
   devices: { imei: 'text', model: 'text', serial: 'text', firmware: 'text', status: 'text', tenantId: 'id', assetId: 'id', simId: 'id', traccarId: 'id',
     purchasedAt: 'date', warrantyUntil: 'date', notes: 'text' },
+  subscriptions: { tenantId: 'id', planId: 'text', cycle: 'text', status: 'text', unitPrice: 'num', vehicleLimit: 'int', startDate: 'date', endDate: 'date', trialEndsAt: 'date', notes: 'text' },
   device_history: { deviceId: 'id', at: 'time', actorUserId: 'id', action: 'text', fromStatus: 'text', toStatus: 'text', tenantId: 'id', assetId: 'id', note: 'text' },
 };
 const UNIQUE = { devices: ['imei', 'simId', 'traccarId'], sims: ['iccid'] };
@@ -68,6 +69,8 @@ async function pgTransaction(actor, fn) {
       if (r.rowCount) await audit(action, col, id, null, data);
       return r.rowCount === 1;
     },
+    /* Holds a named lock until this transaction ends: two runs of the same job (a billing run) then go one after the other */
+    async lock(name) { await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [name]); },
     async next(name) { return Number((await c.query('INSERT INTO counters VALUES ($1,1) ON CONFLICT (name) DO UPDATE SET value=counters.value+1 RETURNING value', [name])).rows[0].value); },
     async raise(name, min) { await c.query('INSERT INTO counters VALUES ($1,$2) ON CONFLICT (name) DO UPDATE SET value=GREATEST(counters.value, EXCLUDED.value)', [name, min]); },
     async hit(key, seconds) {
@@ -177,6 +180,7 @@ function fileTransaction(actor, fn) {
       all: async (c, s) => Object.values(col(c)).filter(x => inScope(x, s)).map(x => x.data),
       set: async (c, id, data, meta, before = null) => put(c, id, data, meta, before ? 'update' : 'create', before),
       add: async (c, id, data, meta, action = 'create') => { if (Object.hasOwn(col(c), id)) return false; put(c, id, data, meta, action, null); return true; },
+      lock: async () => {}, // one transaction at a time already
       next: async n => { dirty = true; return db.counters[n] = (db.counters[n] || 0) + 1; },
       raise: async (n, min) => { dirty = true; db.counters[n] = Math.max(db.counters[n] || 0, min); },
       hit: async (k, s) => { dirty = true; const now = Date.now(); for (const x in db.limits) if (db.limits[x].until < now) delete db.limits[x];

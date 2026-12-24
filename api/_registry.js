@@ -85,7 +85,7 @@ export function cleanSim(v = {}, isNew = true) {
   if (isNew) { const p = iccidProblem(v.iccid); if (p) throw new Bad(p); out.iccid = String(v.iccid).replace(/[\s-]/g, '').replace(/F$/i, ''); }
   return out;
 }
-export const clean = { optId, str };
+export const clean = { optId, str, text: str, date };
 
 // What a status change does to the device. Throws Bad when the step is not allowed.
 // ctx: { tenantId, asset } — the company for "assigned", the vehicle (loaded) for "installed".

@@ -135,6 +135,11 @@ async function put(changes, { me, admin, mine, co, role }) {
       } else if (c === 'tickets') {
         r.userId = prev ? prev.userId ?? null : forUser ?? me.id; if (!prev) fresh.push(r);
         r.tenantId = prev ? prev.tenantId ?? null : forUser ? (await t.membership(forUser))?.tenantId ?? null : tenant;
+        // Support times for the SLA, set by the server only: created, first staff response, closed (cleared when reopened).
+        const now = new Date().toISOString();
+        r.createdAt = prev ? prev.createdAt ?? prev.date ?? null : now;
+        r.respondedAt = prev?.respondedAt ?? (admin && prev && r.status !== 'open' ? now : null);
+        r.closedAt = r.status === 'closed' ? prev?.closedAt ?? now : null;
         await t.set(c, r.id, r, { owner: r.userId, tenant: r.tenantId }, prev);
       } else await t.set(c, r.id, r, { device: r.deviceId, tenant }, prev);
     }

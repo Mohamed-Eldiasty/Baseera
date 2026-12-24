@@ -4,7 +4,7 @@ import { base } from './_lib.js';
 import { storeReady, transaction } from './_store.js';
 import { Bad, whoAmI, fail } from './_auth.js';
 
-const COLLECTIONS = ['workOrders', 'inspections', 'installs', 'tickets', 'invoices', 'leads', 'loads', 'config', 'tenants', 'memberships', 'assets', 'devices', 'sims'];
+const COLLECTIONS = ['subscriptions', 'workOrders', 'inspections', 'installs', 'tickets', 'invoices', 'leads', 'loads', 'config', 'tenants', 'memberships', 'assets', 'devices', 'sims'];
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');

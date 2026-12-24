@@ -51,9 +51,12 @@
 
 ## 5. Medium: commercial
 
-- [ ] One source for packages and prices
-- [ ] Quotations, contracts, SLA
-- [ ] Billing through a ZATCA-compliant provider
+- [x] Subscriptions per company, monthly billing run from active devices, MRR/ARR, onboarding steps, support SLA (phase 7: `/api/accounts`)
+- [ ] One source for packages and prices: the plans list feeds subscriptions; the website's price page still has its own figures
+- [ ] Screens for accounts, billing run and SLA
+- [ ] Quotations and contracts
+- [ ] Billing through a ZATCA-compliant provider (platform invoices are marked as not e-invoices)
+- [ ] SLA targets agreed with the owner (defaults are placeholders: urgent 2/24 h, high 4/48 h, normal 8/72 h)
 
 ## 6. Regulatory readiness
 
