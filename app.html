@@ -747,7 +747,7 @@ tbody tr:hover{background:rgba(var(--acc-rgb),.05)}
 tfoot td{font-weight:800;background:var(--card2)}
 .chip{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:20px;font-size:11.5px;font-weight:700;white-space:nowrap}
 .nav button.on{background:var(--acc);color:var(--on)}
-.st-moving{background:rgba(22,163,74,.14);color:var(--mv)}.st-idle{background:rgba(245,158,11,.16);color:#b45309}.st-stopped{background:rgba(239,68,68,.14);color:var(--sp)}.st-offline{background:rgba(148,163,184,.2);color:var(--mut)}
+.st-nofix{background:rgba(217,119,6,.15);color:var(--warn)}.st-nodata{background:rgba(100,116,139,.15);color:var(--muted,#64748b)}.st-moving{background:rgba(22,163,74,.14);color:var(--mv)}.st-idle{background:rgba(245,158,11,.16);color:#b45309}.st-stopped{background:rgba(239,68,68,.14);color:var(--sp)}.st-offline{background:rgba(148,163,184,.2);color:var(--mut)}
 [data-theme="navy"] .st-idle,[data-theme="green"] .st-idle,[data-theme="ocean"] .st-idle{color:#fbbf24}
 .sv-crit{background:rgba(220,38,38,.14);color:var(--crit)}.sv-warn{background:rgba(217,119,6,.15);color:var(--warn)}.sv-info{background:rgba(37,99,235,.13);color:var(--info)}
 [data-theme="navy"] .sv-info,[data-theme="green"] .sv-info,[data-theme="ocean"] .sv-info{color:#93c5fd}
@@ -1154,7 +1154,10 @@ function TN(u){var t=TYPES[u.type]||TYPES.device;return T(t.ar,t.en)}
 function DN(u){if(u.driverName)return u.driverName;return u.drv>=0&&DRIVERS[u.drv]?T(DRIVERS[u.drv][0],DRIVERS[u.drv][1]):'—'}
 function GN(g){var x=GROUPS[g];return x?T(x[0],x[1]):g}
 function st(u){if(u.dead||Date.now()-u.last>R.offline.v*60000)return 'offline';if(u.speed>3)return 'moving';return u.ign?'idle':'stopped'}
-var STN={moving:['يتحرك','Moving'],idle:['خامل','Idle'],stopped:['متوقف','Stopped'],offline:['غير متصل','Offline']};
+var STN={moving:['يتحرك','Moving'],idle:['خامل','Idle'],stopped:['متوقف','Stopped'],offline:['غير متصل','Offline'],nofix:['بدون إشارة GPS','No GPS fix'],nodata:['لا توجد بيانات','No data']};
+/* One vehicle's state as the map, the panel and the sensor screen show it: a live device that is connected but has no GPS fix,
+   or never sent anything, says so (review finding 37). Counts and filters keep the four states of st(). */
+function stOf(u){if(u.live){var l=liveState(u);if(l==='nofix'||l==='nodata')return l}return st(u)}
 function stName(s){return T(STN[s][0],STN[s][1])}
 function stChip(s){return '<span class="chip st-'+s+'">'+stName(s)+'</span>'}
 function isBig(u){return u.type==='truck'||u.type==='tanker'||u.type==='bus'||u.type==='reefer'}
@@ -1313,8 +1316,8 @@ function mergeLive(list){
   if(!u){u={id:id,devId:d.id,type:'device',group:'live',drv:-1,inG:{},trail:[],sp:[],plate:'—',distToday:null,engToday:null,cap:100,state:'active'};units.push(u);byId[id]=u}
   var prevSt=u.lat!=null?st(u):null;
   u.name=d.name||('#'+d.id);u.imei=d.imei;u.model=d.model||'';u.sim=d.phone||'';
-  u.lat=d.lat;u.lon=d.lon;u.speed=d.speedKmh||0;u.course=d.course||0;u.ign=d.ignition==null?null:!!d.ignition;
-  u.last=Date.parse(d.fixTime||d.lastUpdate)||0;u.dead=d.status!=='online';
+  var fix=d.valid!==false&&d.lat!=null&&d.lon!=null&&!(d.lat===0&&d.lon===0);if(fix){u.lat=d.lat;u.lon=d.lon}else if(u.lat===undefined){u.lat=null;u.lon=null}u.speed=d.speedKmh||0;u.course=d.course||0;u.ign=d.ignition==null?null:!!d.ignition;
+  u.last=Date.parse(d.lastUpdate||d.fixTime)||0;u.fixAt=Date.parse(d.fixTime)||0;u.dead=d.status!=='online';
   u.odo=d.odometerKm;u.hours=d.hours;u.volt=d.power;u.fuel=d.fuelLevel!=null?d.fuelLevel:null;u.fuelL=d.fuelLitres!=null?d.fuelLitres:null;u.sat=d.sat;u.live=d;u.gsm=d.rssi;u.address=d.address;u.driverName=d.driver||null;
   if(d.category&&TYPES[d.category]){u.type=d.category;u.cap=TYPES[d.category].cap}
   var now=st(u),lim=limitFor(u);
@@ -1488,12 +1491,12 @@ function rListHead(){
 }
 function rList(){
  rListHead();var list=sortUnits(filtered());
- $('#uitems').innerHTML=list.length?list.map(function(u){var s=st(u);return '<div class="it'+(S.sel===u.id?' sel':'')+'" data-u="'+u.id+'" tabindex="0" role="button"><i class="dotS" style="background:var(--'+{moving:'mv',idle:'id',stopped:'sp',offline:'of'}[s]+')"></i><div class="m"><div class="n">'+esc(u.name)+' <span class="small muted" style="font-weight:600">'+esc(TN(u))+'</span></div><div class="s">'+esc(u.address||near(u.lat,u.lon))+'</div><div class="s">'+esc(DN(u))+' · '+ago(u.last)+'</div></div><div class="sp">'+num(u.speed)+'<small>'+T('كم/س','km/h')+'</small></div></div>'}).join(''):'<div class="empty">'+T('لا توجد نتائج','No results')+'</div>';
+ $('#uitems').innerHTML=list.length?list.map(function(u){var s=stOf(u);return '<div class="it'+(S.sel===u.id?' sel':'')+'" data-u="'+u.id+'" tabindex="0" role="button"><i class="dotS" style="background:var(--'+({moving:'mv',idle:'id',stopped:'sp',offline:'of'}[s]||'of')+')"></i><div class="m"><div class="n">'+esc(u.name)+' <span class="small muted" style="font-weight:600">'+esc(TN(u))+'</span></div><div class="s">'+esc(u.address||near(u.lat,u.lon))+'</div><div class="s">'+esc(DN(u))+' · '+ago(u.last)+'</div></div><div class="sp">'+num(u.speed)+'<small>'+T('كم/س','km/h')+'</small></div></div>'}).join(''):'<div class="empty">'+T('لا توجد نتائج','No results')+'</div>';
 }
 function select(id,center){S.sel=id;var u=byId[id];if(S.view!=='map')go('map');rList();rDrawer();updMarkers();if(u&&u.lat!=null&&maps.live&&center!==false)maps.live.setView([u.lat,u.lon],Math.max(maps.live.getZoom(),13))}
-function rDrawer(){var d=$('#drawer');var u=byId[S.sel];d.parentNode.classList.toggle('dopen',!!u);if(!u){d.classList.remove('on');d.innerHTML='';return}d.classList.add('on');var s=st(u),ty=TYPES[u.type]||TYPES.device,isDemo=S.source==='demo';
- var kv=[[T('السرعة','Speed'),num(u.speed)+T(' كم/س',' km/h')],[T('المحرك','Ignition'),u.ign==null?'—':(u.ign?T('يعمل','On'):T('متوقف','Off'))],
-  [T('الوقود','Fuel'),u.fuel==null?'—':num(u.fuel)+'%'+(isDemo?' · '+num(u.fuel/100*u.cap)+T(' لتر',' L'):'')],[T('جهد البطارية','Voltage'),u.volt==null?'—':num(u.volt,1)+' V'],
+function rDrawer(){var d=$('#drawer');var u=byId[S.sel];d.parentNode.classList.toggle('dopen',!!u);if(!u){d.classList.remove('on');d.innerHTML='';return}d.classList.add('on');var s=stOf(u),ty=TYPES[u.type]||TYPES.device,isDemo=S.source==='demo';
+ var kv=[[T('السرعة','Speed'),num(u.speed)+T(' كم/س',' km/h')],[T('الإشعال','Ignition'),u.ign==null?'—':(u.ign?T('مفعّل','On'):T('مطفأ','Off'))],
+  [T('الوقود','Fuel'),u.fuel==null?'—':num(u.fuel)+'%'+(isDemo?' · '+num(u.fuel/100*u.cap)+T(' لتر',' L'):'')],[T('جهد التغذية الخارجية','External power'),u.volt==null?'—':num(u.volt,1)+' V'],
   [ty.hv?T('ساعات المحرك','Engine hours'):T('العداد','Odometer'),ty.hv?num(u.hours)+T(' س',' h'):(u.odo==null?'—':num(u.odo)+T(' كم',' km'))],[T('المسافة اليوم','Today'),u.distToday==null?'—':num(u.distToday,1)+T(' كم',' km')],
   [T('السائق','Driver'),esc(DN(u))],[T('المجموعة','Group'),esc(GN(u.group))],
   [T('الأقمار / الإشارة','Sats / GSM'),(u.sat==null?'—':u.sat)+' / '+(u.gsm==null?'—':u.gsm+'/5')],[T('الجهاز','Device'),esc(u.model||'—')],
@@ -1630,14 +1633,17 @@ function rDrivers(){var d=drvStats();if(!d.length){$('#v-drivers').innerHTML='<d
 
 /* ---------- Fuel ---------- */
 function rFuel(){
- if(S.source!=='demo'&&!units.some(function(u){return u.fuel!=null})){$('#v-fuel').innerHTML='<div class="card"><div class="empty">'+T('لا تتوفر بيانات وقود من الأجهزة. تحتاج حساس وقود أو قراءة CAN مضبوطة في Traccar.','No fuel data from devices. A fuel sensor or CAN fuel reading configured in Traccar is required.')+'</div></div>';return}
- var rows=units.map(function(u){var t=TYPES[u.type]||TYPES.device,used=u.distToday!=null?u.distToday*t.cons/100+(t.hv?(u.engToday||0)*t.cons*.6:0):null;return {u:u,used:used,per:t.hv?null:t.cons*(1+(rng(hash(u.id))()-.5)*.18),lvl:u.fuel,lit:u.fuel==null?null:u.fuel/100*u.cap}});
+ if(S.source!=='demo'&&!units.some(function(u){return u.fuel!=null||u.fuelL!=null})){$('#v-fuel').innerHTML='<div class="card"><div class="empty">'+T('لا تتوفر بيانات وقود من الأجهزة. تحتاج حساس وقود أو قراءة CAN مضبوطة في Traccar.','No fuel data from devices. A fuel sensor or CAN fuel reading configured in Traccar is required.')+'</div></div>';return}
+ /* Live data shows only what the devices sent: level from fuelLevel, litres from the device's own litres. Consumption and
+    tank size stay empty until they come from real distance, fuel and vehicle data (review finding 35). */
+ var demoF=S.source==='demo';
+ var rows=units.map(function(u){if(!demoF)return {u:u,used:null,per:null,lvl:u.fuel,lit:u.fuelL!=null?u.fuelL:null,cap:null};var t=TYPES[u.type]||TYPES.device,used=u.distToday!=null?u.distToday*t.cons/100+(t.hv?(u.engToday||0)*t.cons*.6:0):null;return {u:u,used:used,per:t.hv?null:t.cons*(1+(rng(hash(u.id))()-.5)*.18),lvl:u.fuel,lit:u.fuel==null?null:u.fuel/100*u.cap,cap:u.cap}});
  var tot=rows.reduce(function(a,r){return a+(r.used||0)},0),ref=events.filter(function(e){return e.type==='refuel'&&Date.now()-e.t<86400000}),dr=events.filter(function(e){return e.type==='drain'&&Date.now()-e.t<86400000});
- var h='<div class="kpis">'+kpi('fuel',num(tot)+T(' لتر',' L'),T('المستهلك اليوم (تقديري)','Used today (est.)'))+kpi('money',num(tot*S.fuelPrice)+T(' ر.س',' SAR'),T('التكلفة التقديرية','Estimated cost'))+kpi('plus',ref.length,T('عمليات تعبئة','Refuels'),'#2563eb')+kpi('alerts',dr.length,T('سحب مشتبه','Suspected drains'),'#dc2626')+kpi('alerts',rows.filter(function(r){return r.lvl!=null&&r.lvl<R.lowfuel.v}).length,T('وقود منخفض','Low fuel'),'#d97706')+'</div>';
+ var h='<div class="kpis">'+kpi('fuel',demoF?num(tot)+T(' لتر',' L'):'—',T('المستهلك اليوم (تقديري)','Used today (est.)'))+kpi('money',demoF?num(tot*S.fuelPrice)+T(' ر.س',' SAR'):'—',T('التكلفة التقديرية','Estimated cost'))+kpi('plus',ref.length,T('عمليات تعبئة','Refuels'),'#2563eb')+kpi('alerts',dr.length,T('سحب مشتبه','Suspected drains'),'#dc2626')+kpi('alerts',rows.filter(function(r){return r.lvl!=null&&r.lvl<R.lowfuel.v}).length,T('وقود منخفض','Low fuel'),'#d97706')+'</div>';
  h+='<div class="grid g21"><div class="card"><h3>'+T('مستوى الوقود والاستهلاك','Fuel levels & consumption')+'<small>'+T('سعر اللتر: ','Price/L: ')+S.fuelPrice+T(' ر.س',' SAR')+'</small></h3><div class="tw"><table><thead><tr><th>'+T('المركبة','Unit')+'</th><th>'+T('المستوى','Level')+'</th><th>'+T('الكمية','Liters')+'</th><th>'+T('السعة','Capacity')+'</th><th>'+T('المستهلك اليوم','Used today')+'</th><th>'+T('لتر/100كم','L/100km')+'</th><th>'+T('التكلفة','Cost')+'</th></tr></thead><tbody>'+
- rows.sort(function(a,b){return (b.used||0)-(a.used||0)}).map(function(r){return '<tr><td><b>'+esc(r.u.name)+'</b><div class="small muted">'+esc(TN(r.u))+'</div></td><td>'+(r.lvl==null?'—':'<div class="row" style="gap:6px;flex-wrap:nowrap"><div class="bar" style="width:80px"><i style="width:'+r.lvl+'%;background:'+(r.lvl<20?'#dc2626':r.lvl<40?'#f59e0b':'#16a34a')+'"></i></div>'+num(r.lvl)+'%</div>')+'</td><td>'+(r.lit==null?'—':num(r.lit))+'</td><td>'+num(r.u.cap)+'</td><td>'+(r.used==null?'—':num(r.used,1))+'</td><td>'+(r.per==null?'—':num(r.per,1))+'</td><td>'+(r.used==null?'—':num(r.used*S.fuelPrice))+'</td></tr>'}).join('')+'</tbody></table></div></div>';
+ rows.sort(function(a,b){return (b.used||0)-(a.used||0)}).map(function(r){return '<tr><td><b>'+esc(r.u.name)+'</b><div class="small muted">'+esc(TN(r.u))+'</div></td><td>'+(r.lvl==null?'—':'<div class="row" style="gap:6px;flex-wrap:nowrap"><div class="bar" style="width:80px"><i style="width:'+r.lvl+'%;background:'+(r.lvl<20?'#dc2626':r.lvl<40?'#f59e0b':'#16a34a')+'"></i></div>'+num(r.lvl)+'%</div>')+'</td><td>'+(r.lit==null?'—':num(r.lit))+'</td><td>'+(r.cap==null?'—':num(r.cap))+'</td><td>'+(r.used==null?'—':num(r.used,1))+'</td><td>'+(r.per==null?'—':num(r.per,1))+'</td><td>'+(r.used==null?'—':num(r.used*S.fuelPrice))+'</td></tr>'}).join('')+'</tbody></table></div></div>';
  h+='<div class="card"><h3>'+T('أحداث الوقود','Fuel events')+'</h3><div class="list">'+(ref.concat(dr).sort(function(a,b){return b.t-a.t}).slice(0,14).map(evLi).join('')||'<div class="empty">'+T('لا توجد أحداث','No events')+'</div>')+'</div><h3 style="margin-top:14px">'+T('الأعلى استهلاكًا','Top consumers')+'</h3>'+hbars(rows.filter(function(r){return r.used}).slice(0,6).map(function(r){return {l:r.u.name,v:r.used,d:0}}),T('لتر','L'),'#f59e0b')+'</div></div>';
- $('#v-fuel').innerHTML=h}
+ $('#v-fuel').innerHTML=(demoF?'':'<div class="card small muted" style="margin-bottom:12px">'+T('في البيانات المباشرة تُعرض القراءات التي أرسلها الجهاز فقط. يظهر الاستهلاك والسعة عند حسابهما من مسافة ووقود فعليين وبيانات المركبة.','Live data shows only what the devices sent. Consumption and tank size appear once they are worked out from real distance, fuel and vehicle data.')+'</div>')+h}
 
 /* ---------- Maintenance ---------- */
 var mTab='plans';
@@ -1740,7 +1746,7 @@ function rAssets(){
  $$('[data-aed]').forEach(function(b){b.onclick=function(){assetForm(byId[b.dataset.aed])}});
  $$('[data-ast]').forEach(function(b){b.onclick=function(){var u=byId[b.dataset.ast];setState(u,u.state==='shop'?'active':'shop');rAssets()}});
  $$('[data-adel]').forEach(function(b){b.onclick=function(){var u=byId[b.dataset.adel];confirmBox(T('حذف الأصل','Delete asset'),T('سيتم حذف ','This will delete ')+esc(u.name)+T(' وخطط الصيانة المرتبطة به. هل تريد المتابعة؟',' and its maintenance plans. Continue?'),T('حذف','Delete'),function(){delAsset(u)})}});
- $('#aCsv').onclick=function(){csv('assets',[T('الأصل','Asset'),T('النوع','Type'),T('اللوحة','Plate'),T('المجموعة','Group'),T('السائق','Driver'),T('الخدمة','Service'),T('الحالة','Status'),T('العداد','Odometer'),T('ساعات المحرك','Engine hours'),T('الوقود %','Fuel %'),'IMEI',T('آخر تحديث','Last update')],rows.map(function(u){var s=ASTATE[u.state||'active']||ASTATE.active;return [u.name,TN(u),u.plate,GN(u.group),DN(u),T(s[0],s[1]),stName(st(u)),u.odo==null?'':Math.round(u.odo),u.hours==null?'':Math.round(u.hours),u.fuel==null?'':Math.round(u.fuel),u.imei,fDT(u.last)]}))};
+ $('#aCsv').onclick=function(){csv('assets',[T('الأصل','Asset'),T('النوع','Type'),T('اللوحة','Plate'),T('المجموعة','Group'),T('السائق','Driver'),T('الخدمة','Service'),T('الحالة','Status'),T('العداد','Odometer'),T('ساعات المحرك','Engine hours'),T('الوقود %','Fuel %'),'IMEI',T('آخر تحديث','Last update')],rows.map(function(u){var s=ASTATE[u.state||'active']||ASTATE.active;return [u.name,TN(u),u.plate,GN(u.group),DN(u),T(s[0],s[1]),stName(stOf(u)),u.odo==null?'':Math.round(u.odo),u.hours==null?'':Math.round(u.hours),u.fuel==null?'':Math.round(u.fuel),u.imei,fDT(u.last)]}))};
 }
 
 /* ---------- Equipment: faults (J1939) & utilization ---------- */
@@ -1792,7 +1798,7 @@ function rInsp(){
 
 /* ---------- Sensors ---------- */
 /* Live device readings, exactly as the device sent them through Traccar. A missing reading shows as a dash, never a number. */
-function liveState(u){var d=u.live||{};if(!d.fixTime&&!d.lastUpdate)return 'nodata';if(d.status!=='online'||Date.now()-u.last>R.offline.v*60000)return 'offline';if(d.valid===false||d.lat==null||(d.lat===0&&d.lon===0))return 'nofix';return (d.speedKmh||0)>3?'moving':'stopped'}
+function liveState(u){var d=u.live||{};if(!d.fixTime&&!d.lastUpdate)return 'nodata';if(d.status!=='online'||Date.now()-u.last>R.offline.v*60000)return 'offline';if(d.valid===false||d.lat==null||(d.lat===0&&d.lon===0)||(u.fixAt&&Date.now()-u.fixAt>R.offline.v*60000))return 'nofix';return (d.speedKmh||0)>3?'moving':'stopped'}
 var LSN={moving:['يتحرك','Moving','st-moving'],stopped:['متوقف','Stopped','st-stopped'],offline:['غير متصل','Offline','st-offline'],nofix:['بدون إشارة GPS','No GPS fix','sv-warn'],nodata:['لا توجد بيانات','No data','st-offline']};
 function yn(v,a,b){return v==null?'—':(v?a:b)}
 function rawList(a){var k=Object.keys(a||{}).sort();return k.length?'<details><summary>'+T('كل القراءات الخام','All raw readings')+' ('+k.length+')</summary><div class="small" style="direction:ltr;text-align:left;max-width:420px;white-space:normal">'+k.map(function(x){var v=a[x];return '<code>'+esc(x)+'</code>: '+esc(typeof v==='object'?JSON.stringify(v):v)}).join(' · ')+'</div></details>':'—'}
@@ -1996,7 +2002,7 @@ document.addEventListener('change',function(e){var t=e.target;
 $('#uitems').addEventListener('keydown',function(e){if(e.key==='Enter'){var it=e.target.closest('.it');if(it)select(it.dataset.u,true)}});
 $('#uq').addEventListener('input',function(){S.q=this.value;rList();updMarkers()});
 $('#gq').addEventListener('input',function(){var q=this.value.trim().toLowerCase(),r=$('#gres');if(!q){r.classList.remove('on');return}var m=units.filter(function(u){return (u.name+' '+(u.plate||'')+' '+(u.imei||'')+' '+DN(u)).toLowerCase().indexOf(q)>=0}).slice(0,8);
- r.innerHTML=m.length?m.map(function(u){return '<button type="button" data-sel="'+u.id+'"><b>'+esc(u.name)+'</b> <span class="small muted">'+esc(TN(u))+' · '+stName(st(u))+'</span></button>'}).join(''):'<div class="empty small">'+T('لا توجد نتائج','No results')+'</div>';r.classList.add('on')});
+ r.innerHTML=m.length?m.map(function(u){return '<button type="button" data-sel="'+u.id+'"><b>'+esc(u.name)+'</b> <span class="small muted">'+esc(TN(u))+' · '+stName(stOf(u))+'</span></button>'}).join(''):'<div class="empty small">'+T('لا توجد نتائج','No results')+'</div>';r.classList.add('on')});
 $('#gres').addEventListener('click',function(){$('#gres').classList.remove('on');$('#gq').value=''});
 $('#bell').addEventListener('click',function(){var d=$('#dd'),on=!d.classList.contains('on');d.classList.toggle('on',on);this.setAttribute('aria-expanded',on);if(on){var l=events.filter(function(e){return !e.ack&&e.sev!=='info'}).slice(0,10);
  d.innerHTML='<div class="hd">'+T('الإشعارات','Notifications')+'<button class="btn sm" type="button" id="ddAll">'+T('تعليم الكل كمقروء','Mark all read')+'</button></div>'+(l.length?l.map(function(e){var u=byId[e.unit];return '<div class="li" data-ev="'+e.id+'"><span class="chip sv-'+e.sev+'">'+evName(e.type)+'</span><div style="flex:1;min-width:0"><b>'+esc(u?u.name:'')+'</b><div class="small muted">'+evText(e)+' · '+ago(e.t)+'</div></div></div>'}).join(''):'<div class="empty">'+T('لا توجد إشعارات جديدة','No new notifications')+'</div>')+'<div style="padding:8px"><button class="btn sm" type="button" data-go="alerts" style="width:100%;justify-content:center">'+T('كل التنبيهات','All alerts')+'</button></div>';
@@ -2309,7 +2315,7 @@ function tCard(t){var u=byId[t.unit],p=tripProg(t),rk=tripRisk(t);return '<div c
 function tripForm(){var trucks=units.filter(function(u){return u.state!=='retired'&&!(TYPES[u.type]||TYPES.device).hv});
  formBox(T('أمر نقل جديد','New transport order'),'<div class="fgrid"><label class="f">'+T('العميل','Customer')+'<select id="tC">'+CUST.map(function(c,i){return '<option value="'+i+'">'+esc(T(c[0],c[1]))+'</option>'}).join('')+'</select></label><label class="f">'+T('نوع الحمولة','Cargo')+'<select id="tG">'+CARGO.map(function(c,i){return '<option value="'+i+'">'+esc(T(c[0],c[1]))+'</option>'}).join('')+'</select></label>'+
  '<label class="f">'+T('من','From')+'<select id="tO">'+PLACES.map(function(p,i){return '<option value="'+i+'">'+esc(T(p[0],p[1]))+'</option>'}).join('')+'</select></label><label class="f">'+T('إلى','To')+'<select id="tD">'+PLACES.map(function(p,i){return '<option value="'+i+'"'+(i===3?' selected':'')+'>'+esc(T(p[0],p[1]))+'</option>'}).join('')+'</select></label>'+
- '<label class="f">'+T('المركبة','Vehicle')+'<select id="tU">'+sortUnits(trucks).map(function(u){return '<option value="'+u.id+'">'+esc(u.name)+' · '+esc(TN(u))+' · '+stName(st(u))+'</option>'}).join('')+'</select></label><label class="f">'+T('الحمولة (طن)','Load (t)')+'<input type="number" id="tT" min="0.1" max="60" step="0.1" value="25"></label>'+
+ '<label class="f">'+T('المركبة','Vehicle')+'<select id="tU">'+sortUnits(trucks).map(function(u){return '<option value="'+u.id+'">'+esc(u.name)+' · '+esc(TN(u))+' · '+stName(stOf(u))+'</option>'}).join('')+'</select></label><label class="f">'+T('الحمولة (طن)','Load (t)')+'<input type="number" id="tT" min="0.1" max="60" step="0.1" value="25"></label>'+
  '<label class="f">'+T('وقت البداية','Start time')+'<input type="time" id="tS" value="'+String(new Date(Date.now()+3600000).getHours()).padStart(2,'0')+':00"></label><label class="f">'+T('قيمة الرحلة (ر.س)','Trip value (SAR)')+'<input type="number" id="tR" min="0" max="1000000" value="2500"></label></div><div class="small muted" id="tHint" style="margin-top:8px"></div>',function(){
   var o=+$('#tO').value,d=+$('#tD').value,tons=+$('#tT').value,u=byId[$('#tU').value];if(o===d)return T('نقطة البداية والنهاية متطابقتان','Origin and destination are the same');if(!u)return T('اختر مركبة','Choose a vehicle');if(!(tons>0&&tons<=60))return T('الحمولة بين 0.1 و 60 طن','Load must be 0.1–60 t');
   var tm=($('#tS').value||'08:00').split(':'),st0=new Date();st0.setHours(+tm[0]||0,+tm[1]||0,0,0);var km=tripDist(o,d),start=st0.getTime();

@@ -70,7 +70,7 @@
       const names = [...new Set(B.state.all.map(d => d.attributes?.customer).filter(Boolean))];
       const companies = names.map((name, i) => { const n = B.state.all.filter(d => d.attributes?.customer === name).length, unit = 99;
         return { id: i + 1, name, status: 'active', members: 2, admins: 1, crNo: '', vatNo: '',
-          subscription: { status: i % 3 === 2 ? 'trial' : 'active', cycle: i % 2 ? 'annual' : 'monthly', unitPrice: unit, startDate: '2026-01-01' },
+          subscription: { status: i % 3 === 2 ? 'trial' : 'active', cycle: i % 2 ? 'yearly' : 'monthly', unitPrice: unit, startDate: '2026-01-01' },
           vehicles: n, billableVehicles: n, vehicleLimit: null, overLimit: false, mrr: i % 3 === 2 ? 0 : n * unit,
           onboarding: { steps: { company: false, admin: true, subscription: true, vehicles: true, devices: true, reporting: true }, done: 5, total: 6, complete: false },
           invoices: { unpaid: i % 2, unpaidTotal: i % 2 ? n * unit * 1.15 : 0, oldestUnpaidMonth: i % 2 ? '2026-11' : null },
@@ -96,7 +96,8 @@
   };
 
   /* ---------- Analytics and loads ---------- */
-  const day = d => d.toISOString().slice(0, 10);
+  // A date as the user's own calendar shows it, never UTC: in Riyadh, UTC is still yesterday until 3 AM (review finding 33)
+  const day = d => { const x = new Date(d), p = n => String(n).padStart(2, '0'); return x.getFullYear() + '-' + p(x.getMonth() + 1) + '-' + p(x.getDate()); };
   function range(params) {
     const to = params.to ? new Date(params.to + 'T00:00:00') : new Date(), from = params.from ? new Date(params.from + 'T00:00:00') : new Date(to - 30 * 864e5);
     if (!params.to) to.setDate(to.getDate() + 1);
@@ -205,7 +206,7 @@
 
   /* ---------- Subscriptions and support SLA ---------- */
   const SUB_AR = { trial: ['تجريبي', 'warn'], active: ['فعّال', 'ok'], past_due: ['متأخر السداد', 'bad'], suspended: ['موقوف', 'bad'], cancelled: ['ملغى', ''] };
-  const CYCLE_AR = { monthly: 'شهري', quarterly: 'ربع سنوي', annual: 'سنوي' };
+  const CYCLE_AR = { monthly: 'شهري', quarterly: 'ربع سنوي', yearly: 'سنوي' }; // the same keys as CYCLES in api/_commercial.js (review finding 32)
   const STEP_AR = { company: 'السجل التجاري والرقم الضريبي', admin: 'مدير حساب للشركة', subscription: 'اشتراك فعّال', vehicles: 'مركبات مسجلة', devices: 'جهاز مركّب', reporting: 'جهاز يرسل خلال 24 ساعة' };
   const ZATCA_NOTE = '<p class="muted">الفواتير هنا فواتير ضريبية مرقّمة من المنصة، وليست فواتير إلكترونية مربوطة بمنصة فاتورة (ZATCA).</p>';
   V.accounts = async function (el) {
@@ -224,7 +225,7 @@
       <div class="grid2"><section class="card"><h3>أهداف مستوى الخدمة للدعم</h3><table><tr><th>الأولوية</th><th>الرد خلال (س)</th><th>الحل خلال (س)</th></tr>
         ${[['urgent', 'عاجلة'], ['high', 'عالية'], ['normal', 'عادية']].map(([k, n]) => `<tr><td>${n}</td><td>${r.sla[k]?.responseH ?? '—'}</td><td>${r.sla[k]?.resolveH ?? '—'}</td></tr>`).join('')}</table>
         ${admin && !B.demo ? '<button type="button" class="btn ghost sm" id="sla-e">تعديل الأهداف</button>' : ''}<p class="muted">النسب تحسب التذاكر المنتهية فقط، والتذاكر المفتوحة بعد موعدها تُعد متجاوزة.</p></section>
-      ${admin && !B.demo ? `<section class="card"><h3>إصدار فواتير الاشتراكات</h3><label>الشهر<input type="month" id="bill-m" value="${new Date().toISOString().slice(0, 7)}"></label>
+      ${admin && !B.demo ? `<section class="card"><h3>إصدار فواتير الاشتراكات</h3><label>الشهر<input type="month" id="bill-m" value="${day(new Date()).slice(0, 7)}"></label>
         <div class="toolbar"><button type="button" class="btn ghost" id="bill-p">معاينة</button><button type="button" class="btn" id="bill-i" disabled>إصدار الفواتير</button></div><div id="bill-o"></div>${ZATCA_NOTE}</section>` : ''}</div>`;
     if (!admin || B.demo) return;
     el.querySelector('table').addEventListener('click', e => { const tr = e.target.closest('tr[data-id]'); if (tr) subForm(r.companies.find(c => c.id === +tr.dataset.id), el); });
