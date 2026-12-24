@@ -15,11 +15,19 @@ const SESSION_SECONDS = Math.round(Math.min(30, Math.max(1, Number(process.env.S
 // Sign-in attempts allowed per visitor address in SIGNIN_WINDOW seconds (needs the shared store; without it there is no limit).
 const SIGNIN_LIMIT = 20, SIGNIN_WINDOW = 900;
 const visitor = req => 'signin:' + createHash('sha256').update('baseera|' + String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || 'local').split(',')[0].trim().slice(0, 60)).digest('hex').slice(0, 32);
-// true when this visitor may try to sign in again. If the store fails, signing in still works.
-async function signinAllowed(req) {
+// Attempts allowed on one account in the same window, from any number of addresses (review finding 18).
+// Someone who knows the email can hold that account's sign-in for 15 minutes; that is the price of stopping guessing from many addresses.
+const ACCOUNT_LIMIT = 10;
+const account = email => 'signin-acct:' + createHash('sha256').update('baseera|' + String(email || '').trim().toLowerCase().slice(0, 200)).digest('hex').slice(0, 32);
+// true when this visitor may try to sign in again, and this account may be tried again. If the store fails, signing in still works.
+async function signinAllowed(req, email) {
   if (!storeReady()) return true;
-  try { return await transaction(null, t => t.hit(visitor(req), SIGNIN_WINDOW)) <= SIGNIN_LIMIT; }
-  catch (e) { console.error('sign-in limit not checked:', e.message); return true; }
+  try {
+    return await transaction(null, async t => {
+      const byVisitor = await t.hit(visitor(req), SIGNIN_WINDOW), byAccount = email ? await t.hit(account(email), SIGNIN_WINDOW) : 0;
+      return byVisitor <= SIGNIN_LIMIT && byAccount <= ACCOUNT_LIMIT;
+    });
+  } catch (e) { console.error('sign-in limit not checked:', e.message); return true; }
 }
 
 const parse = s => { try { return JSON.parse(s); } catch { return null; } };
@@ -83,7 +91,7 @@ export default async function handler(req, res) {
   let body;
   if (!['GET', 'HEAD'].includes(req.method)) {
     if (p === '/session' && req.method === 'POST') {
-      if (!await signinAllowed(req)) { res.setHeader('Retry-After', String(SIGNIN_WINDOW)); return res.status(429).json({ error: 'محاولات دخول كثيرة. حاول بعد ربع ساعة' }); }
+      if (!await signinAllowed(req, req.body?.email)) { res.setHeader('Retry-After', String(SIGNIN_WINDOW)); return res.status(429).json({ error: 'محاولات دخول كثيرة. حاول بعد ربع ساعة' }); }
       headers['Content-Type'] = 'application/x-www-form-urlencoded';
       body = new URLSearchParams({ email: req.body?.email || '', password: req.body?.password || '' }).toString();
     } else if (req.body !== undefined && req.body !== '') {

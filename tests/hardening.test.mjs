@@ -8,16 +8,21 @@ test('sign-in and status hardening', async t => {
   const traccar = await startTraccar(), T = { TRACCAR_URL: 'http://127.0.0.1:' + traccar.port, TRACCAR_ADMIN_USER: 'admin@test', TRACCAR_ADMIN_PASS: 'pw-test-1' };
   const s = await startBaseera(T);
   t.after(() => { s.stop(); traccar.close(); });
-  const signIn = (email, password) => s.call('/api/traccar?p=/session', { body: { email, password } });
+  const signIn = (email, password, ip) => s.call('/api/traccar?p=/session', { body: { email, password }, headers: ip ? { 'x-real-ip': ip } : {} });
 
   await t.test('the sign-in cookie lasts 7 days by default', async () => {
     const c = (await signIn('a@test', 'pw-test-2')).headers.get('set-cookie');
     assert.match(c, /Max-Age=604800/); assert.match(c, /HttpOnly/);
   });
   await t.test('repeated sign-in attempts from one visitor are refused for a while', async () => {
-    let r; for (let i = 0; i < 19; i++) { r = await signIn('a@test', 'wrong'); assert.equal(r.status, 401, 'attempt ' + (i + 2)); }
+    let r; for (let i = 0; i < 19; i++) { r = await signIn(`guess${i}@test`, 'wrong'); assert.equal(r.status, 401, 'attempt ' + (i + 2)); }
     r = await signIn('a@test', 'pw-test-2'); assert.equal(r.status, 429); assert.ok(r.headers.get('retry-after'));
     assert.ok(!r.headers.get('set-cookie'), 'no session after the limit');
+  });
+  await t.test('guessing one account from many addresses is refused for a while (review finding 18)', async () => {
+    let r; for (let i = 0; i < 10; i++) { r = await signIn('b@test', 'wrong', '10.9.0.' + i); assert.equal(r.status, 401, 'attempt ' + (i + 1)); }
+    r = await signIn('B@test ', 'wrong', '10.9.1.1'); assert.equal(r.status, 429, 'the same account, written differently, from a new address');
+    r = await signIn('c@test', 'wrong', '10.9.1.2'); assert.equal(r.status, 401, 'other accounts are not held');
   });
   await t.test('the public status page shows server health but not the number of vehicles', async () => {
     const r = (await s.call('/api/status')).json; assert.equal(r.gpsServer, 'up'); assert.equal(r.devices, null);
