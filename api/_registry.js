@@ -32,13 +32,21 @@ export function luhn(s) {
   return sum % 10 === 0;
 }
 // null when fine, otherwise the reason in Arabic
+// Review finding 9: Excel keeps only 15 digits of a number, so a longer one in a number column comes back rounded
+// (8996601234567890123 becomes 8996601234567890000). B.sheetCell in the browser marks such a cell with a leading ~.
+export const ROUNDED = 'الرقم اتقرّب في Excel لأنه أطول من 15 رقم: خلّي العمود نص (Text) وأدخل الأرقام تاني';
 export function imeiProblem(v) {
+  if (/^~/.test(String(v ?? ''))) return ROUNDED;
   const s = String(v ?? '').replace(/[\s-]/g, '');
   if (!/^\d{15}$/.test(s)) return 'IMEI لازم يكون 15 رقم';
   if (!luhn(s)) return 'رقم التحقق في IMEI غير صحيح (غالبًا خطأ في الكتابة)';
   return null;
 }
+// No check-digit test: 243 of the 268 ICCIDs in the company's own device list are 19 digits that do not pass Luhn,
+// so the printed number often has no check digit and a Luhn test would refuse real cards.
 export function iccidProblem(v) {
+  if (/^~/.test(String(v ?? ''))) return ROUNDED;
+  if (/e\+?\d+$/i.test(String(v ?? '').trim())) return ROUNDED; // 8.99660E+18 from a CSV saved by Excel
   const s = String(v ?? '').replace(/[\s-]/g, '').replace(/F$/i, '');
   return /^89\d{16,20}$/.test(s) ? null : 'ICCID لازم يبدأ بـ 89 ويكون من 18 إلى 22 رقم';
 }

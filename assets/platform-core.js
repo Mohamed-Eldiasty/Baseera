@@ -327,6 +327,9 @@ B.exportSheet = function (rows, name) {
   const keys = Object.keys(rows[0]); const csv = '\ufeff' + [keys.join(',')].concat(rows.map(r => keys.map(k => `"${String(r[k] ?? '').replace(/"/g, '""')}"`).join(','))).join('\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = name + '.csv'; a.click();
 };
+// Review finding 9: a whole number of 16 digits or more in a number cell was rounded by Excel to 15 digits. It is marked with
+// a leading ~ so the server refuses it with a message (api/_registry.js ROUNDED) instead of saving a wrong number.
+B.sheetCell = v => typeof v === 'number' && Number.isInteger(v) && Math.abs(v) >= 1e15 ? '~' + v.toLocaleString('en-US', { useGrouping: false }) : v;
 B.readSheet = function (file) {
   return new Promise((res, rej) => {
     const fr = new FileReader();
@@ -336,7 +339,7 @@ B.readSheet = function (file) {
         const h = split(lines[0]); res(lines.slice(1).map(l => { const c = split(l); return Object.fromEntries(h.map((k, i) => [k, c[i] ?? ''])); })); };
       fr.onerror = rej; fr.readAsText(file, 'utf-8');
     } else {
-      fr.onload = () => { const wb = XLSX.read(fr.result, { type: 'array' }); res(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' })); };
+      fr.onload = () => { const wb = XLSX.read(fr.result, { type: 'array' }); res(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' }).map(r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, B.sheetCell(v)]))));  };
       fr.onerror = rej; fr.readAsArrayBuffer(file);
     }
   });
