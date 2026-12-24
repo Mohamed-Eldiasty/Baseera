@@ -112,3 +112,13 @@ async function suite(t, env) {
 test('registry: JSON file', t => suite(t, {}));
 test('registry: PostgreSQL', { skip: !process.env.TEST_DATABASE_URL && 'TEST_DATABASE_URL not set' }, async t =>
   suite(t, { DATABASE_URL: await freshDatabase(process.env.TEST_DATABASE_URL, 'baseera_registry_test') }));
+
+// Review finding 22: a slip of the status list must not archive a working device. The move dialog shows what leaving a company
+// does and sends nothing until it is ticked. (The browser rule mirrors leaves() in api/registry.js.)
+test('the move dialog asks before a device leaves its company', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const ui = await readFile(new URL('../assets/platform-company.js', import.meta.url), 'utf8');
+  assert.match(ui, /id="mv-w"[^>]*hidden><input type="checkbox" name="ack">[^<]*يُؤرشف سجله في Traccar/);
+  assert.match(ui, /if \(leaving\(\) && !f\.get\('ack'\)\) \{[^}]*return true; \}/, 'nothing is sent without the tick');
+  assert.match(ui, /to === 'in_stock' \|\| to === 'retired' \|\| \(to === 'assigned' && t !== d\.tenantId\)/);
+});

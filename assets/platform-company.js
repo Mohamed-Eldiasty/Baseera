@@ -203,11 +203,17 @@
       B.modal('تغيير حالة الجهاز ' + d.imei, `<p>الحالة الحالية: <b>${esc(st[d.status])}</b></p><label>الحالة الجديدة<select name="to" id="mv-to">${opts(next.map(k => [k, st[k]]), next[0])}</select></label>
         <label id="mv-t">الشركة<select name="tenantId">${opts(tenants.map(t => [t.id, t.name]), d.tenantId, 'اختر')}</select></label>
         <label id="mv-a">المركبة<select name="assetId">${opts(r.assets.filter(a => a.tenantId === d.tenantId).map(a => [a.id, a.name]), d.assetId, 'اختر')}</select></label>
-        <label>ملاحظة<input name="note" maxlength="200"></label><p class="muted">"يعمل" يحتاج الجهاز مربوطًا بـ Traccar. الرجوع للمخزون يفك الجهاز من الشركة والمركبة.</p>`,
-        async f => { await B.srv('registry', { body: { op: 'move', deviceId: id, to: f.get('to'), tenantId: f.get('tenantId') ? +f.get('tenantId') : undefined, assetId: f.get('assetId') ? +f.get('assetId') : undefined, note: f.get('note') || undefined } });
+        <label>ملاحظة<input name="note" maxlength="200"></label><p class="muted">"يعمل" يحتاج الجهاز مربوطًا بـ Traccar. الرجوع للمخزون يفك الجهاز من الشركة والمركبة.</p>
+        <label id="mv-w" class="warn-note" hidden><input type="checkbox" name="ack"> الجهاز سيخرج من ${esc(tName(d.tenantId))}، فيُؤرشف سجله في Traccar: تبقى رحلاته وأحداثه عند ${esc(tName(d.tenantId))}، ويبدأ الجهاز سجلًا جديدًا بنفس الاسم لا يراه أي مستخدم حتى تربطه به. موافق</label>`,
+        async f => { // Review finding 22: leaving a company archives the Traccar record, so it is never done by a slip
+          if (leaving() && !f.get('ack')) { B.toast('أكّد أرشفة سجل الجهاز أولًا', 1); return true; }
+          await B.srv('registry', { body: { op: 'move', deviceId: id, to: f.get('to'), tenantId: f.get('tenantId') ? +f.get('tenantId') : undefined, assetId: f.get('assetId') ? +f.get('assetId') : undefined, note: f.get('note') || undefined } });
           B.toast('تم'); V.registry(el, params); });
-      const sync = () => { const to = $('#mv-to').value; $('#mv-t').hidden = to !== 'assigned'; $('#mv-a').hidden = to !== 'installed'; };
-      $('#mv-to').onchange = sync; sync(); });
+      // Same rule as the server: a linked device that leaves its company gets a new Traccar record
+      const leaving = () => { const to = $('#mv-to').value, t = +document.querySelector('.modal [name=tenantId]').value;
+        return d.tenantId != null && d.traccarId != null && (to === 'in_stock' || to === 'retired' || (to === 'assigned' && t !== d.tenantId)); };
+      const sync = () => { const to = $('#mv-to').value; $('#mv-t').hidden = to !== 'assigned'; $('#mv-a').hidden = to !== 'installed'; $('#mv-w').hidden = !leaving(); };
+      $('#mv-to').onchange = sync; document.querySelector('.modal [name=tenantId]').onchange = sync; sync(); });
   };
 
   /* ---------- Live vehicles with engine readings ---------- */
