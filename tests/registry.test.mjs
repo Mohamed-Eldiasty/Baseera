@@ -162,3 +162,10 @@ test('the install screen checks SIM numbers the same way as the registry', async
   assert.match(onboard, /B\.iccidLooksRounded/, 'a number ending in zeros is warned about');
   assert.doesNotMatch(onboard, /simIccid: String\(r\.iccid/, 'the raw cell is no longer saved');
 });
+
+test('the registry import shows the warning for SIM numbers ending in zeros', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const ui = await readFile(new URL('../assets/platform-company.js', import.meta.url), 'utf8');
+  assert.match(ui, /x\.warnings\?\.length \?/);
+  assert.match(ui, /4 أصفار/);
+});

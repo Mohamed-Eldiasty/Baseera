@@ -196,7 +196,9 @@
         if (!rows.length) throw new Error('لم أجد عمود IMEI في الملف');
         const x = await B.srv('registry', { body: { op: 'import', rows } });
         B.modal('نتيجة الاستيراد', `<p>أُضيف <b>${x.added}</b> جهاز، وتخطّينا <b>${x.skipped}</b> مسجلين من قبل، وأُضيفت <b>${x.simsAdded}</b> شريحة.</p>
-          ${x.problems.length ? `<p>صفوف لم تُضف (${x.problems.length}):</p><div class="scroll"><table><tr><th>الصف</th><th>IMEI</th><th>السبب</th></tr>${x.problems.slice(0, 200).map(p => `<tr><td>${p.row}</td><td class="mono">${esc(p.imei)}</td><td>${esc(p.reason)}</td></tr>`).join('')}</table></div>` : ''}`);
+          ${x.problems.length ? `<p>صفوف لم تُضف (${x.problems.length}):</p><div class="scroll"><table><tr><th>الصف</th><th>IMEI</th><th>السبب</th></tr>${x.problems.slice(0, 200).map(p => `<tr><td>${p.row}</td><td class="mono">${esc(p.imei)}</td><td>${esc(p.reason)}</td></tr>`).join('')}</table></div>` : ''}
+          ${x.warnings?.length ? `<div class="warn-note">تنبيه: ${x.warnings.length} رقم شريحة بينتهي بـ 4 أصفار أو أكتر، وغالبًا اتقرّب في Excel قبل ما الملف يتحفظ. اتضافوا، فراجعهم على الشرائح نفسها وصححهم.</div>
+            <div class="scroll"><table><tr><th>الصف</th><th>IMEI</th><th>ICCID</th></tr>${x.warnings.slice(0, 200).map(w => `<tr><td>${w.row}</td><td class="mono">${esc(w.imei)}</td><td class="mono">${esc(w.iccid)}</td></tr>`).join('')}</table></div>` : ''}`);
         V.registry(el, params); } catch (err) { B.toast(err.message, 1); } finally { e.target.value = ''; } };
     body.addEventListener('click', e => { const id = +e.target.dataset.move; if (!id) return;
       const d = r.devices.find(d => d.id === id), next = r.next[d.status];
