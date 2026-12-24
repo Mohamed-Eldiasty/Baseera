@@ -35,7 +35,9 @@
 
 ## 4. Medium: fleet, maintenance and analytics
 
-- [ ] Tracking adapter and engine data model (SPN list, units, quality)
+- [x] Tracking adapter and engine data model (SPN list, units, quality), connection state, history, stored events (phase 4: `api/_tracking.js`, `/api/vehicles`, `db/migrations/003`)
+- [ ] Screens read `/api/vehicles` instead of Traccar's raw attributes
+- [ ] Confirm the FMC130 / CAN adapter IO numbers on a real device, then set `TRACKING_ATTRIBUTE_MAP`
 - [ ] Device lifecycle: purchased, in stock, assigned, installed, active, faulty/replaced, retired
 - [ ] Installation photo upload
 - [ ] Tonnage: trips, load, target. **Productivity % = actual tonnage / target tonnage x 100**. Operating hours are reported separately as utilization

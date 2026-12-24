@@ -67,6 +67,50 @@ Sign-in stays with Traccar. A **company** (tenant) groups several Traccar accoun
 - Only administrators create companies and add users (`/api/tenants`). Every change is in the audit log (`/api/audit`).
 - No screens yet: the next step adds them to the Customers screen.
 
+## Tracking adapter (phase 4)
+
+`api/_tracking.js` turns what Traccar reports into one vehicle shape. Screens and reports should read this shape and never Traccar's raw `attributes`, so a second source (another server or a device vendor) only needs its own `from<Source>` function.
+
+```
+{ id, source: 'traccar', name, imei, deviceModel, category, customer,
+  connection: 'online' | 'stale' | 'offline' | 'never', lastUpdate,
+  position: { time, valid, latitude, longitude, speedKmh, course, ignition, motion, satellites, gpsDistanceKm,
+              signals: { engineRpm: { value, unit, spn, time, source, quality } , ... },
+              faults: [ { standard: 'obd2', code } | { standard: 'j1939', spn, fmi, count } ] } }
+```
+
+| Signal | SPN | Unit | Traccar attribute |
+|---|---|---|---|
+| engineRpm | 190 | rpm | `rpm` |
+| engineHours | 247 | h | `hours` (ms) |
+| engineLoad | 92 | % | `engineLoad` |
+| engineTorque | 513 | % | mapping only |
+| coolantTemp | 110 | °C | `coolantTemp` |
+| oilPressure | 100 | kPa | mapping only |
+| fuelRate | 183 | L/h | mapping only |
+| fuelLevel | 96 | % | `fuelLevel` |
+| fuelVolume | — | L | `fuel` (litres in the tank since Traccar 6.11) |
+| fuelUsed | 250 | L | `fuelUsed` |
+| vehicleDistance | 245 | km | `odometer` (m) |
+| wheelSpeed | 84 | km/h | `obdSpeed` |
+| batteryVoltage | 168 | V | `power` |
+
+Rules:
+- A signal appears only when the device sent it. A missing signal has no key; it is never filled with zero or an estimate.
+- A value outside the physical range is kept with `quality: 'out_of_range'`, so a faulty sensor or a wrong unit shows up instead of passing as real. Since Traccar 6.11, `fuel` is litres in the tank and `fuelLevel` is the percentage (review finding 8); each is read into its own signal, and one the device did not send stays empty.
+- Raw device IO numbers (`io89`, ...) are read only through `TRACKING_ATTRIBUTE_MAP`, after the IO number is confirmed from the device configuration. Nothing is decoded by guess.
+- Fault codes: OBD codes from `dtcs`. J1939 DM1 (SPN + FMI) only when a device reports a `dm1` list; Traccar does not decode DM1 for FMC130 today.
+- Position 0,0 or `valid: false` means no GPS fix: latitude and longitude are null.
+- `connection`: `stale` means Traccar still says online but no message for `TRACKING_STALE_MINUTES` (default 15).
+
+`/api/vehicles` (signed-in users, scoped by Traccar's own permissions):
+- `GET` all vehicles + counts by connection state. If positions fail, vehicles still load with `partial: true`.
+- `GET ?id=` one vehicle; `?id=&from=&to=` its positions (7 days, 20,000 points at most).
+- `GET ?events=1&from=&to=[&id=][&type=]` stored events (31 days, 2,000 at most).
+- Traccar slow: 504; unreachable or error: 502; session gone: 401. Wait time `TRACKING_TIMEOUT_SECONDS` (default 15).
+
+`/api/events-hook` now stores every forwarded event (normalized, with the engine signals at that moment) before deciding on alerts. A storage failure never stops an alert.
+
 ## Database
 
 | Table | Purpose |
@@ -76,6 +120,7 @@ Sign-in stays with Traccar. A **company** (tenant) groups several Traccar accoun
 | `counters` | Invoice numbers without gaps or duplicates |
 | `rate_limits` | Limits website form submissions and sign-in attempts. Visitor addresses are stored only as a hash |
 | `tenants`, `memberships` | Companies, and which Traccar account belongs to which company with which role |
+| `tracking_events` | Events forwarded by Traccar, normalized, one row per event (repeats dropped), kept `EVENT_KEEP_DAYS` days (default 180) |
 
 **Known limits.** Vehicle isolation still follows Traccar's permissions: a company's users see the vehicles Traccar links to each of them. If two people edit the same record at once, the last save wins (both are in the audit log). Row level security blocks outside access but does not separate tenants; the server does that.
 
@@ -83,10 +128,6 @@ Sign-in stays with Traccar. A **company** (tenant) groups several Traccar accoun
 
 Add the entities from the handover as proper tables: tenant, user, role, membership, vehicle, equipment, device, SIM, installation, work order, inspection, subscription, invoice, support ticket. Move records out of `business_records` one type at a time, each with its own migration.
 
-**Tracking adapter.** Screens should use Baseera's own format instead of Traccar's:
-
-`{ vehicleId, source, deviceModel, time, position, signals: { engineRpm: { value, unit, time, spn, quality } } }`
-
-A signal the vehicle does not send stays missing. It is never filled in with zero or an estimate.
+**Tracking adapter.** Built in phase 4 (above). Next: move the screens from Traccar's raw format to `/api/vehicles`.
 
 **Regulatory integration.** A separate module with its own queue, retries and audit log. It should not be written until the authority provides the official specification.

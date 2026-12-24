@@ -13,8 +13,14 @@ export const USERS = [
   { id: 4, name: 'Viewer A', email: 'v@test', password: 'pw-test-4', administrator: false, readonly: true, devices: [1] },
   { id: 5, name: 'Dispatcher A', email: 'd@test', password: 'pw-test-5', administrator: false, devices: [1] },
   { id: 6, name: 'Mechanic A', email: 'm@test', password: 'pw-test-6', administrator: false, devices: [1] }];
-const DEVICES = [{ id: 1, name: 'Truck A1', uniqueId: '350000000000001', status: 'online', attributes: { customer: 'Company A' } },
-  { id: 2, name: 'Truck B1', uniqueId: '350000000000002', status: 'offline', attributes: { customer: 'Company B' } }];
+const DEVICES = [{ id: 1, name: 'Truck A1', uniqueId: '350000000000001', status: 'online', positionId: 11, model: 'FMC130', attributes: { customer: 'Company A' } },
+  { id: 2, name: 'Truck B1', uniqueId: '350000000000002', status: 'offline', positionId: 12, lastUpdate: '2026-01-01T00:00:00.000Z', attributes: { customer: 'Company B' } }];
+// Truck A1 reports engine data (knots, metres and milliseconds as Traccar does); Truck B1 has no GPS fix and nothing from the engine.
+export const POSITIONS = [
+  { id: 11, deviceId: 1, valid: true, latitude: 26.42, longitude: 50.09, speed: 27, course: 90, fixTime: '2026-12-23T10:00:00.000Z',
+    attributes: { ignition: true, motion: true, sat: 12, rpm: 1450, hours: 3600000 * 1250.5, engineLoad: 61, coolantTemp: 88, fuel: 140, power: 27.6, odometer: 152345000, io89: 47, io4135: 412, dtcs: 'P0300, P0171 junk' } },
+  { id: 12, deviceId: 2, valid: false, latitude: 0, longitude: 0, speed: 0, fixTime: '2026-01-01T00:00:00.000Z', attributes: { ignition: false, power: 0 } }];
+const HISTORY = [0, 1, 2].map(i => ({ ...POSITIONS[0], id: 100 + i, fixTime: `2026-12-22T0${i}:00:00.000Z`, attributes: { ignition: true, rpm: 1000 + i } }));
 
 const listen = s => new Promise(r => s.listen(0, '127.0.0.1', () => r(s.address().port)));
 export async function startTraccar() {
@@ -33,7 +39,15 @@ export async function startTraccar() {
     }
     if (u.pathname === '/api/server') return send(200, { version: 'test' });
     if (!me) return send(401, {});
-    if (u.pathname === '/api/devices') return send(200, DEVICES.filter(d => me.devices.includes(d.id)));
+    if (u.pathname === '/api/devices') return send(200, DEVICES.filter(d => me.devices.includes(d.id)).map(d => ({ lastUpdate: new Date().toISOString(), ...d })));
+    if (u.pathname === '/api/positions') {
+      if (server.slow) await new Promise(r => setTimeout(r, server.slow));
+      if (server.broken) return send(500, {});
+      const q = u.searchParams, dev = +q.get('deviceId');
+      if (dev) return me.devices.includes(dev) ? send(200, HISTORY.filter(p => p.fixTime >= q.get('from') && p.fixTime < q.get('to'))) : send(403, {});
+      const mine = POSITIONS.filter(p => me.devices.includes(p.deviceId));
+      return send(200, q.get('id') ? mine.filter(p => p.id === +q.get('id')) : mine);
+    }
     if (u.pathname === '/api/users') return send(200, me.administrator ? USERS.map(pub) : [pub(me)]);
     if (u.pathname === '/api/statistics') { res.writeHead(400, { 'Content-Type': 'text/plain' }); return res.end('java.lang.SecurityException: Administrator access required\n\tat org.traccar.X'); }
     send(200, []);
