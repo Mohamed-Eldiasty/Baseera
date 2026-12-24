@@ -1796,11 +1796,18 @@ function liveState(u){var d=u.live||{};if(!d.fixTime&&!d.lastUpdate)return 'noda
 var LSN={moving:['يتحرك','Moving','st-moving'],stopped:['متوقف','Stopped','st-stopped'],offline:['غير متصل','Offline','st-offline'],nofix:['بدون إشارة GPS','No GPS fix','sv-warn'],nodata:['لا توجد بيانات','No data','st-offline']};
 function yn(v,a,b){return v==null?'—':(v?a:b)}
 function rawList(a){var k=Object.keys(a||{}).sort();return k.length?'<details><summary>'+T('كل القراءات الخام','All raw readings')+' ('+k.length+')</summary><div class="small" style="direction:ltr;text-align:left;max-width:420px;white-space:normal">'+k.map(function(x){var v=a[x];return '<code>'+esc(x)+'</code>: '+esc(typeof v==='object'?JSON.stringify(v):v)}).join(' · ')+'</div></details>':'—'}
+/* Weight only from a calibration a person saved (api/_calibration.js). Anything else shows "Calibration Required"; never a guess from io9. */
+function liveWeight(w){
+ if(!w||w.status==='calibration_required'||w.status==='unavailable')return '<span class="chip sv-warn">'+T('تحتاج معايرة','Calibration Required')+'</span>';
+ if(w.status==='no_reading')return '<span class="small muted">'+T('لا توجد قراءة','No reading')+'</span>';
+ if(w.status==='out_of_range')return '<span class="chip sv-warn">'+T('قراءة خارج المدى','Reading out of range')+'</span>';
+ var t='<bdi dir="ltr">'+num(w.netKg/1000,2)+' t</bdi>';
+ return t+(w.grossKg!=null?'<div class="small muted">'+T('إجمالي ','Gross ')+'<bdi dir="ltr">'+num(w.grossKg/1000,2)+' t</bdi></div>':'')+(w.overload?' <span class="chip sv-crit">'+T('حمولة زائدة','Overload')+'</span>':'')}
 function liveSensors(){
  var L=units.filter(function(u){return u.live}).sort(function(a,b){return String(a.name).localeCompare(String(b.name))});
  var h='<div class="card"><h3>'+T('قراءات الأجهزة','Device readings')+'<small>'+T('من Traccar كما أرسلها الجهاز','From Traccar, as the device sent them')+'</small></h3>';
  if(!L.length)return h+'<div class="empty">'+T('لا توجد أجهزة في البيانات المباشرة بعد.','No devices in the live data yet.')+'</div></div>';
- h+='<div class="tw"><table id="liveSens"><thead><tr><th>'+T('الجهاز','Device')+'</th><th>'+T('الحالة','State')+'</th><th>'+T('آخر تحديث','Last update')+'</th><th>GPS</th><th>'+T('الإشعال','Ignition')+'</th><th>'+T('الحركة','Motion')+'</th><th>'+T('التغذية الخارجية','External power')+'</th><th>'+T('البطارية الداخلية','Internal battery')+'</th><th>'+T('المدخل التناظري 1 (io9)','Analog input 1 (io9)')+'</th><th>'+T('المداخل','Inputs')+'</th><th>'+T('المخارج','Outputs')+'</th><th>'+T('الوزن','Weight')+'</th><th>'+T('الخام','Raw')+'</th></tr></thead><tbody>'+
+ h+='<div class="tw"><table id="liveSens"><thead><tr><th>'+T('الجهاز','Device')+'</th><th>'+T('الحالة','State')+'</th><th>'+T('آخر تحديث','Last update')+'</th><th>GPS</th><th>'+T('الإشعال','Ignition')+'</th><th>'+T('الحركة','Motion')+'</th><th>'+T('التغذية الخارجية','External power')+'</th><th>'+T('البطارية الداخلية','Internal battery')+'</th><th>'+T('المدخل التناظري 1 (io9)','Analog input 1 (io9)')+'</th><th>'+T('الوزن','Weight')+'</th><th>'+T('المداخل','Inputs')+'</th><th>'+T('المخارج','Outputs')+'</th><th>'+T('الخام','Raw')+'</th></tr></thead><tbody>'+
   L.map(function(u){var d=u.live,s=liveState(u),io=function(p){return [1,2,3].map(function(i){var v=d[p+i];return p.toUpperCase().slice(0,1)+i+':'+(v==null?'—':(v?'1':'0'))}).join(' ')};
    return '<tr data-dev="'+esc(d.id)+'"><td><b>'+esc(u.name)+'</b><div class="small muted">ID '+esc(d.id)+' · IMEI '+esc(d.imei||'—')+(d.model?' · '+esc(d.model):'')+'</div></td>'+
    '<td><span class="chip '+LSN[s][2]+'">'+T(LSN[s][0],LSN[s][1])+'</span></td>'+
@@ -1809,8 +1816,8 @@ function liveSensors(){
    '<td>'+yn(d.ignition,T('مفعّل','On'),T('مطفأ','Off'))+'</td><td>'+yn(d.motion,T('نعم','Yes'),T('لا','No'))+'</td>'+
    '<td>'+(d.power==null?'—':'<bdi dir="ltr">'+num(d.power,2)+' V</bdi>')+'</td><td>'+(d.battery==null?'—':'<bdi dir="ltr">'+num(d.battery,2)+' V</bdi>')+'</td>'+
    '<td>'+(d.io9==null?'—':'<bdi dir="ltr">'+num(d.io9)+' mV</bdi><div class="small muted"><bdi dir="ltr">'+num(d.sensorVoltage,3)+' V</bdi></div>')+'</td>'+
+   '<td>'+liveWeight(d.weight)+'</td>'+
    '<td class="small"><bdi dir="ltr">'+io('in')+'</bdi></td><td class="small"><bdi dir="ltr">'+io('out')+'</bdi></td>'+
-   '<td><span class="chip sv-warn">'+T('تحتاج معايرة','Calibration Required')+'</span></td>'+
    '<td>'+rawList(d.attributes)+'</td></tr>'}).join('')+'</tbody></table></div>';
  h+='<div class="small muted" style="margin-top:8px">'+T('io9 جهد خام بالمللي فولت وليس وزنًا. الإشعال يعني أن مفتاح التشغيل مفعّل، ولا يثبت أن المحرك يعمل.','io9 is a raw voltage in millivolts, not a weight. Ignition means the ignition line is on; it does not prove the engine is running.')+'</div></div>';
  return h}
