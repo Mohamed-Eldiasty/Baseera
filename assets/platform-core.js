@@ -128,6 +128,16 @@ B.api = async function (path, { method = 'GET', query, body } = {}) {
   return ct.includes('json') ? r.json() : r.text();
 };
 
+/* A Traccar report for many vehicles, asked in groups of 100. Every id goes in the address, and Traccar's web server
+   refuses an address over 8 KB: about 600 vehicles at once (review finding 3). Answers are lists, joined in order. */
+B.apiMany = async function (path, ids, query = {}, size = 100) {
+  const groups = []; for (let i = 0; i < ids.length; i += size) groups.push(ids.slice(i, i + size));
+  const out = [];
+  for (let i = 0; i < groups.length; i += 3) // three at a time, so a big fleet does not flood the server
+    (await Promise.all(groups.slice(i, i + 3).map(g => B.api(path, { query: { ...query, deviceId: g } })))).forEach(x => Array.isArray(x) && out.push(...x));
+  return out;
+};
+
 /* ---------- Demo backend (mimics the Traccar API) ---------- */
 (function () {
   const bases = [[26.4207, 50.0888, 'الدمام'], [27.0046, 49.6460, 'الجبيل'], [26.2794, 50.2083, 'الخبر'], [24.7136, 46.6753, 'الرياض']];
