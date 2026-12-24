@@ -216,6 +216,53 @@ async function limited(t, env) {
   });
 }
 
+// Review finding 11: replacing a broken device keeps the vehicle's history with the vehicle.
+async function replaced(t, env) {
+  const traccar = await startTraccar();
+  const s = await startBaseera({ TRACCAR_URL: 'http://127.0.0.1:' + traccar.port, ...env });
+  t.after(() => { s.stop(); traccar.close(); });
+  const [admin, a] = await Promise.all([1, 2].map(s.login));
+  const json = async (cookie, path, body) => { const r = await s.call(path, { cookie, body }); assert.equal(r.status, 200, path + ' ' + JSON.stringify(r.json)); return r.json; };
+  const reg = body => json(admin, '/api/registry', body);
+  const coA = (await json(admin, '/api/tenants', { op: 'save', tenant: { name: 'Co A' } })).id;
+  await json(admin, '/api/tenants', { op: 'member', userId: 2, tenantId: coA, role: 'tenant_admin' });
+  const ids = [];
+  for (const imei of ['350000000000014', '350000000000022', '350000000000030']) ids.push((await reg({ op: 'saveDevice', device: { imei, model: 'FMC130' } })).device.id);
+  await reg({ op: 'link' });
+  const truck = (await reg({ op: 'saveAsset', asset: { tenantId: coA, name: 'Truck A1' } })).asset.id;
+  for (const [to, x] of [['assigned', { tenantId: coA }], ['installed', { assetId: truck }], ['active', {}]]) await reg({ op: 'move', deviceId: ids[0], to, ...x });
+  await reg({ op: 'move', deviceId: ids[1], to: 'assigned', tenantId: coA });
+  const at = new Date().toISOString();
+  await json(a, '/api/store', { op: 'put', changes: [
+    { c: 'workOrders', r: { id: 'WO-1', deviceId: 1, type: 'BD', status: 'closed', opened: at, downtimeH: 75, cost: 900, desc: 'gearbox' } },
+    { c: 'loads', r: { id: 'L-1', deviceId: 1, date: at, tonnage: 40, trips: 1, source: 'weighbridge', ticketNo: 'T1' } }] });
+
+  await t.test('a replacement with no Traccar device is refused, so the history is not left behind', async () => {
+    const r = await s.call('/api/registry', { cookie: admin, body: { op: 'replace', oldId: ids[0], newId: ids[2] } });
+    assert.equal(r.status, 409); assert.match(r.json.error, /Traccar/);
+  });
+  await t.test('after the replacement the vehicle keeps its breakdown, cost and loads', async () => {
+    const r = await reg({ op: 'replace', oldId: ids[0], newId: ids[1], note: 'no GPS' });
+    assert.deepEqual([r.device.assetId, r.device.traccarId], [truck, 2]);
+    USERS[1].devices = [1, 2]; // staff link the company's users to the new device
+    const store = await json(a, '/api/store');
+    const loads = (await json(a, '/api/store?c=loads')).records;
+    assert.deepEqual([store.workOrders.map(w => [w.id, w.deviceId]), loads.map(l => [l.id, l.deviceId])], [[['WO-1', 2]], [['L-1', 2]]]);
+    const span = `from=${new Date(Date.now() - 864e5).toISOString()}&to=${new Date(Date.now() + 864e5).toISOString()}`;
+    const v = (await json(a, '/api/analytics?' + span)).vehicles.find(x => x.deviceId === 2);
+    assert.deepEqual([v.reliability.failures, v.reliability.cost, v.reliability.repairDownH, v.productivity.tonnage], [1, 900, 75, 40]);
+    const old = (await json(a, '/api/analytics?' + span)).vehicles.find(x => x.deviceId === 1);
+    assert.equal(old?.reliability.failures ?? 0, 0, 'nothing stays on the old device');
+    const h = (await json(admin, '/api/registry?history=' + ids[1])).history;
+    assert.match(h[0].note, /نُقل 2 سجل/);
+    const audit = (await json(admin, '/api/audit?collection=workOrders')).entries;
+    assert.ok(audit.some(e => e.action === 'update' && e.after?.deviceId === 2), 'the move is in the audit log');
+  });
+}
+
+test('replacement keeps the vehicle history: JSON file', t => replaced(t, {}));
+test('replacement keeps the vehicle history: PostgreSQL', { skip: !process.env.TEST_DATABASE_URL && 'TEST_DATABASE_URL not set' }, async t =>
+  replaced(t, { DATABASE_URL: await freshDatabase(process.env.TEST_DATABASE_URL, 'baseera_replace_test') }));
 test('isolation: JSON file', t => suite(t, {}));
 test('limited members: JSON file', t => limited(t, {}));
 test('limited members: PostgreSQL', { skip: !process.env.TEST_DATABASE_URL && 'TEST_DATABASE_URL not set' }, async t =>
