@@ -12,6 +12,7 @@ import { roleOf, canSeeInvoices } from './_roles.js';
 import { Bad, whoAmI, traccarRead, fail } from './_auth.js';
 import { clean } from './_registry.js';
 import { cleanSubscription, invoiceFor, mrrOf, currentSubscription, onboarding, cleanSla, ticketSla, slaSummary, validMonth, SLA_DEFAULT } from './_commercial.js';
+import { riyadhYear } from './_money.js';
 
 const r2 = x => Math.round(x * 100) / 100;
 
@@ -75,7 +76,7 @@ async function bill(b, me, issue) {
         const already = (await t.all('invoices', { tenant: tenant.id, owners: [] })).find(i => i.source === 'subscription' && i.month === b.month);
         if (already) { lines.push({ tenantId: tenant.id, name: tenant.name, skip: 'already invoiced', no: already.no }); continue; }
         if (issue) for (;;) { // same numbering as invoices issued by hand: no gaps, no duplicates
-          const inv = { no: 'INV-' + new Date().getFullYear() + '-' + String(await t.next('invoice')).padStart(5, '0'), ...line.invoice, customerUserId: null };
+          const inv = { no: 'INV-' + riyadhYear() + '-' + String(await t.next('invoice')).padStart(5, '0'), ...line.invoice, customerUserId: null };
           if (await t.add('invoices', inv.no, inv, { tenant: tenant.id })) { line.invoice = inv; break; }
         }
       }

@@ -523,9 +523,10 @@ V.billing = async function (el) {
   $('#iv-f').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target), plan = D.plans.find(p => p.id === f.get('p'));
     const cu = custs.find(c => c.key === f.get('c')); if (!cu) return B.toast('اختر العميل', 1);
     const qty = cu.devs.filter(d => !d.disabled).length; if (!qty) return B.toast('لا توجد أجهزة لهذا العميل', 1);
-    const sub = qty * plan.price, vat = Math.round(sub * 0.15 * 100) / 100;
+    // In whole halalas, as on the server (review finding 16): VAT rounded half up to the halala
+    const subH = Math.round(plan.price * 100) * qty, vatH = Math.floor((subH * 15 + 50) / 100), sub = subH / 100, vat = vatH / 100;
     const v = { date: new Date().toISOString(), customer: cu.name, customerUserId: cu.id, customerVat: f.get('vat'), month: f.get('m'),
-      plan: plan.name, unit: plan.price, qty, sub, vat, total: Math.round((sub + vat) * 100) / 100, paid: false };
+      plan: plan.name, unit: plan.price, qty, sub, vat, total: (subH + vatH) / 100, paid: false };
     const btn = e.target.querySelector('[type=submit]'); btn.disabled = true;
     try { const inv = await B.store.addInvoice(v); V.billing(el); V.invoice(inv); } catch (err) { btn.disabled = false; B.toast('لم تصدر الفاتورة: ' + err.message, 1); } };
   $('#iv-t').addEventListener('click', async e => { const v = B.store.data.invoices.find(x => x.no === (e.target.dataset.v || e.target.dataset.pay)); if (!v) return;
