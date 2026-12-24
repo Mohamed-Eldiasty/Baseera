@@ -70,7 +70,7 @@ export default async function handler(req, res) {
       const rel = store ? reliability(workOrders.filter(w => w.deviceId === d.id), period, basis.hours) : null;
       return {
         deviceId: d.id, name: d.name, assetId: asset?.id ?? null, basis: basis.basis, basisHours: basis.hours,
-        reliability: rel || { failures: 0, repairDownH: 0, cost: 0, upH: 0, availability: null, mtbfH: null, mttrH: null },
+        reliability: rel || { failures: 0, failuresWithoutHours: 0, missingHours: 0, missingCost: 0, repairDownH: 0, cost: 0, upH: null, availability: null, mtbfH: null, mttrH: null },
         utilization: days > SUMMARY_DAYS ? utilization(null, basis.hours) : utilization(summaries.get(d.id), basis.hours),
         productivity: productivity(loads.filter(l => l.deviceId === d.id), period, asset?.targetTonnagePerDay, days),
         engine: engineState(positionFrom(lastPos.get(d.id), extra), coolantMax()),
