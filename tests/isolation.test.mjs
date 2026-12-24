@@ -162,6 +162,51 @@ async function suite(t, env) {
   });
 }
 
+// Review findings 21 and 23: a member linked to some vehicles reads and changes only those; an event sent while a device was in stock
+// shows to no company.
+async function limited(t, env) {
+  const traccar = await startTraccar();
+  const s = await startBaseera({ TRACCAR_URL: 'http://127.0.0.1:' + traccar.port, FORWARD_SECRET: 'fwd', ...env });
+  t.after(() => { s.stop(); traccar.close(); });
+  const [admin, a, b, mech] = await Promise.all([1, 2, 3, 6].map(s.login));
+  const json = async (cookie, path, body) => { const r = await s.call(path, { cookie, body }); assert.equal(r.status, 200, path + ' ' + JSON.stringify(r.json)); return r.json; };
+  const reg = body => json(admin, '/api/registry', body), put = (cookie, changes) => s.call('/api/store', { cookie, body: { op: 'put', changes } });
+  const wo = (id, deviceId, desc = id) => ({ c: 'workOrders', r: { id, deviceId, type: 'BD', status: 'open', opened: new Date().toISOString(), desc, cost: 900 } });
+  const ids = async (cookie, path = '/api/store') => (await json(cookie, path)).workOrders.map(x => x.id).sort();
+  const coA = (await json(admin, '/api/tenants', { op: 'save', tenant: { name: 'Co A' } })).id, coB = (await json(admin, '/api/tenants', { op: 'save', tenant: { name: 'Co B' } })).id;
+  for (const [userId, tenantId, role] of [[2, coA, 'tenant_admin'], [6, coA, 'maintenance_manager'], [3, coB, 'tenant_admin']]) await json(admin, '/api/tenants', { op: 'member', userId, tenantId, role });
+  const devs = [];
+  for (const imei of ['350000000000014', '350000000000022']) {
+    const d = (await reg({ op: 'saveDevice', device: { imei, model: 'FMC130' } })).device.id; await reg({ op: 'link' });
+    const asset = (await reg({ op: 'saveAsset', asset: { tenantId: coA, name: 'truck ' + imei.slice(-3) } })).asset.id;
+    await reg({ op: 'move', deviceId: d, to: 'assigned', tenantId: coA }); await reg({ op: 'move', deviceId: d, to: 'installed', assetId: asset }); devs.push(d);
+  }
+  USERS[1].devices = [1, 2]; USERS[5].devices = [1];
+
+  await t.test('a member linked to one vehicle reads only its records', async () => {
+    assert.equal((await put(a, [wo('WO-1', 1), wo('WO-2', 2, 'cost of the other branch')])).status, 200);
+    assert.deepEqual(await ids(a), ['WO-1', 'WO-2']);
+    assert.deepEqual(await ids(mech), ['WO-1']);
+    assert.deepEqual((await json(mech, '/api/store?c=workOrders')).records.map(x => x.id), ['WO-1'], 'paging follows the same rule');
+  });
+  await t.test('and changes only its records', async () => {
+    assert.equal((await put(mech, [wo('WO-2', 2, 'changed by the limited user')])).status, 403);
+    assert.equal((await put(mech, [wo('WO-1', 1, 'closed by the mechanic')])).status, 200);
+    assert.equal((await json(a, '/api/store')).workOrders.find(x => x.id === 'WO-2').desc, 'cost of the other branch');
+  });
+  await t.test('the company administrator keeps the records of a device that left; the limited member does not get them', async () => {
+    await reg({ op: 'move', deviceId: devs[1], to: 'in_stock' });
+    USERS[1].devices = [1]; USERS[5].devices = [1, 2]; // A's administrator no longer linked to the archive; the mechanic linked to it by mistake
+    assert.deepEqual(await ids(a), ['WO-1', 'WO-2']);
+    assert.equal((await put(a, [wo('WO-2', 2, 'closed after the device left')])).status, 200, 'the administrator can still close it');
+    USERS[5].devices = [1];
+    assert.deepEqual(await ids(mech), ['WO-1']);
+  });
+}
+
 test('isolation: JSON file', t => suite(t, {}));
+test('limited members: JSON file', t => limited(t, {}));
+test('limited members: PostgreSQL', { skip: !process.env.TEST_DATABASE_URL && 'TEST_DATABASE_URL not set' }, async t =>
+  limited(t, { DATABASE_URL: await freshDatabase(process.env.TEST_DATABASE_URL, 'baseera_limited_test') }));
 test('isolation: PostgreSQL', { skip: !process.env.TEST_DATABASE_URL && 'TEST_DATABASE_URL not set' }, async t =>
   suite(t, { DATABASE_URL: await freshDatabase(process.env.TEST_DATABASE_URL, 'baseera_isolation_test') }));

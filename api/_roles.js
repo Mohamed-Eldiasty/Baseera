@@ -33,6 +33,9 @@ export const companyOf = m => m?.tenantId ? m : null;
 export const SUSPENDED = 'حساب الشركة موقوف. تواصل مع إدارة بصيرة';
 export const REMOVED = 'حسابك لم يعد ضمن شركة. تواصل مع مدير شركتك';
 export const blockedBy = m => m?.status === 'suspended' ? SUSPENDED : m?.former ? REMOVED : null;
+// Who sees every record of the company, including those of vehicles whose device has since left it (review finding 21).
+// Every other member sees the records of the vehicles linked to them in Traccar, as before companies existed.
+export const seesWholeCompany = role => role === 'tenant_admin';
 export const canSeeInvoices = role => ['super_admin', 'legacy', 'tenant_admin'].includes(role);
 export function canChangeTraccar(role, path) {
   const list = TRACCAR_WRITES[role];

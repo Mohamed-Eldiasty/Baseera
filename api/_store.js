@@ -65,12 +65,15 @@ async function pgTransaction(actor, fn) {
   const t = {
     async get(col, id) { return (await c.query('SELECT data FROM business_records WHERE collection=$1 AND id=$2 FOR UPDATE', [col, id])).rows[0]?.data ?? null; },
     /* scope: undefined = everything; {devices:[ids]}, {owner:id} or {tenant:id, owners:[ids]} (company records or records of its members) = only those rows.
-       {devices, within: tenantId or null}: the company's own rows (whatever vehicle they are for, so a company keeps its records
-       after a device leaves it) plus rows of no company for those vehicles; never another company's rows. */
+       {devices, within: tenantId or null}: rows of those vehicles that are the company's own or of no company; never another company's.
+       {devices, within, wide: true}: also every other row of the company (whatever vehicle it is for, so the company keeps its records
+       after a device leaves it). Only members who see the whole company get wide (review finding 21). */
     async all(col, scope, page) {
       let q = 'SELECT data FROM business_records WHERE collection=$1';
       const p = [col];
-      if (scope?.devices && 'within' in scope) { p.push(scope.devices, scope.within); q += ` AND ((tenant_id IS NULL AND device_id = ANY($${p.length - 1}::bigint[])) OR tenant_id = $${p.length})`; }
+      if (scope?.devices && 'within' in scope) { p.push(scope.devices, scope.within); q += scope.wide
+        ? ` AND ((tenant_id IS NULL AND device_id = ANY($${p.length - 1}::bigint[])) OR tenant_id = $${p.length})`
+        : ` AND device_id = ANY($${p.length - 1}::bigint[]) AND (tenant_id IS NULL OR tenant_id = $${p.length})`; }
       else if (scope?.devices) { p.push(scope.devices); q += ` AND device_id = ANY($${p.length}::bigint[])`; }
       else if (scope?.tenant) { p.push(scope.tenant, scope.owners || []); q += ` AND (tenant_id=$${p.length - 1} OR owner_user_id = ANY($${p.length}::bigint[]))`; }
       else if (scope) { p.push(scope.owner); q += ` AND owner_user_id=$${p.length}`; }
@@ -210,7 +213,7 @@ function fileTransaction(actor, fn) {
     const log = (action, c, id, before, after) => { dirty = true; db.audit.push({ at: new Date().toISOString(), actor, action, collection: c, id, before, after }); };
     const put = (c, id, data, { device = null, owner = null, tenant = null } = {}, action, before) => { dirty = true;
       col(c)[id] = { device, owner, tenant: tenant ?? col(c)[id]?.tenant ?? null, data }; log(action, c, id, before, data); };
-    const inScope = (x, s) => !s || (s.devices ? ('within' in s ? (x.tenant == null ? s.devices.includes(x.device) : s.within != null && x.tenant === s.within) : s.devices.includes(x.device))
+    const inScope = (x, s) => !s || (s.devices ? ('within' in s ? (x.tenant == null ? s.devices.includes(x.device) : s.within != null && x.tenant === s.within && (s.wide || s.devices.includes(x.device))) : s.devices.includes(x.device))
       : s.owners ? (s.tenant != null && x.tenant === s.tenant) || s.owners.includes(x.owner) : x.owner === s.owner);
     const out = await fn({
       get: async (c, id) => col(c)[id]?.data ?? null,
