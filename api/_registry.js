@@ -51,6 +51,11 @@ export function iccidProblem(v) {
   return /^89\d{16,20}$/.test(s) ? null : 'ICCID لازم يبدأ بـ 89 ويكون من 18 إلى 22 رقم';
 }
 
+// Review finding 9: a CSV that Excel saved after rounding holds the rounded digits (8996601234567890000). Nothing proves it
+// wrong, so it is a warning: 268 of 268 real ICCIDs in the company's list end in fewer than three zeros.
+export const LOOKS_ROUNDED = 'رقم الشريحة بينتهي بـ 4 أصفار أو أكتر، وغالبًا اتقرّب في Excel قبل ما الملف يتحفظ. راجعه على الشريحة نفسها';
+export const looksRounded = v => /0{4,}$/.test(String(v ?? '').replace(/[\s-]/g, '').replace(/F$/i, ''));
+
 export function cleanAsset(v = {}) {
   const kind = v.kind == null ? 'vehicle' : v.kind;
   if (!['vehicle', 'equipment'].includes(kind)) throw new Bad('invalid kind');
