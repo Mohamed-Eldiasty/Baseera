@@ -1146,18 +1146,36 @@ var DEF_GEO=[
  {id:'g4',name:'مكتب الخبر',kind:'p',pts:[[26.29,50.18],[26.31,50.18],[26.31,50.205],[26.29,50.205]],ain:true,aout:true},
  {id:'g5',name:'مشروع خريص',kind:'c',lat:25.076,lon:48.026,r:1500,ain:true,aout:true}
 ];
-var geos=ls('dtp-geo')||DEF_GEO.slice();
-function saveGeo(){ls('dtp-geo',geos)}
-var plans=ls('dtp-plans'),wos=ls('dtp-wo')||[],svcLog=ls('dtp-svc')||[];
+/* Simulated geofences and work orders live in keys of their own, so they never show beside real vehicles (review finding 52).
+   Browsers that saved them under the real keys before this fix lose only the entries that match the sample exactly. */
+var SAMPLE_WO=[['WO-1001','u3','تغيير فحمات الفرامل الأمامية','high',850],['WO-1002','u9','فحص التكييف','med',300],['WO-1003','u19','تسريب هيدروليك في الذراع','high',2200],['WO-1004','u5','تغيير زيت وفلاتر','low',650]];
+function isSampleWo(w){return !!w&&SAMPLE_WO.some(function(x){return w.id===x[0]&&w.unit===x[1]&&w.title===x[2]&&w.pr===x[3]&&w.cost===x[4]})}
+function geoSig(g){return JSON.stringify([g.id,g.name,g.kind,g.lat,g.lon,g.r,g.pts,g.ain,g.aout])}
+function isSampleGeo(g){return !!g&&DEF_GEO.some(function(x){return geoSig(x)===geoSig(g)})}
+function dropSamples(k,isSample){var v=ls(k);if(!Array.isArray(v))return;var keep=v.filter(function(x){return !isSample(x)});if(keep.length===v.length)return;if(keep.length)ls(k,keep);else try{localStorage.removeItem(k)}catch(e){}}
+dropSamples('dtp-wo',isSampleWo);dropSamples('dtp-geo',isSampleGeo);
+function WOK(){return S.source==='demo'?'dtp-demo-wo':'dtp-wo'}
+function GEOK(){return S.source==='demo'?'dtp-demo-geo':'dtp-geo'}
+function loadGeo(){return ls(GEOK())||(S.source==='demo'?DEF_GEO.slice():[])}
+var geos=loadGeo();
+function saveGeo(){ls(GEOK(),geos)}
+var plans=ls('dtp-plans'),wos=ls(WOK())||[],svcLog=ls('dtp-svc')||[];
 
 function TN(u){var t=TYPES[u.type]||TYPES.device;return T(t.ar,t.en)}
 function DN(u){if(u.driverName)return u.driverName;return u.drv>=0&&DRIVERS[u.drv]?T(DRIVERS[u.drv][0],DRIVERS[u.drv][1]):'—'}
 function GN(g){var x=GROUPS[g];return x?T(x[0],x[1]):g}
 function st(u){if(u.dead||Date.now()-u.last>R.offline.v*60000)return 'offline';if(u.speed>3)return 'moving';return u.ign?'idle':'stopped'}
 var STN={moving:['يتحرك','Moving'],idle:['خامل','Idle'],stopped:['متوقف','Stopped'],offline:['غير متصل','Offline'],nofix:['بدون إشارة GPS','No GPS fix'],nodata:['لا توجد بيانات','No data']};
-/* One vehicle's state as the map, the panel and the sensor screen show it: a live device that is connected but has no GPS fix,
-   or never sent anything, says so (review finding 37). Counts and filters keep the four states of st(). */
+/* One vehicle's state as the map, the panel and the sensor screen show it. A live device that never sent anything says so,
+   and so does one with no position known at all (review findings 37, 40). A vehicle that lost its GPS fix but has a last known
+   position keeps its state (a parked one stays Stopped) and gets the "No GPS fix" mark from gpsLost(), with its own count and filter. */
 function stOf(u){if(u.live){var l=liveState(u);if(l==='nofix'||l==='nodata')return l}return st(u)}
+// The device's latest record has no valid position: Traccar marks it invalid (an FMC130 in GPS sleep sends its last position with
+// 0 satellites), or it sent no coordinates or 0,0. An old fix on a valid record is not this: a parked device may send rarely.
+function gpsLost(u){var d=u.live;if(!d||(!d.fixTime&&!d.lastUpdate))return false;return d.valid===false||d.lat==null||d.lon==null||(d.lat===0&&d.lon===0)}
+// When the shown position is not from the latest record: how old it is, or that its time is not known.
+function posAge(u){if(!u.live||u.lat==null)return '';if(!u.posAt)return gpsLost(u)?' <span class="small muted">('+T('وقته غير معروف','time not known')+')</span>':'';return u.last-u.posAt>R.offline.v*60000||gpsLost(u)?' <span class="small muted">('+ago(u.posAt)+')</span>':''}
+function gpsMark(u){return gpsLost(u)&&stOf(u)!=='nofix'&&stOf(u)!=='offline'?' <span class="chip st-nofix">'+T('بدون إشارة GPS','No GPS fix')+'</span>':''}
 function stName(s){return T(STN[s][0],STN[s][1])}
 function stChip(s){return '<span class="chip st-'+s+'">'+stName(s)+'</span>'}
 function isBig(u){return u.type==='truck'||u.type==='tanker'||u.type==='bus'||u.type==='reefer'}
@@ -1276,7 +1294,7 @@ function pushTrail(u){if(u.lat==null)return;var l=u.trail[u.trail.length-1];if(!
 /* ---------- Geofence math ---------- */
 function inPoly(lat,lon,pts){var c=false;for(var i=0,j=pts.length-1;i<pts.length;j=i++){var a=pts[i],b=pts[j];if(((a[0]>lat)!==(b[0]>lat))&&(lon<(b[1]-a[1])*(lat-a[0])/((b[0]-a[0])||1e-12)+a[1]))c=!c}return c}
 function inGeo(g,lat,lon){if(lat==null)return false;return g.kind==='c'?hav(lat,lon,g.lat,g.lon)*1000<=g.r:inPoly(lat,lon,g.pts)}
-function geoCheck(){units.forEach(function(u){if(st(u)==='offline')return;geos.forEach(function(g){var i=inGeo(g,u.lat,u.lon),p=u.inG[g.id];if(p===undefined){u.inG[g.id]=i;return}if(i!==p){u.inG[g.id]=i;if(R.geo.on&&(i?g.ain:g.aout))addEv(u,i?'geoIn':'geoOut',{g:g.name})}})})}
+function geoCheck(){units.forEach(function(u){if(st(u)==='offline'||u.lat==null||gpsLost(u))return;geos.forEach(function(g){var i=inGeo(g,u.lat,u.lon),p=u.inG[g.id];if(p===undefined){u.inG[g.id]=i;return}if(i!==p){u.inG[g.id]=i;if(R.geo.on&&(i?g.ain:g.aout))addEv(u,i?'geoIn':'geoOut',{g:g.name})}})})}
 
 /* ---------- Maintenance plans ---------- */
 function initPlans(r){
@@ -1292,7 +1310,7 @@ function initPlans(r){
   {id:'WO-1001',unit:'u3',title:'تغيير فحمات الفرامل الأمامية',pr:'high',status:'open',created:Date.now()-2*86400000,cost:850},
   {id:'WO-1002',unit:'u9',title:'فحص التكييف',pr:'med',status:'prog',created:Date.now()-86400000,cost:300},
   {id:'WO-1003',unit:'u19',title:'تسريب هيدروليك في الذراع',pr:'high',status:'open',created:Date.now()-5*3600000,cost:2200},
-  {id:'WO-1004',unit:'u5',title:'تغيير زيت وفلاتر',pr:'low',status:'done',created:Date.now()-6*86400000,cost:650}];ls('dtp-wo',wos)}
+  {id:'WO-1004',unit:'u5',title:'تغيير زيت وفلاتر',pr:'low',status:'done',created:Date.now()-6*86400000,cost:650}];ls(WOK(),wos)}
 }
 var TASKS={oil:['تغيير الزيت والفلاتر','Oil & filters'],tires:['فحص/تغيير الإطارات','Tires check/replace'],inspect:['الفحص الدوري السنوي','Annual inspection'],service:['صيانة دورية (ساعات)','Periodic service (hours)'],brakes:['الفرامل','Brakes'],custom:['مهمة مخصصة','Custom task']};
 function taskName(p){return p.label?esc(p.label):(TASKS[p.task]?T(TASKS[p.task][0],TASKS[p.task][1]):esc(p.task))}
@@ -1316,7 +1334,10 @@ function mergeLive(list){
   if(!u){u={id:id,devId:d.id,type:'device',group:'live',drv:-1,inG:{},trail:[],sp:[],plate:'—',distToday:null,engToday:null,cap:100,state:'active'};units.push(u);byId[id]=u}
   var prevSt=u.lat!=null?st(u):null;
   u.name=d.name||('#'+d.id);u.imei=d.imei;u.model=d.model||'';u.sim=d.phone||'';
-  var fix=d.valid!==false&&d.lat!=null&&d.lon!=null&&!(d.lat===0&&d.lon===0);if(fix){u.lat=d.lat;u.lon=d.lon}else if(u.lat===undefined){u.lat=null;u.lon=null}u.speed=d.speedKmh||0;u.course=d.course||0;u.ign=d.ignition==null?null:!!d.ignition;
+  var fix=d.valid!==false&&d.lat!=null&&d.lon!=null&&!(d.lat===0&&d.lon===0),there=d.lat!=null&&d.lon!=null&&!(d.lat===0&&d.lon===0);
+  // No fix: keep the position already shown; with none yet, take the record's coordinates as the last known position (a Teltonika
+  // device repeats its last valid position), never 0,0. The time of a position from an invalid record is not known (finding 39).
+  if(fix){u.lat=d.lat;u.lon=d.lon;u.posAt=Date.parse(d.fixTime)||0}else if(u.lat==null&&there){u.lat=d.lat;u.lon=d.lon;u.posAt=0}else if(u.lat===undefined){u.lat=null;u.lon=null;u.posAt=0}u.speed=d.speedKmh||0;u.course=d.course||0;u.ign=d.ignition==null?null:!!d.ignition;
   u.last=Date.parse(d.lastUpdate||d.fixTime)||0;u.fixAt=Date.parse(d.fixTime)||0;u.dead=d.status!=='online';
   u.odo=d.odometerKm;u.hours=d.hours;u.volt=d.power;u.fuel=d.fuelLevel!=null?d.fuelLevel:null;u.fuelL=d.fuelLitres!=null?d.fuelLitres:null;u.sat=d.sat;u.live=d;u.gsm=d.rssi;u.address=d.address;u.driverName=d.driver||null;
   if(d.category&&TYPES[d.category]){u.type=d.category;u.cap=TYPES[d.category].cap}
@@ -1416,7 +1437,7 @@ function spark(arr,w,h){if(!arr||arr.length<2)return '';var mx=Math.max.apply(nu
 function kpi(icon,v,l,col){return '<div class="kpi"><span class="ki" style="'+(col?'background:'+col+'22;color:'+col:'')+'">'+ic(icon)+'</span><div><div class="v">'+v+'</div><div class="l">'+l+'</div></div></div>'}
 
 /* ---------- Dashboard ---------- */
-function counts(){var c={moving:0,idle:0,stopped:0,offline:0};units.forEach(function(u){c[st(u)]++});return c}
+function counts(){var c={moving:0,idle:0,stopped:0,offline:0,nofix:0};units.forEach(function(u){var s=st(u);c[s]++;if(s!=='offline'&&gpsLost(u))c.nofix++});return c}
 function rDash(){
  var c=counts(),tot=units.length,dist=0,eng=0,fuelL=0,on=0,hasD=false;
  units.forEach(function(u){if(u.distToday!=null){dist+=u.distToday;hasD=true}if(u.engToday!=null)eng+=u.engToday;var t=TYPES[u.type]||TYPES.device;if(u.distToday!=null)fuelL+=u.distToday*t.cons/100+(t.hv?(u.engToday||0)*t.cons*.6:0);if(st(u)!=='offline')on++});
@@ -1481,17 +1502,17 @@ function updMarkers(){var m=maps.live;if(!m)return;var vis=filtered();var visSet
  Object.keys(trailL).forEach(function(id){if(!byId[id]){m.removeLayer(trailL[id]);delete trailL[id]}});
  if(S.follow&&S.sel&&byId[S.sel]&&byId[S.sel].lat!=null)m.panTo([byId[S.sel].lat,byId[S.sel].lon],{animate:true});
 }
-function filtered(){var q=S.q.trim().toLowerCase();return units.filter(function(u){if(S.filter!=='all'&&st(u)!==S.filter)return false;if(S.group!=='all'&&u.group!==S.group)return false;if(q&&(u.name+' '+(u.plate||'')+' '+(u.imei||'')+' '+DN(u)).toLowerCase().indexOf(q)<0)return false;return true})}
+function filtered(){var q=S.q.trim().toLowerCase();return units.filter(function(u){if(S.filter==='nofix'?!(st(u)!=='offline'&&gpsLost(u)):S.filter!=='all'&&st(u)!==S.filter)return false;if(S.group!=='all'&&u.group!==S.group)return false;if(q&&(u.name+' '+(u.plate||'')+' '+(u.imei||'')+' '+DN(u)).toLowerCase().indexOf(q)<0)return false;return true})}
 function sortUnits(a){var k=S.sort;return a.sort(function(x,y){if(k==='speed')return (y.speed||0)-(x.speed||0);if(k==='status'){var o={moving:0,idle:1,stopped:2,offline:3};return o[st(x)]-o[st(y)]}if(k==='update')return (y.last||0)-(x.last||0);return x.name.localeCompare(y.name)})}
 function rListHead(){
  var c=counts();$('#uq').placeholder=T('بحث بالاسم، اللوحة، IMEI أو السائق','Search name, plate, IMEI or driver');
- $('#ufil').innerHTML=[['all',T('الكل','All'),units.length]].concat(['moving','idle','stopped','offline'].map(function(s){return [s,stName(s),c[s]]})).map(function(f){return '<button type="button" class="fchip'+(S.filter===f[0]?' on':'')+'" data-f="'+f[0]+'">'+(f[0]!=='all'?'<i class="dotS" style="background:var(--'+{moving:'mv',idle:'id',stopped:'sp',offline:'of'}[f[0]]+')"></i>':'')+f[1]+' <b>'+f[2]+'</b></button>'}).join('');
+ $('#ufil').innerHTML=[['all',T('الكل','All'),units.length]].concat(['moving','idle','stopped','offline'].concat(S.source==='live'?['nofix']:[]).map(function(s){return [s,stName(s),c[s]]})).map(function(f){return '<button type="button" class="fchip'+(S.filter===f[0]?' on':'')+'" data-f="'+f[0]+'">'+(f[0]!=='all'?'<i class="dotS" style="background:var(--'+{moving:'mv',idle:'id',stopped:'sp',offline:'of'}[f[0]]+')"></i>':'')+f[1]+' <b>'+f[2]+'</b></button>'}).join('');
  var gs={};units.forEach(function(u){gs[u.group]=1});var gsel=$('#ug');gsel.innerHTML='<option value="all">'+T('كل المجموعات','All groups')+'</option>'+Object.keys(gs).map(function(g){return '<option value="'+g+'"'+(S.group===g?' selected':'')+'>'+esc(GN(g))+'</option>'}).join('');
  $('#usort').innerHTML=[['name',T('ترتيب: الاسم','Sort: name')],['status',T('ترتيب: الحالة','Sort: status')],['speed',T('ترتيب: السرعة','Sort: speed')],['update',T('ترتيب: آخر تحديث','Sort: last update')]].map(function(o){return '<option value="'+o[0]+'"'+(S.sort===o[0]?' selected':'')+'>'+o[1]+'</option>'}).join('');
 }
 function rList(){
  rListHead();var list=sortUnits(filtered());
- $('#uitems').innerHTML=list.length?list.map(function(u){var s=stOf(u);return '<div class="it'+(S.sel===u.id?' sel':'')+'" data-u="'+u.id+'" tabindex="0" role="button"><i class="dotS" style="background:var(--'+({moving:'mv',idle:'id',stopped:'sp',offline:'of'}[s]||'of')+')"></i><div class="m"><div class="n">'+esc(u.name)+' <span class="small muted" style="font-weight:600">'+esc(TN(u))+'</span></div><div class="s">'+esc(u.address||near(u.lat,u.lon))+'</div><div class="s">'+esc(DN(u))+' · '+ago(u.last)+'</div></div><div class="sp">'+num(u.speed)+'<small>'+T('كم/س','km/h')+'</small></div></div>'}).join(''):'<div class="empty">'+T('لا توجد نتائج','No results')+'</div>';
+ $('#uitems').innerHTML=list.length?list.map(function(u){var s=stOf(u);return '<div class="it'+(S.sel===u.id?' sel':'')+'" data-u="'+u.id+'" tabindex="0" role="button"><i class="dotS" style="background:var(--'+({moving:'mv',idle:'id',stopped:'sp',offline:'of'}[s]||'of')+')"></i><div class="m"><div class="n">'+esc(u.name)+' <span class="small muted" style="font-weight:600">'+esc(TN(u))+'</span>'+gpsMark(u)+'</div><div class="s">'+(gpsLost(u)&&u.lat!=null?T('آخر موقع معروف: ','Last known: '):'')+esc(u.address||near(u.lat,u.lon))+'</div><div class="s">'+esc(DN(u))+' · '+ago(u.last)+'</div></div><div class="sp">'+num(u.speed)+'<small>'+T('كم/س','km/h')+'</small></div></div>'}).join(''):'<div class="empty">'+T('لا توجد نتائج','No results')+'</div>';
 }
 function select(id,center){S.sel=id;var u=byId[id];if(S.view!=='map')go('map');rList();rDrawer();updMarkers();if(u&&u.lat!=null&&maps.live&&center!==false)maps.live.setView([u.lat,u.lon],Math.max(maps.live.getZoom(),13))}
 function rDrawer(){var d=$('#drawer');var u=byId[S.sel];d.parentNode.classList.toggle('dopen',!!u);if(!u){d.classList.remove('on');d.innerHTML='';return}d.classList.add('on');var s=stOf(u),ty=TYPES[u.type]||TYPES.device,isDemo=S.source==='demo';
@@ -1500,10 +1521,10 @@ function rDrawer(){var d=$('#drawer');var u=byId[S.sel];d.parentNode.classList.t
   [ty.hv?T('ساعات المحرك','Engine hours'):T('العداد','Odometer'),ty.hv?num(u.hours)+T(' س',' h'):(u.odo==null?'—':num(u.odo)+T(' كم',' km'))],[T('المسافة اليوم','Today'),u.distToday==null?'—':num(u.distToday,1)+T(' كم',' km')],
   [T('السائق','Driver'),esc(DN(u))],[T('المجموعة','Group'),esc(GN(u.group))],
   [T('الأقمار / الإشارة','Sats / GSM'),(u.sat==null?'—':u.sat)+' / '+(u.gsm==null?'—':u.gsm+'/5')],[T('الجهاز','Device'),esc(u.model||'—')],
-  [T('الموقع','Location'),esc(u.address||near(u.lat,u.lon)),1],[T('الإحداثيات','Coordinates'),u.lat==null?'—':u.lat.toFixed(5)+', '+u.lon.toFixed(5),1],
+  [gpsLost(u)?T('آخر موقع معروف','Last known location'):T('الموقع','Location'),esc(u.address||near(u.lat,u.lon))+posAge(u),1],[T('الإحداثيات','Coordinates'),u.lat==null?'—':u.lat.toFixed(5)+', '+u.lon.toFixed(5),1],
   [T('آخر تحديث','Last update'),fDT(u.last)+' ('+ago(u.last)+')',1],['IMEI',esc(u.imei||'—'),1]];
  var inside=geos.filter(function(g){return inGeo(g,u.lat,u.lon)}).map(function(g){return esc(g.name)});
- d.innerHTML='<div class="dh"><div style="flex:1;min-width:0"><div class="row" style="gap:8px"><b style="font-size:17px">'+esc(u.name)+'</b>'+stChip(s)+(u.state&&u.state!=='active'?stateChip(u):'')+(u.cut?'<span class="chip sv-crit">'+ic('lock','width:12px;height:12px')+T('المحرك موقوف','Immobilized')+'</span>':'')+'</div><div class="small muted">'+esc(TN(u))+' · '+esc(u.plate||'')+'</div></div><button class="ib" type="button" id="dClose" aria-label="Close">'+ic('x')+'</button></div>'+
+ d.innerHTML='<div class="dh"><div style="flex:1;min-width:0"><div class="row" style="gap:8px"><b style="font-size:17px">'+esc(u.name)+'</b>'+stChip(s)+gpsMark(u)+(u.state&&u.state!=='active'?stateChip(u):'')+(u.cut?'<span class="chip sv-crit">'+ic('lock','width:12px;height:12px')+T('المحرك موقوف','Immobilized')+'</span>':'')+'</div><div class="small muted">'+esc(TN(u))+' · '+esc(u.plate||'')+'</div></div><button class="ib" type="button" id="dClose" aria-label="Close">'+ic('x')+'</button></div>'+
  '<div class="db"><div class="kv">'+kv.map(function(k){return '<div'+(k[2]?' class="w"':'')+'><small>'+k[0]+'</small><b>'+k[1]+'</b></div>'}).join('')+'</div>'+
  (inside.length?'<div class="small" style="margin-top:10px">'+ic('geo','width:14px;height:14px;vertical-align:-2px')+' '+T('داخل: ','Inside: ')+inside.join('، ')+'</div>':'')+
  (u.sp&&u.sp.length>2?'<div style="margin-top:10px"><div class="small muted">'+T('السرعة (آخر التحديثات)','Speed (recent updates)')+'</div>'+spark(u.sp,300,46)+'</div>':'')+
@@ -1672,9 +1693,9 @@ function rMaint(full){
  $$('[data-pdone]').forEach(function(b){b.onclick=function(){var p=plans.find(function(x){return x.id===b.dataset.pdone}),u=byId[p.unit];var cur=p.basis==='km'?Math.round(u.odo):p.basis==='h'?Math.round(u.hours):Date.now();p.last=cur;svcLog.push({t:Date.now(),unit:u.id,task:taskName(p).replace(/<[^>]+>/g,''),reading:p.basis==='d'?fD(cur):num(cur)+' '+unitLabel(p.basis)});ls('dtp-svc',svcLog);ls('dtp-plans',plans);toast(T('تم تسجيل الصيانة','Service recorded'),'ok');rMaint(true)}});
  $$('[data-pdel]').forEach(function(b){b.onclick=function(){confirmBox(T('حذف الخطة','Delete plan'),T('هل تريد حذف هذه الخطة؟','Delete this plan?'),T('حذف','Delete'),function(){plans=plans.filter(function(x){return x.id!==b.dataset.pdel});ls('dtp-plans',plans);rMaint(true)})}});
  $$('[data-pwo]').forEach(function(b){b.onclick=function(){var p=plans.find(function(x){return x.id===b.dataset.pwo});woForm(p.unit,taskName(p).replace(/<[^>]+>/g,''))}});
- $$('[data-wnext]').forEach(function(b){b.onclick=function(){var w=wos.find(function(x){return x.id===b.dataset.wnext});w.status=w.status==='open'?'prog':'done';if(w.status==='done')w.closed=Date.now();ls('dtp-wo',wos);rMaint(true)}});
- $$('[data-wdel]').forEach(function(b){b.onclick=function(){confirmBox(T('حذف أمر العمل','Delete work order'),T('هل تريد حذف أمر العمل؟','Delete this work order?'),T('حذف','Delete'),function(){wos=wos.filter(function(x){return x.id!==b.dataset.wdel});ls('dtp-wo',wos);rMaint(true)})}});
- function woForm(uid,title){formBox(T('أمر عمل جديد','New work order'),'<div class="fgrid"><label class="f">'+T('المركبة','Unit')+'<select id="fU">'+uopts+'</select></label><label class="f">'+T('الأولوية','Priority')+'<select id="fP"><option value="high">'+T('عالية','High')+'</option><option value="med" selected>'+T('متوسطة','Medium')+'</option><option value="low">'+T('منخفضة','Low')+'</option></select></label><label class="f w">'+T('الوصف','Description')+'<input type="text" id="fT" maxlength="120" value="'+esc(title||'')+'"></label><label class="f">'+T('التكلفة التقديرية (ر.س)','Est. cost (SAR)')+'<input type="number" id="fC" min="0" max="10000000" value="0"></label></div>',function(){var t=$('#fT').value.trim();if(!t)return T('أدخل الوصف','Enter a description');wos.push({id:nextWo(),unit:$('#fU').value,title:t,pr:$('#fP').value,status:'open',created:Date.now(),cost:Math.round(clamp($('#fC').value,0,1e7))});ls('dtp-wo',wos);mTab='wo';rMaint(true)});if(uid)$('#fU').value=uid}
+ $$('[data-wnext]').forEach(function(b){b.onclick=function(){var w=wos.find(function(x){return x.id===b.dataset.wnext});w.status=w.status==='open'?'prog':'done';if(w.status==='done')w.closed=Date.now();ls(WOK(),wos);rMaint(true)}});
+ $$('[data-wdel]').forEach(function(b){b.onclick=function(){confirmBox(T('حذف أمر العمل','Delete work order'),T('هل تريد حذف أمر العمل؟','Delete this work order?'),T('حذف','Delete'),function(){wos=wos.filter(function(x){return x.id!==b.dataset.wdel});ls(WOK(),wos);rMaint(true)})}});
+ function woForm(uid,title){formBox(T('أمر عمل جديد','New work order'),'<div class="fgrid"><label class="f">'+T('المركبة','Unit')+'<select id="fU">'+uopts+'</select></label><label class="f">'+T('الأولوية','Priority')+'<select id="fP"><option value="high">'+T('عالية','High')+'</option><option value="med" selected>'+T('متوسطة','Medium')+'</option><option value="low">'+T('منخفضة','Low')+'</option></select></label><label class="f w">'+T('الوصف','Description')+'<input type="text" id="fT" maxlength="120" value="'+esc(title||'')+'"></label><label class="f">'+T('التكلفة التقديرية (ر.س)','Est. cost (SAR)')+'<input type="number" id="fC" min="0" max="10000000" value="0"></label></div>',function(){var t=$('#fT').value.trim();if(!t)return T('أدخل الوصف','Enter a description');wos.push({id:nextWo(),unit:$('#fU').value,title:t,pr:$('#fP').value,status:'open',created:Date.now(),cost:Math.round(clamp($('#fC').value,0,1e7))});ls(WOK(),wos);mTab='wo';rMaint(true)});if(uid)$('#fU').value=uid}
 }
 
 /* ---------- Asset store (demo) ---------- */
@@ -1770,7 +1791,7 @@ function rEquip(){
   return '<tr><td><b>'+esc(u.name)+'</b></td><td>'+esc(TN(u))+'</td><td>'+num(u.hours)+'</td><td>'+num(u.engToday,1)+T(' س',' h')+'</td><td><div class="row" style="gap:6px;flex-wrap:nowrap"><div class="bar" style="width:120px;position:relative"><i style="width:'+pct+'%;background:'+col+'"></i><span style="position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--crit);inset-inline-start:'+S.target+'%"></span></div><b>'+pct+'%</b></div></td><td>'+(p?num(p.cyc):'—')+'</td><td>'+(p?num(p.t)+T(' طن',' t'):'—')+'</td><td>'+stChip(st(u))+'</td></tr>'}).join('')}
  rows();
  var sl=$('#eT');sl.addEventListener('input',function(){S.target=Math.round(clamp(this.value,20,95));$('#eTv').textContent=S.target+'%';rows()});sl.addEventListener('change',function(){saveSet();rEquip()});
- $$('[data-fwo]').forEach(function(b){b.onclick=function(){var f=F[+b.dataset.fwo];wos.push({id:nextWo(),unit:f.unit,title:T(f.ar,f.en)+' ('+f.code+')',pr:f.sev>1?'high':'med',status:'open',created:Date.now(),cost:0});ls('dtp-wo',wos);FX[f.unit+'|'+f.code]=1;ls('dtp-fx',FX);toast(T('تم إنشاء أمر عمل','Work order created'),'ok');badges();rEquip()}});
+ $$('[data-fwo]').forEach(function(b){b.onclick=function(){var f=F[+b.dataset.fwo];wos.push({id:nextWo(),unit:f.unit,title:T(f.ar,f.en)+' ('+f.code+')',pr:f.sev>1?'high':'med',status:'open',created:Date.now(),cost:0});ls(WOK(),wos);FX[f.unit+'|'+f.code]=1;ls('dtp-fx',FX);toast(T('تم إنشاء أمر عمل','Work order created'),'ok');badges();rEquip()}});
  $$('[data-fclr]').forEach(function(b){b.onclick=function(){var f=F[+b.dataset.fclr];FX[f.unit+'|'+f.code]=1;ls('dtp-fx',FX);badges();rEquip()}});
 }
 
@@ -1791,14 +1812,14 @@ function rInsp(){
   var fails=[];CHECK.forEach(function(c,i){if(!$('#ck'+i).checked)fails.push(i)});
   INSP.unshift({t:Date.now(),unit:u.id,name:u.name,by:by.slice(0,40),fails:fails,note:$('#iN').value.trim().slice(0,300)});if(INSP.length>1000)INSP.pop();ls('dtp-insp',INSP);
   fails.forEach(function(i){wos.push({id:nextWo(),unit:u.id,title:T('فحص: ','Inspection: ')+T(CHECK[i][0],CHECK[i][1]),pr:i===2||i===1?'high':'med',status:'open',created:Date.now(),cost:0})});
-  if(fails.length){ls('dtp-wo',wos);addEv(u,'insp',{},true)}
+  if(fails.length){ls(WOK(),wos);addEv(u,'insp',{},true)}
   rInsp();var m2=$('#iMsg');m2.style.color=fails.length?'var(--warn)':'var(--mv)';m2.textContent=fails.length?T('تم الحفظ وإنشاء ','Saved and created ')+fails.length+T(' أمر عمل',' work order(s)'):T('تم الحفظ: كل البنود سليمة','Saved: all items passed');$('#iBy').value=by});
  $('#iCsv').onclick=function(){csv('inspections',[T('الوقت','Time'),T('الأصل','Asset'),T('الفاحص','Inspector'),T('النتيجة','Result'),T('البنود غير السليمة','Failed items'),T('ملاحظات','Notes')],INSP.map(function(x){return [fDT(x.t),x.name,x.by,x.fails.length?T('غير سليم','Failed'):T('سليم','Passed'),x.fails.map(function(i){return T(CHECK[i][0],CHECK[i][1])}).join(' / '),x.note]}))};
 }
 
 /* ---------- Sensors ---------- */
 /* Live device readings, exactly as the device sent them through Traccar. A missing reading shows as a dash, never a number. */
-function liveState(u){var d=u.live||{};if(!d.fixTime&&!d.lastUpdate)return 'nodata';if(d.status!=='online'||Date.now()-u.last>R.offline.v*60000)return 'offline';if(d.valid===false||d.lat==null||(d.lat===0&&d.lon===0)||(u.fixAt&&Date.now()-u.fixAt>R.offline.v*60000))return 'nofix';return (d.speedKmh||0)>3?'moving':'stopped'}
+function liveState(u){var d=u.live||{};if(!d.fixTime&&!d.lastUpdate)return 'nodata';if(d.status!=='online'||Date.now()-u.last>R.offline.v*60000)return 'offline';if(u.lat==null||(gpsLost(u)&&d.ignition===true))return 'nofix';return !gpsLost(u)&&(d.speedKmh||0)>3?'moving':'stopped'}
 var LSN={moving:['يتحرك','Moving','st-moving'],stopped:['متوقف','Stopped','st-stopped'],offline:['غير متصل','Offline','st-offline'],nofix:['بدون إشارة GPS','No GPS fix','sv-warn'],nodata:['لا توجد بيانات','No data','st-offline']};
 function yn(v,a,b){return v==null?'—':(v?a:b)}
 function rawList(a){var k=Object.keys(a||{}).sort();return k.length?'<details><summary>'+T('كل القراءات الخام','All raw readings')+' ('+k.length+')</summary><div class="small" style="direction:ltr;text-align:left;max-width:420px;white-space:normal">'+k.map(function(x){var v=a[x];return '<code>'+esc(x)+'</code>: '+esc(typeof v==='object'?JSON.stringify(v):v)}).join(' · ')+'</div></details>':'—'}
@@ -1816,7 +1837,7 @@ function liveSensors(){
  h+='<div class="tw"><table id="liveSens"><thead><tr><th>'+T('الجهاز','Device')+'</th><th>'+T('الحالة','State')+'</th><th>'+T('آخر تحديث','Last update')+'</th><th>GPS</th><th>'+T('الإشعال','Ignition')+'</th><th>'+T('الحركة','Motion')+'</th><th>'+T('التغذية الخارجية','External power')+'</th><th>'+T('البطارية الداخلية','Internal battery')+'</th><th>'+T('المدخل التناظري 1 (io9)','Analog input 1 (io9)')+'</th><th>'+T('الوزن','Weight')+'</th><th>'+T('المداخل','Inputs')+'</th><th>'+T('المخارج','Outputs')+'</th><th>'+T('الخام','Raw')+'</th></tr></thead><tbody>'+
   L.map(function(u){var d=u.live,s=liveState(u),io=function(p){return [1,2,3].map(function(i){var v=d[p+i];return p.toUpperCase().slice(0,1)+i+':'+(v==null?'—':(v?'1':'0'))}).join(' ')};
    return '<tr data-dev="'+esc(d.id)+'"><td><b>'+esc(u.name)+'</b><div class="small muted">ID '+esc(d.id)+' · IMEI '+esc(d.imei||'—')+(d.model?' · '+esc(d.model):'')+'</div></td>'+
-   '<td><span class="chip '+LSN[s][2]+'">'+T(LSN[s][0],LSN[s][1])+'</span></td>'+
+   '<td><span class="chip '+LSN[s][2]+'">'+T(LSN[s][0],LSN[s][1])+'</span>'+gpsMark(u)+'</td>'+
    '<td class="small">'+fDT(Date.parse(d.fixTime||d.lastUpdate)||0)+'</td>'+
    '<td class="small">'+(d.valid==null?'—':(d.valid?T('صالح','Valid'):T('غير صالح','Invalid')))+' · '+T('أقمار ','Sats ')+num(d.sat)+'</td>'+
    '<td>'+yn(d.ignition,T('مفعّل','On'),T('مطفأ','Off'))+'</td><td>'+yn(d.motion,T('نعم','Yes'),T('لا','No'))+'</td>'+
@@ -1853,7 +1874,7 @@ function rCam(){
  $('#v-cam').innerHTML=h;
  $$('[data-cam]').forEach(function(b){b.onclick=function(){camSel=+b.dataset.cam;rCam()}});
  $('#cF').onchange=function(){camF=this.value;camSel=0;rCam()};
- if($('#cWo'))$('#cWo').onclick=function(){wos.push({id:nextWo(),unit:e.unit,title:T('متابعة سائق: ','Driver follow-up: ')+T(e.ar,e.en),pr:e.sev==='crit'?'high':'med',status:'open',created:Date.now(),cost:0});ls('dtp-wo',wos);toast(T('تم إنشاء أمر متابعة في الصيانة','Follow-up created in Maintenance'),'ok')};
+ if($('#cWo'))$('#cWo').onclick=function(){wos.push({id:nextWo(),unit:e.unit,title:T('متابعة سائق: ','Driver follow-up: ')+T(e.ar,e.en),pr:e.sev==='crit'?'high':'med',status:'open',created:Date.now(),cost:0});ls(WOK(),wos);toast(T('تم إنشاء أمر متابعة في الصيانة','Follow-up created in Maintenance'),'ok')};
 }
 
 /* ---------- Backup / restore ---------- */
@@ -1965,12 +1986,12 @@ function rSettings(){
  if(ss2)ss2.onchange=function(){S.simx=+this.value;saveSet()};
  var c=$('#sConn');if(c)c.onclick=function(){S.key=$('#sKey').value.trim();S.refresh=Math.round(clamp($('#sRef').value,5,300));saveSet();ss('dtp-key',S.key||null);$('#sMsg').textContent=T('جارٍ الاتصال…','Connecting…');restartLive();liveRefresh().then(function(){rSettings();if(S.conn==='ok')toast(T('تم الاتصال بسيرفر التتبع','Connected to tracking server'),'ok')})};
  var o=$('#sOut');if(o)o.onclick=function(){S.key='';ss('dtp-key',null);S.conn='idle';S.connMsg='';units=[];byId={};clearMap();rSettings();badgeSrc()};
- var rs=$('#sReset');if(rs)rs.onclick=function(){confirmBox(T('إعادة الضبط','Reset'),T('سيتم حذف الأسوار والخطط وأوامر العمل والفحوصات والأصول المضافة والقواعد المحفوظة وإعادة إنشاء بيانات المحاكاة.','Saved geofences, plans, work orders, inspections, added assets and rules will be cleared and demo data regenerated.'),T('إعادة الضبط','Reset'),function(){['dtp-geo','dtp-plans','dtp-wo','dtp-svc','dtp-rules','dtp-assets','dtp-insp','dtp-fx'].forEach(function(k){try{localStorage.removeItem(k)}catch(e){}});location.reload()})};
+ var rs=$('#sReset');if(rs)rs.onclick=function(){confirmBox(T('إعادة الضبط','Reset'),T('سيتم حذف الأسوار والخطط وأوامر العمل والفحوصات والأصول المضافة والقواعد المحفوظة وإعادة إنشاء بيانات المحاكاة.','Saved geofences, plans, work orders, inspections, added assets and rules will be cleared and demo data regenerated.'),T('إعادة الضبط','Reset'),function(){['dtp-geo','dtp-demo-geo','dtp-plans','dtp-wo','dtp-demo-wo','dtp-svc','dtp-rules','dtp-assets','dtp-insp','dtp-fx'].forEach(function(k){try{localStorage.removeItem(k)}catch(e){}});location.reload()})};
 }
 var liveTimer=null;
 function restartLive(){if(liveTimer){clearInterval(liveTimer);liveTimer=null}if(S.source==='live')liveTimer=setInterval(liveRefresh,S.refresh*1000)}
 function clearMap(){Object.keys(mk).forEach(function(k){if(maps.live)maps.live.removeLayer(mk[k])});mk={};Object.keys(trailL).forEach(function(k){if(maps.live)maps.live.removeLayer(trailL[k])});trailL={}}
-function setSource(s){if(s===S.source){if(S.view==='settings')rSettings();return}S.source=s;saveSet();S.sel=null;S.follow=false;clearMap();rpStop();rp.pts=[];trCache={};
+function setSource(s){if(s===S.source){if(S.view==='settings')rSettings();return}S.source=s;saveSet();wos=ls(WOK())||[];geos=loadGeo();S.sel=null;S.follow=false;clearMap();rpStop();rp.pts=[];trCache={};
  if(s==='demo'){S.conn='idle';buildDemo();restartLive()}else{units=[];byId={};events=[];S.conn='idle';restartLive();liveRefresh()}
  if(S.view==='settings')rSettings();else render(S.view,true);badges();badgeSrc()}
 
@@ -2494,7 +2515,7 @@ function rInsights(){if(S.source!=='demo'){$('#v-insights').innerHTML=navHelp(T(
  h+='<div class="card"><h3>'+T('الصيانة التنبؤية','Predictive maintenance')+'<small>'+T('احتمال العطل','Failure probability')+'</small></h3>'+(pm.length?'<div class="list">'+pm.slice(0,8).map(function(x){return '<div class="li" style="cursor:default"><div class="m"><b>'+esc(x.u.name)+'</b><div class="small muted">'+x.comp+' · '+T('خلال ~','within ~')+x.days+T(' يوم',' days')+'</div></div><div class="score" style="min-width:120px"><div class="bar"><i style="width:'+x.risk+'%;background:'+(x.risk>=75?'#dc2626':'#f59e0b')+'"></i></div><b>'+x.risk+'%</b></div><button class="btn sm" type="button" data-pmwo="'+x.u.id+'">'+T('أمر عمل','WO')+'</button></div>'}).join('')+'</div>':'<div class="empty">'+T('لا توجد مخاطر عالية','No high risks')+'</div>')+'<div class="small muted" style="margin-top:6px">'+T('النموذج يجمع أكواد الأعطال والجهد والصيانة المتأخرة؛ يتحسن بزيادة البيانات الفعلية.','The model combines fault codes, voltage and overdue PM; it improves with real data.')+'</div></div></div>';
  h+='<div class="card"><h3>'+T('اسأل المساعد','Ask the assistant')+'</h3><div class="row" style="gap:6px;flex-wrap:wrap">'+[['idle',T('أكثر مركبة خمولًا هذا الأسبوع؟','Most idle vehicle this week?')],['fuel',T('أعلى استهلاك وقود؟','Highest fuel consumption?')],['drv',T('أفضل سائق؟','Best driver?')],['km',T('إجمالي المسافة هذا الشهر؟','Total distance this month?')]].map(function(q){return '<button class="btn sm" type="button" data-ask="'+q[0]+'">'+q[1]+'</button>'}).join('')+'</div><div id="askOut" class="note" style="margin-top:10px;display:none" aria-live="polite"></div></div>';
  $('#v-insights').innerHTML=h;
- $$('[data-pmwo]').forEach(function(b){b.onclick=function(){var x=pm.filter(function(y){return y.u.id===b.dataset.pmwo})[0];wos.push({id:nextWo(),unit:x.u.id,title:T('صيانة تنبؤية: ','Predictive: ')+x.comp,pr:x.risk>=75?'high':'med',status:'open',created:Date.now(),cost:0});ls('dtp-wo',wos);toast(T('تم إنشاء أمر عمل','Work order created'),'ok')}});
+ $$('[data-pmwo]').forEach(function(b){b.onclick=function(){var x=pm.filter(function(y){return y.u.id===b.dataset.pmwo})[0];wos.push({id:nextWo(),unit:x.u.id,title:T('صيانة تنبؤية: ','Predictive: ')+x.comp,pr:x.risk>=75?'high':'med',status:'open',created:Date.now(),cost:0});ls(WOK(),wos);toast(T('تم إنشاء أمر عمل','Work order created'),'ok')}});
  $$('[data-ask]').forEach(function(b){b.onclick=function(){var k=b.dataset.ask,W=agg(7,'all'),M=agg(30,'all'),best,txt;
   if(k==='idle'){best=W.us.slice().sort(function(a,b2){return W.U[b2.id].idle-W.U[a.id].idle})[0];txt=best.name+T(' — ',' — ')+num(W.U[best.id].idle,1)+T(' ساعة خمول خلال 7 أيام.',' idle hours in 7 days.')}
   else if(k==='fuel'){best=M.us.slice().sort(function(a,b2){return M.U[b2.id].fuel-M.U[a.id].fuel})[0];txt=best.name+' — '+num(M.U[best.id].fuel)+T(' لتر خلال 30 يومًا.',' L in 30 days.')}

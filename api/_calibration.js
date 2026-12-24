@@ -8,6 +8,7 @@
 // tareKg (the empty vehicle's weight) gives the gross weight, and maxPayloadKg or maxGrossKg the overload alert.
 // The raw value is what the device sends: for Teltonika analog input 1 (IO 9) that is millivolts.
 
+import { analogInput1Mv } from './_tracking.js';
 export const SENSORS = ['io9'];            // attributes a calibration may read; more are added when a device needs them
 const MAX_RAW = 65535;                     // IO 9 is 2 bytes unsigned
 
@@ -50,7 +51,10 @@ export function weightFrom(cal, raw) {
 }
 
 // The reading a calibration reads, from a normalized position (api/_tracking.js) or raw Traccar attributes.
+// io9 is analog input 1 in millivolts, also when Traccar sends it as adc1 in volts (a device with its model set, finding 41).
 export const readingOf = (sensor, position) => {
-  const v = position?.raw?.[sensor] ?? position?.attributes?.[sensor];
+  const a = position?.raw ?? position?.attributes;
+  if (sensor === 'io9') return analogInput1Mv(a || {})?.raw;
+  const v = a?.[sensor];
   return typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' && Number.isFinite(+v) ? +v : undefined;
 };

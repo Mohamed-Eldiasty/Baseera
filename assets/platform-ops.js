@@ -98,10 +98,13 @@
   /* ---------- Analytics and loads ---------- */
   // A date as the user's own calendar shows it, never UTC: in Riyadh, UTC is still yesterday until 3 AM (review finding 33)
   const day = d => { const x = new Date(d), p = n => String(n).padStart(2, '0'); return x.getFullYear() + '-' + p(x.getMonth() + 1) + '-' + p(x.getDate()); };
+  // from and to are the first and last days the user picked, both counted; end is the day after the last one (review finding 33).
+  // With no dates: the last 30 days, today included.
   function range(params) {
-    const to = params.to ? new Date(params.to + 'T00:00:00') : new Date(), from = params.from ? new Date(params.from + 'T00:00:00') : new Date(to - 30 * 864e5);
-    if (!params.to) to.setDate(to.getDate() + 1);
-    return { from: day(from), to: day(to) };
+    const to = params.to ? new Date(params.to + 'T00:00:00') : new Date(); to.setHours(0, 0, 0, 0);
+    const from = params.from ? new Date(params.from + 'T00:00:00') : new Date(to.getFullYear(), to.getMonth(), to.getDate() - 29);
+    const end = new Date(to.getFullYear(), to.getMonth(), to.getDate() + 1);
+    return { from: day(from), to: day(to), end: day(end) };
   }
   // The reliability table on its own, also used in the maintenance screen
   V.reliabilityPanel = async function (box, days = 30) {
@@ -141,7 +144,7 @@
     const out = $('#an-o');
     if (tab === 'loads') return loadsTab(out, p);
     let r;
-    try { r = await B.srv('analytics', { query: { from: new Date(p.from + 'T00:00:00').toISOString(), to: new Date(p.to + 'T00:00:00').toISOString() } }); }
+    try { r = await B.srv('analytics', { query: { from: new Date(p.from + 'T00:00:00').toISOString(), to: new Date(p.end + 'T00:00:00').toISOString() } }); }
     catch (e) { return fail(out, e); }
     if (tab === 'rel') { out.innerHTML = relHtml(r).replace(DEMO_NOTE, ''); }
     else {
@@ -165,11 +168,12 @@
 
   // Loads are many, so the screen reads the period's pages from the server (newest first) and saves one at a time.
   const periodLoads = B.periodLoads = async function (p) {
-    if (B.demo || !B.store.remote) return { list: (B.demo ? demoLoads() : []).filter(l => l.date >= p.from && l.date < p.to), cut: false };
+    if (!p.end) p = range(p);  // the last picked day counts in full (review finding 33)
+    if (B.demo || !B.store.remote) return { list: (B.demo ? demoLoads() : []).filter(l => l.date >= p.from && l.date < p.end), cut: false };
     const list = []; let at = null;
     for (let i = 0; i < 40; i++) {
       const pg = await B.store.request(null, '?c=loads' + (at ? '&before=' + encodeURIComponent(at) : ''));
-      list.push(...pg.records.filter(l => l.date >= p.from && l.date < p.to));
+      list.push(...pg.records.filter(l => l.date >= p.from && l.date < p.end));
       if (!pg.more || !pg.next || pg.records.some(l => l.date < p.from)) return { list, cut: false };
       at = pg.next;
     }

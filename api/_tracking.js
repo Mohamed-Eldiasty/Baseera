@@ -99,12 +99,20 @@ export function rawAttributes(attributes = {}) {
 // Analog input 1 (Teltonika IO 9) arrives in millivolts. It is a voltage only: turning it into a weight needs a
 // calibration per vehicle, so no weight is ever worked out here.
 const bool = v => (typeof v === 'boolean' ? v : v === 1 || v === 0 ? !!v : null);
+// Analog input 1 in millivolts. Traccar sends it as io9 (mV) when the device has no model set, and as adc1 (volts) once a
+// Teltonika model such as FMC130 is set on the device (review finding 41). Either way it is the same input.
+export function analogInput1Mv(a = {}) {
+  const mv = num(a.io9);
+  if (mv !== undefined) return { raw: mv, source: 'io9' };
+  const v = num(a.adc1);
+  return v === undefined ? undefined : { raw: Math.round(v * 1000), source: 'adc1' };
+}
 export function ioFrom(a = {}) {
-  const ain1 = num(a.io9);
+  const ain = analogInput1Mv(a), ain1 = ain?.raw;
   const io = {
     externalPowerV: num(a.power) ?? null,
     internalBatteryV: num(a.battery) ?? null,
-    analogInput1: ain1 === undefined ? null : { raw: ain1, volts: round(ain1 / 1000, 3), source: 'io9' },
+    analogInput1: ain1 === undefined ? null : { raw: ain1, volts: round(ain1 / 1000, 3), source: ain.source },
     inputs: {}, outputs: {},
   };
   for (let i = 1; i <= 4; i++) {

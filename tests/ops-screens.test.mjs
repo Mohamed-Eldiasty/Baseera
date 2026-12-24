@@ -77,6 +77,7 @@ test('report dates stay the days that were picked, in Riyadh time too (review fi
   assert.ok(code.includes('function range'));
   const run = js => JSON.parse(execFileSync(process.execPath, ['-e', code + ';console.log(JSON.stringify(' + js + '))'], { env: { ...process.env, TZ: 'Asia/Riyadh' } }).toString());
   assert.deepEqual(run('(()=>{let p={from:"2026-12-01",to:"2026-12-24"};const seen=[];for(let i=0;i<3;i++){p=range(p);seen.push(p)}return seen})()'),
-    [1, 2, 3].map(() => ({ from: '2026-12-01', to: '2026-12-24' })), 'three presses of Show keep the same days');
+    [1, 2, 3].map(() => ({ from: '2026-12-01', to: '2026-12-24', end: '2026-12-25' })), 'three presses of Show keep the same days');
+  assert.deepEqual(run('range({from:"2026-12-01",to:"2026-12-31"})'), { from: '2026-12-01', to: '2026-12-31', end: '2027-01-01' }, 'the period runs to the end of the last picked day');
   assert.equal(run('day(new Date("2026-12-24T22:30:00Z"))'), '2026-12-25', '1:30 AM in Riyadh is already the 25th');
 });

@@ -76,3 +76,15 @@ test('/api/fleet says when Traccar refuses the sign-in or answers with an error'
   status = 500; assert.equal((await call({ TRACCAR_TOKEN: 'tok' })).code, 502);
   status = 200;
 });
+
+test('/api/fleet reads io9 from adc1 in volts when a device model is set in Traccar (review finding 41)', async () => {
+  const before = POS.attributes;
+  POS.attributes = { ...before, adc1: 2.965 }; delete POS.attributes.io9;
+  try {
+    const r = await call({ TRACCAR_TOKEN: 'tok' });
+    assert.equal(r.code, 200); const u = r.body.units.find(v => v.id === 1);
+    assert.equal(u.io9, 2965);
+    const route = await call({ TRACCAR_TOKEN: 'tok' }, { url: `/api/fleet?action=route&deviceId=1&from=${new Date(Date.now() - 864e5).toISOString()}&to=${new Date().toISOString()}` });
+    assert.equal(route.body.points[0].io9, 2965);
+  } finally { POS.attributes = before; }
+});

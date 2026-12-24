@@ -21,10 +21,11 @@ test('every script in the site parses (the same check CI runs)', async () => {
 // The live sensor table, run on its own with the platform's small helpers stubbed (English labels).
 import vm from 'node:vm';
 function sensorTable(devices) {
-  const code = app.slice(app.indexOf('/* Live device readings'), app.indexOf('function rSens(){'));
-  const units = devices.map(d => ({ name: d.name, live: d, last: Date.parse(d.lastUpdate || d.fixTime) || 0, fixAt: Date.parse(d.fixTime) || 0 }));
+  const fn = name => { const at = app.indexOf('function ' + name + '('); return app.slice(at, app.indexOf('\n', at)); };
+  const code = ['gpsLost', 'posAge', 'gpsMark', 'stOf', 'st'].map(fn).join('\n') + '\n' + app.slice(app.indexOf('/* Live device readings'), app.indexOf('function rSens(){'));
+  const units = devices.map(d => ({ name: d.name, live: d, last: Date.parse(d.lastUpdate || d.fixTime) || 0, fixAt: Date.parse(d.fixTime) || 0, lat: d.lat ?? null, lon: d.lon ?? null, speed: d.speedKmh || 0, ign: d.ignition, dead: d.status !== 'online' }));
   const ctx = { units, R: { offline: { v: 30 } }, T: (a, b) => b, Date, JSON, Object, String, isFinite, Number,
-    esc: s => String(s ?? '').replace(/[<>&"]/g, ''), num: (v, d) => v == null ? '—' : Number(v).toFixed(d || 0), fDT: t => t ? 'T' : '—' };
+    esc: s => String(s ?? '').replace(/[<>&"]/g, ''), num: (v, d) => v == null ? '—' : Number(v).toFixed(d || 0), fDT: t => t ? 'T' : '—', ago: () => 'ago' };
   vm.createContext(ctx); vm.runInContext(code + ';this.out=liveSensors();this.state=liveState;this.weight=liveWeight;', ctx);
   return ctx;
 }
@@ -44,14 +45,17 @@ test('live sensor table shows what the device sent, a dash for what it did not, 
 
 test('live state tells no data, offline, no GPS fix, moving and stopped apart', () => {
   const { state } = sensorTable([]);
-  const u = d => ({ live: d, last: Date.parse(d.lastUpdate || d.fixTime) || 0, fixAt: Date.parse(d.fixTime) || 0 });
+  const u = d => ({ live: d, last: Date.parse(d.lastUpdate || d.fixTime) || 0, fixAt: Date.parse(d.fixTime) || 0, lat: d.lat ?? null, lon: d.lon ?? null });
   const old = new Date(Date.now() - 2 * 3600e3).toISOString();
-  assert.equal(state(u({ status: 'online', lastUpdate: fresh, fixTime: old, valid: true, lat: 24, lon: 46 })), 'nofix', 'connected now, last GPS fix two hours ago (review finding 37)');
+  // Finding 40: a vehicle parked with a good last fix stays stopped, with the age of its last known position beside it.
+  assert.equal(state(u({ status: 'online', lastUpdate: fresh, fixTime: old, valid: true, lat: 24, lon: 46 })), 'stopped', 'connected now, last GPS fix two hours ago is a parked vehicle');
   assert.equal(state(u({ status: 'online' })), 'nodata');
   assert.equal(state(u({ status: 'offline', fixTime: fresh, lat: 24, lon: 46 })), 'offline');
   assert.equal(state(u({ status: 'online', fixTime: new Date(Date.now() - 3600e3).toISOString(), lat: 24, lon: 46 })), 'offline', 'quiet for an hour');
-  assert.equal(state(u({ status: 'online', fixTime: fresh, valid: false, lat: 24, lon: 46 })), 'nofix');
-  assert.equal(state(u({ status: 'online', fixTime: fresh, lat: 0, lon: 0 })), 'nofix');
+  assert.equal(state(u({ status: 'online', fixTime: fresh, valid: false, lat: 24, lon: 46 })), 'stopped', 'no fix now but a known position: stopped, marked No GPS fix (finding 40)');
+  assert.equal(state(u({ status: 'online', fixTime: fresh, valid: false, lat: 24, lon: 46, ignition: true })), 'nofix', 'no fix with ignition on may be moving, so the state is not known');
+  assert.equal(state(u({ status: 'online', fixTime: fresh, valid: false, lat: 24, lon: 46, speedKmh: 50 })), 'stopped', 'speed from a record with no fix is not movement');
+  assert.equal(state({ ...u({ status: 'online', fixTime: fresh, lat: 0, lon: 0 }), lat: null, lon: null }), 'nofix', 'no position known at all');
   assert.equal(state(u({ status: 'online', fixTime: fresh, valid: true, lat: 24, lon: 46, speedKmh: 40 })), 'moving');
   assert.equal(state(u({ status: 'online', fixTime: fresh, valid: true, lat: 24, lon: 46, speedKmh: 0, ignition: true })), 'stopped', 'ignition on is not movement');
 });
@@ -75,7 +79,8 @@ test('the weight column sits right after io9, and shows a weight only from a sav
 
 test('live data: connection comes from lastUpdate and the GPS fix age from fixTime; a 0,0 fix never moves a vehicle (review finding 37)', () => {
   assert.match(app, /u\.last=Date\.parse\(d\.lastUpdate\|\|d\.fixTime\)\|\|0;u\.fixAt=Date\.parse\(d\.fixTime\)\|\|0;/);
-  assert.match(app, /var fix=d\.valid!==false&&d\.lat!=null&&d\.lon!=null&&!\(d\.lat===0&&d\.lon===0\);if\(fix\)\{u\.lat=d\.lat;u\.lon=d\.lon\}/);
+  assert.match(app, /var fix=d\.valid!==false&&d\.lat!=null&&d\.lon!=null&&!\(d\.lat===0&&d\.lon===0\),there=d\.lat!=null&&d\.lon!=null&&!\(d\.lat===0&&d\.lon===0\);/);
+  assert.match(app, /if\(fix\)\{u\.lat=d\.lat;u\.lon=d\.lon;u\.posAt=Date\.parse\(d\.fixTime\)\|\|0\}else if\(u\.lat==null&&there\)\{u\.lat=d\.lat;u\.lon=d\.lon;u\.posAt=0\}/);
   assert.match(app, /var s=stOf\(u\),ty=TYPES/, 'the vehicle panel shows the same state as the sensor screen');
   assert.match(app, /list\.map\(function\(u\)\{var s=stOf\(u\);/, 'so does the vehicle list');
 });
@@ -90,4 +95,73 @@ test('live fuel shows only what the devices sent: no consumption, tank size or l
   assert.match(f, /if\(!demoF\)return \{u:u,used:null,per:null,lvl:u\.fuel,lit:u\.fuelL!=null\?u\.fuelL:null,cap:null\};/);
   assert.match(f, /r\.cap==null\?'—':num\(r\.cap\)/);
   assert.match(f, /demoF\?num\(tot\)/);
+});
+
+// Small pieces of app.html run on their own, the way sensorTable does it.
+const fnOf = name => { const at = app.indexOf('function ' + name + '('); assert.ok(at > 0, name); return app.slice(at, app.indexOf('\n', at)); };
+
+test('a vehicle with no GPS fix keeps a place on the map, and a fix coming back in the same yard raises no geofence entry (review finding 39)', () => {
+  const ctx = { R: { offline: { v: 30 }, geo: { on: true } }, Date, Math, events: [], addEv: (u, k) => ctx.events.push(k) };
+  vm.createContext(ctx);
+  vm.runInContext(['rad', 'hav', 'inPoly', 'inGeo', 'gpsLost', 'st', 'geoCheck'].map(fnOf).join('\n') +
+    ';this.geoCheck=geoCheck;', ctx);
+  const yard = { id: 'y', name: 'Yard', kind: 'c', lat: 24.7, lon: 46.7, r: 500, ain: true, aout: true };
+  ctx.geos = [yard];
+  const now = new Date().toISOString(), u = { last: Date.now(), speed: 0, ign: false, dead: false, inG: {}, lat: 24.7001, lon: 46.7001, posAt: 0,
+    live: { status: 'online', fixTime: now, valid: false, lat: 24.7001, lon: 46.7001 } };
+  ctx.units = [u];
+  ctx.geoCheck();
+  assert.equal(u.inG.y, undefined, 'no geofence state is taken from a position without a fix');
+  u.live = { ...u.live, valid: true };
+  ctx.geoCheck(); ctx.geoCheck();
+  assert.deepEqual(ctx.events, [], 'the fix came back inside the yard: no entry');
+  assert.equal(u.inG.y, true);
+  assert.match(app, /else if\(u\.lat==null&&there\)\{u\.lat=d\.lat;u\.lon=d\.lon;u\.posAt=0\}/, 'the first record without a fix still places the vehicle, never at 0,0');
+  assert.match(app, /T\('آخر موقع معروف','Last known location'\)/);
+});
+
+test('No GPS fix is a mark beside the state with its own count and filter, not a state that hides the vehicle (review finding 40)', () => {
+  const ctx = { R: { offline: { v: 30 } }, Date, S: { q: '', group: 'all', filter: 'nofix' }, DN: () => '' };
+  vm.createContext(ctx);
+  vm.runInContext(['gpsLost', 'st', 'counts', 'filtered'].map(fnOf).join('\n') + ';this.counts=counts;this.filtered=filtered;', ctx);
+  const now = new Date().toISOString(), mk = (name, live, extra) => ({ name, last: Date.now(), speed: 0, ign: false, dead: live.status === 'offline', lat: 24, lon: 46, live: { status: 'online', fixTime: now, lat: 24, lon: 46, ...live }, ...extra });
+  ctx.units = [mk('parked', { valid: false }), mk('fine', { valid: true }), mk('moving', { valid: true }, { speed: 40 }), mk('gone', { valid: false, status: 'offline' })];
+  const c = ctx.counts();
+  assert.deepEqual({ ...c }, { moving: 1, idle: 0, stopped: 2, offline: 1, nofix: 1 }, 'the parked one stays stopped and is also counted under No GPS fix; an offline one is offline');
+  assert.deepEqual(ctx.filtered().map(u => u.name), ['parked']);
+  assert.match(app, /\.concat\(S\.source==='live'\?\['nofix'\]:\[\]\)/, 'the filter chip shows in live mode');
+});
+
+test('simulated work orders and geofences never show in live mode, and only the exact samples are cleared from older browsers (review finding 52)', () => {
+  const block = app.slice(app.indexOf('var DEF_GEO=['), app.indexOf("var plans=ls('dtp-plans')"));
+  const run = (source, saved) => {
+    const store = new Map(Object.entries(saved).map(([k, v]) => [k, JSON.stringify(v)]));
+    const ctx = { S: { source }, JSON, localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) } };
+    vm.createContext(ctx);
+    vm.runInContext(fnOf('ls') + '\n' + block + ";this.geos=geos;this.WOK=WOK;", ctx);
+    return { ctx, store: Object.fromEntries([...store].map(([k, v]) => [k, JSON.parse(v)])) };
+  };
+  const sample = [
+    { id: 'WO-1001', unit: 'u3', title: 'تغيير فحمات الفرامل الأمامية', pr: 'high', status: 'open', created: 1, cost: 850 },
+    { id: 'WO-1002', unit: 'u9', title: 'فحص التكييف', pr: 'med', status: 'done', created: 2, cost: 300 },
+    { id: 'WO-1003', unit: 'u19', title: 'تسريب هيدروليك في الذراع', pr: 'high', status: 'open', created: 3, cost: 2200 },
+    { id: 'WO-1004', unit: 'u5', title: 'تغيير زيت وفلاتر', pr: 'low', status: 'done', created: 4, cost: 650 }];
+  const mine = { id: 'WO-1005', unit: 'L1', title: 'Real job', pr: 'med', status: 'open', created: 5, cost: 120 };
+  const lookalike = { ...sample[0], cost: 900 };
+  const dammam = { id: 'g1', name: 'مستودع الدمام', kind: 'c', lat: 26.392, lon: 50.08, r: 1500, ain: true, aout: true };
+  const myYard = { id: 'g9', name: 'Yard', kind: 'c', lat: 24, lon: 46, r: 300, ain: true, aout: true };
+  const moved = { ...dammam, r: 900 };
+  const { ctx, store } = run('live', { 'dtp-wo': [...sample, mine, lookalike], 'dtp-geo': [dammam, myYard, moved] });
+  assert.deepEqual(store['dtp-wo'].map(w => w.id + ':' + w.cost), ['WO-1005:120', 'WO-1001:900'], 'the four samples go; a real order and a changed one stay');
+  assert.deepEqual(store['dtp-geo'].map(g => g.id + ':' + g.r), ['g9:300', 'g1:900']);
+  assert.equal(ctx.WOK(), 'dtp-wo'); assert.deepEqual(ctx.geos.map(g => g.id), ['g9', 'g1']);
+  const fresh = run('live', {});
+  assert.equal(fresh.ctx.geos.length, 0, 'live mode starts with no geofences of its own');
+  const onlySamples = run('live', { 'dtp-wo': sample });
+  assert.equal('dtp-wo' in onlySamples.store, false);
+  const demo = run('demo', { 'dtp-wo': [mine] });
+  assert.equal(demo.ctx.WOK(), 'dtp-demo-wo'); assert.equal(demo.ctx.geos.length, 5, 'the simulation has its sample geofences');
+  assert.deepEqual(demo.store['dtp-wo'], [mine], 'the simulation never touches the real list');
+  assert.match(app, /S\.source=s;saveSet\(\);wos=ls\(WOK\(\)\)\|\|\[\];geos=loadGeo\(\);/, 'switching source reloads both lists');
+  assert.doesNotMatch(app, /ls\('dtp-wo',/, 'nothing writes work orders to the real key directly');
 });

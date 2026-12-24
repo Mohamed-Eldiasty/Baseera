@@ -169,7 +169,8 @@ function normalizeDevice(device, position) {
   const a = getAttributes(p);
 
   const speed = numberOrNull(p.speed);
-  const io9 = numberOrNull(a.io9);
+  // Analog input 1 in mV: io9, or adc1 in volts once a device model is set in Traccar (review finding 41)
+  const io9 = numberOrNull(a.io9) ?? (numberOrNull(a.adc1) === null ? null : Math.round(numberOrNull(a.adc1) * 1000));
 
   const odometer = numberOrNull(a.odometer);
   const totalDistance = numberOrNull(a.totalDistance);
@@ -566,7 +567,7 @@ export default async function handler(req, res) {
 
             valid: position.valid ?? null,
             ignition: attributes.ignition ?? null,
-            io9: numberOrNull(attributes.io9)
+            io9: numberOrNull(attributes.io9) ?? (numberOrNull(attributes.adc1) === null ? null : Math.round(numberOrNull(attributes.adc1) * 1000))
           };
         });
 

@@ -88,3 +88,10 @@ async function suite(t, env) {
 test('calibration: JSON file', t => suite(t, {}));
 test('calibration: PostgreSQL', { skip: !process.env.TEST_DATABASE_URL && 'TEST_DATABASE_URL not set' }, async t =>
   suite(t, { DATABASE_URL: await freshDatabase(process.env.TEST_DATABASE_URL, 'baseera_calibration_test') }));
+
+test('a calibration on io9 also reads adc1 in volts when a device model is set in Traccar (review finding 41)', () => {
+  assert.equal(readingOf('io9', { raw: { adc1: 2.965 } }), 2965);
+  assert.equal(readingOf('io9', { attributes: { adc1: '21.305' } }), 21305);
+  assert.equal(readingOf('io9', { raw: { io9: 2965, adc1: 9 } }), 2965);
+  assert.equal(readingOf('io9', { raw: {} }), undefined);
+});

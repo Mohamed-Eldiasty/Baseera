@@ -139,3 +139,11 @@ test('adapter keeps the sensor readings and the raw attributes, with external po
   const none = positionFrom({ id: 2, deviceId: 1, latitude: 24, longitude: 46, attributes: {} }, {});
   assert.deepEqual([none.io.externalPowerV, none.io.internalBatteryV, none.io.analogInput1], [null, null, null], 'missing stays missing');
 });
+
+test('analog input 1 is read from adc1 (volts) when Traccar has a device model set and sends no io9 (review finding 41)', () => {
+  const at = attributes => positionFrom({ id: 3, deviceId: 1, latitude: 24, longitude: 46, valid: true, fixTime: 'T', attributes }, {}).io.analogInput1;
+  assert.deepEqual(at({ adc1: 2.965 }), { raw: 2965, volts: 2.965, source: 'adc1' }, 'same input, same millivolts');
+  assert.deepEqual(at({ adc1: '21.305' }), { raw: 21305, volts: 21.305, source: 'adc1' });
+  assert.deepEqual(at({ io9: 2965, adc1: 9 }), { raw: 2965, volts: 2.965, source: 'io9' }, 'io9 wins when both are sent');
+  assert.equal(at({ adc1: '' }), null, 'an empty adc1 is no reading');
+});
