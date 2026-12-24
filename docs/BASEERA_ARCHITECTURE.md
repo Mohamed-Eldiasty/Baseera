@@ -204,6 +204,15 @@ Engine readings are shown as the device sent them: a missing reading stays empty
 - A missing figure shows «ناقص بيانات» with how many records lack it: availability and MTBF when a work order has no downtime hours, MTTR when a failure has none, productivity when there are no loads or a load has no tonnage. Fleet figures say how many vehicles they cover.
 - With a server, the maintenance screen's reliability tab shows the same server figures for the last 30 days.
 
+## Unified platform (in progress)
+
+There are two platform interfaces today: the older one in `platform.html` (Traccar sign-in, companies and roles, the business screens) and the modern one in `app.html` (the official design from now on), which the site's platform tab (`/#platform/fleet`, `/#platform/live`) loads in a frame. The work merges them into one interface on the modern design, in several PRs. `platform.html` stays until every screen has moved and been tested.
+
+- `app.html` was kept as base64 inside `index.html` until PR 2 of this work. It is now its own page, byte for byte the same, so the home page no longer downloads it and CI checks its scripts.
+- Live data in `app.html` comes from `/api/fleet` with the `x-dashboard-key` header. `DASHBOARD_KEY` is one shared key for staff, not a per-company login; the later sign-in PR moves the modern interface to Baseera accounts.
+- `positionFrom` in `api/_tracking.js` keeps every raw attribute (`raw`) and the sensor readings (`io`: external power, the tracker's internal battery, analog input 1 from io9 in mV and volts, digital inputs and outputs). No weight is worked out without a calibration.
+- `scripts/check-syntax.mjs` (CI job `syntax`) fails on any JavaScript that does not parse, in files or inline in a page.
+
 ## Database
 
 | Table | Purpose |

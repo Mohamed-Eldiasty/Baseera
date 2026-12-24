@@ -7,6 +7,16 @@ on:
 permissions:
   contents: read
 jobs:
+  # Fails fast when any JavaScript (files, inline page scripts, the embedded modern platform) does not parse
+  syntax:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node scripts/check-syntax.mjs
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10

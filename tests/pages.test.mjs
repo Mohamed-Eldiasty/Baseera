@@ -31,7 +31,8 @@ async function suite(t, env) {
     await imp({ workOrders: [wo('WO-A', 'closed', 45, 40), wo('WO-B', 'closed', 100, 95), wo('WO-NEW', 'closed', 3, 2)],
       invoices: [{ no: 'INV-2026-0001', date: iso(60), customer: 'Company A', customerUserId: 2, month: '2026-10', plan: 'p', unit: 50, qty: 2, sub: 100, vat: 15, total: 115, paid: true }],
       tickets: [{ id: 'T-1', name: 'x', subject: 's', message: 'm', status: 'closed', date: iso(50) }],
-      installs: [{ id: 'I-1', deviceId: 1, name: 'Truck', date: iso(90), done: 8, photos: 0, checklist: [] }] });
+      installs: [{ id: 'I-1', deviceId: 1, name: 'Truck', date: iso(90), done: 8, photos: 0, checklist: [] }],
+      loads: [{ id: 'L-1', deviceId: 1, date: iso(2), tonnage: 30, trips: 1 }, { id: 'L-2', deviceId: 1, date: iso(200), tonnage: 25, trips: 1 }] });
     const { B } = screen(); await B.store.init();
     assert.deepEqual([...ids(B, 'workOrders')], ['WO-NEW']);
     assert.equal(B.store.data.invoices.length, 1, 'a year of invoices comes in the first answer');
@@ -42,6 +43,9 @@ async function suite(t, env) {
     assert.equal(fresh.clicks.length, 1);
     const b = await fresh.backup();
     assert.deepEqual([b.workOrders.length, b.tickets.length, b.installs.length, b.invoices.length], [3, 1, 1, 1], 'the backup loads every page first');
+    assert.deepEqual(b.loads.map(x => x.id).sort(), ['L-1', 'L-2'], 'loads are in the backup too, though the server never sends them with the rest (review finding 30)');
+    await fresh.B.store.exportJson();
+    assert.equal((await fresh.backup()).loads.length, 2, 'a second backup has no copies');
     const customer = await s.login(2);
     assert.equal((await s.call('/api/store', { cookie: customer })).json.invoices.length, 1, 'the customer sees its own invoice');
   });

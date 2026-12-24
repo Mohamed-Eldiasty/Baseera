@@ -18,7 +18,7 @@
 <details><summary>كيف أضيف مستخدمًا لشركتي؟</summary><p>حساب "مدير العميل" يستطيع إنشاء مستخدمين من المنصة، أو تواصل معنا.</p></details>
 <details><summary>هل أستطيع تحميل التقارير؟</summary><p>نعم، كل التقارير قابلة للتصدير إلى Excel والطباعة PDF، ويصلك تقرير شهري تلقائي في الباقة الاحترافية.</p></details>
 <details><summary>هل يوجد تطبيق جوال؟</summary><p>افتح المنصة من متصفح الجوال واختر "إضافة إلى الشاشة الرئيسية" لتثبيتها كتطبيق.</p></details></section></main>
-<footer class="s"><div class="wrap">© <span id="yr"></span> بصيرة لتقنيات الأساطيل — <a href="/privacy.html">سياسة الخصوصية</a></div></footer>
+<footer class="s"><div class="wrap">© <span id="yr"></span> بصيرة لتقنيات الأساطيل — <a href="/privacy.html">سياسة الخصوصية</a> — <a href="mailto:mohamed.eldiasty@harbico.com">mohamed.eldiasty@harbico.com</a> — <a dir="ltr" href="tel:+966556192129">055 619 2129</a></div></footer>
 <script>document.getElementById('yr').textContent=new Date().getFullYear();</script>
 <script>
 document.querySelectorAll('form[data-type]').forEach(f=>f.addEventListener('submit',async e=>{e.preventDefault();const m=f.querySelector('.msg'),b=f.querySelector('button');
@@ -27,6 +27,6 @@ document.querySelectorAll('form[data-type]').forEach(f=>f.addEventListener('subm
  b.disabled=true;m.textContent='جارِ الإرسال…';m.style.color='';
  try{const r=await fetch('/api/lead',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});const j=await r.json();
   if(!r.ok)throw new Error(j.error||r.status);f.reset();m.style.color='#1f8a4c';m.textContent='✅ تم الاستلام. رقم الطلب: '+j.id+' — سنتواصل معك قريبًا.'}
- catch(err){m.style.color='#c62828';m.textContent='تعذّر الإرسال، حاول مرة أخرى أو تواصل معنا هاتفيًا.'}finally{b.disabled=false}}));
+ catch(err){m.style.color='#c62828';m.textContent='تعذّر الإرسال، حاول مرة أخرى أو تواصل معنا على 055 619 2129.'}finally{b.disabled=false}}));
 </script>
 <script src="/assistant.js" defer></script></body></html>
