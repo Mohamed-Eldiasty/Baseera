@@ -1,14 +1,40 @@
 // Secure proxy: browser -> /api/traccar?p=/devices -> Traccar server.
 // Login keeps the Traccar session in an HttpOnly cookie (never readable by page scripts).
-import { base } from './_lib.js';
+import { createHash } from 'node:crypto';
+import { base, sessionHeaders } from './_lib.js';
+import { storeReady, transaction } from './_store.js';
+import { roleOf, canChangeTraccar, blockedBy } from './_roles.js';
 
 const ALLOWED = ['/session', '/server', '/devices', '/positions', '/reports', '/events', '/geofences',
   '/notifications', '/maintenance', '/users', '/permissions', '/groups', '/drivers', '/commands',
   '/attributes', '/statistics', '/calendars'];
 
-function getCookie(req, name) {
-  const m = (req.headers.cookie || '').match(new RegExp('(?:^|; )' + name + '=([^;]+)'));
-  return m ? decodeURIComponent(m[1]) : '';
+const SECURE = process.env.BASEERA_LOCAL ? '' : ' Secure;'; // local server runs on http://localhost
+// How long the browser keeps a sign-in. SESSION_DAYS on Vercel changes it (1 to 30).
+const SESSION_SECONDS = Math.round(Math.min(30, Math.max(1, Number(process.env.SESSION_DAYS) || 7)) * 86400);
+// Sign-in attempts allowed per visitor address in SIGNIN_WINDOW seconds (needs the shared store; without it there is no limit).
+const SIGNIN_LIMIT = 20, SIGNIN_WINDOW = 900;
+const visitor = req => 'signin:' + createHash('sha256').update('baseera|' + String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || 'local').split(',')[0].trim().slice(0, 60)).digest('hex').slice(0, 32);
+// Attempts allowed on one account in the same window, from any number of addresses (review finding 18).
+// Someone who knows the email can hold that account's sign-in for 15 minutes; that is the price of stopping guessing from many addresses.
+const ACCOUNT_LIMIT = 10;
+const account = email => 'signin-acct:' + createHash('sha256').update('baseera|' + String(email || '').trim().toLowerCase().slice(0, 200)).digest('hex').slice(0, 32);
+// true when this visitor may try to sign in again, and this account may be tried again. If the store fails, signing in still works.
+async function signinAllowed(req, email) {
+  if (!storeReady()) return true;
+  try {
+    return await transaction(null, async t => {
+      const byVisitor = await t.hit(visitor(req), SIGNIN_WINDOW), byAccount = email ? await t.hit(account(email), SIGNIN_WINDOW) : 0;
+      return byVisitor <= SIGNIN_LIMIT && byAccount <= ACCOUNT_LIMIT;
+    });
+  } catch (e) { console.error('sign-in limit not checked:', e.message); return true; }
+}
+
+const parse = s => { try { return JSON.parse(s); } catch { return null; } };
+// The signed-in Traccar user, undefined if there is none, null if Traccar cannot be reached
+async function whoIs(B, req) {
+  try { const r = await fetch(B + '/session', { headers: sessionHeaders(req), signal: AbortSignal.timeout(10000) }); return r.ok ? await r.json() : undefined; }
+  catch { return null; }
 }
 
 export default async function handler(req, res) {
@@ -16,7 +42,8 @@ export default async function handler(req, res) {
   if (!B) return res.status(503).json({ error: 'TRACCAR_URL is not configured on Vercel' });
 
   const p = String(req.query.p || '');
-  if (!ALLOWED.some(a => p === a || p.startsWith(a + '/') || p.startsWith(a + '?'))) {
+  // Plain segments only: no "..", "%2e", "?", "\\" or "//", so the path can never climb out of the allowed list
+  if (!/^(\/[A-Za-z0-9_-]+)+$/.test(p) || !ALLOWED.some(a => p === a || p.startsWith(a + '/'))) {
     return res.status(400).json({ error: 'path not allowed' });
   }
   const qs = new URLSearchParams();
@@ -24,14 +51,47 @@ export default async function handler(req, res) {
     if (k === 'p') continue;
     (Array.isArray(v) ? v : [v]).forEach(x => qs.append(k, x));
   }
+  // A suspended company reads nothing through here either (positions, reports, events), as in the other routes.
+  // If the store cannot be reached the read goes through: suspension is a business hold, and Traccar still limits what each user sees.
+  if (['GET', 'HEAD'].includes(req.method) && p !== '/session' && p !== '/server' && storeReady()) {
+    const me = await whoIs(B, req);
+    if (me === null) return res.status(502).json({ error: 'Traccar server unreachable' });
+    if (!me) return res.status(401).json({ error: 'Unauthorized' });
+    if (!me.administrator) {
+      let co = null;
+      try { co = await transaction(me.id, t => t.membership(me.id)); }
+      catch (e) { console.error('suspension not checked:', e.message); }
+      const why = blockedBy(co);
+      if (why) return res.status(403).json({ error: why });
+    }
+  }
+  // Baseera runs the accounts and vehicles; customers can only change their own areas, alerts and maintenance plans.
+  if (!['GET', 'HEAD'].includes(req.method) && p !== '/session') {
+    const me = await whoIs(B, req);
+    if (me === null) return res.status(502).json({ error: 'Traccar server unreachable' });
+    if (!me) return res.status(401).json({ error: 'Unauthorized' });
+    if (!me.administrator) {
+      let co = null; // company role, when companies are set up
+      if (storeReady()) {
+        try { co = await transaction(me.id, t => t.membership(me.id)); }
+        catch (e) { console.error('role not checked:', e.message); return res.status(503).json({ error: 'تعذّر التحقق من الصلاحية، حاول لاحقًا' }); }
+      }
+      const body = typeof req.body === 'string' ? parse(req.body) : req.body;
+      const list = Array.isArray(body) ? body : [body];
+      // Links (one or in bulk) may connect the user's own vehicles to areas, alerts and maintenance plans, never to other users
+      const link = p === '/permissions' || p.startsWith('/permissions/');
+      const allowed = co?.status !== 'suspended' && canChangeTraccar(roleOf(me, co), p)
+        && (!link || list.every(x => x && typeof x === 'object' && !('userId' in x) && !('managedUserId' in x)));
+      if (!allowed) return res.status(403).json({ error: 'غير مصرّح — تواصل مع إدارة بصيرة' });
+    }
+  }
   const url = B + p + (qs.toString() ? '?' + qs : '');
-  const headers = { Accept: req.headers.accept || 'application/json' };
-  const sid = getCookie(req, 'bsr_sid');
-  if (sid) headers.Cookie = 'JSESSIONID=' + sid;
+  const headers = { ...sessionHeaders(req), Accept: req.headers.accept || 'application/json' };
 
   let body;
   if (!['GET', 'HEAD'].includes(req.method)) {
     if (p === '/session' && req.method === 'POST') {
+      if (!await signinAllowed(req, req.body?.email)) { res.setHeader('Retry-After', String(SIGNIN_WINDOW)); return res.status(429).json({ error: 'محاولات دخول كثيرة. حاول بعد ربع ساعة' }); }
       headers['Content-Type'] = 'application/x-www-form-urlencoded';
       body = new URLSearchParams({ email: req.body?.email || '', password: req.body?.password || '' }).toString();
     } else if (req.body !== undefined && req.body !== '') {
@@ -47,12 +107,19 @@ export default async function handler(req, res) {
   if (p === '/session' && req.method === 'POST' && r.ok) {
     const raw = (r.headers.getSetCookie ? r.headers.getSetCookie() : [r.headers.get('set-cookie') || '']).join(';');
     const m = raw.match(/JSESSIONID=([^;]+)/);
-    if (m) res.setHeader('Set-Cookie', `bsr_sid=${m[1]}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000`);
+    if (m) res.setHeader('Set-Cookie', `bsr_sid=${m[1]}; Path=/; HttpOnly;${SECURE} SameSite=Lax; Max-Age=${SESSION_SECONDS}`);
   }
   if (p === '/session' && req.method === 'DELETE') {
-    res.setHeader('Set-Cookie', 'bsr_sid=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0');
+    res.setHeader('Set-Cookie', `bsr_sid=; Path=/; HttpOnly;${SECURE} SameSite=Lax; Max-Age=0`);
   }
 
+  if (!r.ok) { // Traccar answers errors with internal Java details: keep them in the server log
+    const why = (await r.text().catch(() => '')).split('\n')[0].slice(0, 300);
+    const denied = /SecurityException/.test(why), dup = /unique|duplicate/i.test(why);
+    if (r.status !== 401 && r.status !== 404) console.error('traccar', req.method, p, r.status, why);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(denied ? 403 : r.status).json({ error: r.status === 401 ? 'Unauthorized' : denied ? 'غير مصرّح' : dup ? 'القيمة مسجّلة مسبقًا (البريد أو IMEI)' : 'رفض خادم التتبع الطلب (' + r.status + ')' });
+  }
   res.status(r.status);
   const ct = r.headers.get('content-type'); if (ct) res.setHeader('Content-Type', ct);
   const cd = r.headers.get('content-disposition'); if (cd) res.setHeader('Content-Disposition', cd);

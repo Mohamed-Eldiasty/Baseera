@@ -20,6 +20,8 @@
  * authentication and server-side tenant authorization.
  */
 
+import { sameSecret } from "./_lib.js";
+
 const REPORTS = {
   route: "route",
   trips: "trips",
@@ -167,7 +169,8 @@ function normalizeDevice(device, position) {
   const a = getAttributes(p);
 
   const speed = numberOrNull(p.speed);
-  const io9 = numberOrNull(a.io9);
+  // Analog input 1 in mV: io9, or adc1 in volts once a device model is set in Traccar (review finding 41)
+  const io9 = numberOrNull(a.io9) ?? (numberOrNull(a.adc1) === null ? null : Math.round(numberOrNull(a.adc1) * 1000));
 
   const odometer = numberOrNull(a.odometer);
   const totalDistance = numberOrNull(a.totalDistance);
@@ -218,6 +221,9 @@ function normalizeDevice(device, position) {
 
     // Fuel and signal
     fuel: numberOrNull(a.fuel),
+    // Traccar 6.11+ sends the tank level in percent as fuelLevel and litres as fuel (review finding 8)
+    fuelLevel: numberOrNull(a.fuelLevel),
+    fuelLitres: numberOrNull(a.fuel),
     rssi: numberOrNull(a.rssi),
 
     // Driver
@@ -367,10 +373,8 @@ export default async function handler(req, res) {
   // Check dashboard access key
   const suppliedKey = req.headers["x-dashboard-key"];
 
-  if (
-    typeof suppliedKey !== "string" ||
-    suppliedKey !== config.dashboardKey
-  ) {
+  // Compared in constant time, so the key cannot be guessed from response times
+  if (!sameSecret(suppliedKey, config.dashboardKey)) {
     return res.status(401).json({
       error: "Unauthorized"
     });
@@ -563,7 +567,7 @@ export default async function handler(req, res) {
 
             valid: position.valid ?? null,
             ignition: attributes.ignition ?? null,
-            io9: numberOrNull(attributes.io9)
+            io9: numberOrNull(attributes.io9) ?? (numberOrNull(attributes.adc1) === null ? null : Math.round(numberOrNull(attributes.adc1) * 1000))
           };
         });
 

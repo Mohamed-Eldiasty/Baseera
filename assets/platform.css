@@ -26,6 +26,7 @@ label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mu);
 .fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:0 12px}
 .tag{display:inline-block;padding:2px 8px;border-radius:20px;font-size:12px;background:#8881;border:1px solid var(--bd)}.tag.ok{color:var(--ok);border-color:var(--ok)}.tag.warn{color:var(--warn);border-color:var(--warn)}.tag.bad{color:var(--bad);border-color:var(--bad)}
 .ok{color:var(--ok)}.err{color:var(--bad)}.muted{color:var(--mu);font-size:12.5px}.mono{font-family:Consolas,monospace;direction:ltr;unicode-bidi:embed}.empty{color:var(--mu);text-align:center;padding:24px}
+.demo-note{border-inline-start:5px solid var(--gold);background:color-mix(in srgb,var(--gold) 10%,var(--card));font-weight:bold}.warn-note{border-inline-start:5px solid var(--warn)}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;flex-shrink:0}.dot.move{background:var(--move)}.dot.idle{background:var(--idle)}.dot.stop{background:var(--stop)}.dot.off{background:var(--off)}
 .live{display:grid;grid-template-columns:320px 1fr;gap:16px;height:calc(100vh - 100px)}.live .list{margin:0;display:flex;flex-direction:column;overflow:hidden}
 #lm-list{overflow:auto;flex:1;margin-top:8px}.row{display:flex;gap:10px;align-items:center;width:100%;background:none;border:0;border-bottom:1px solid var(--bd);padding:9px 4px;cursor:pointer;color:var(--tx);font:inherit;text-align:right}
@@ -49,3 +50,6 @@ label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mu);
 .side{position:fixed;right:-260px;z-index:1500;transition:right .2s}.side.open{right:0}.burger{display:block}.checks{columns:1}}
 @media print{.side,.top,.toolbar{display:none}}
 .side .btn.ghost{color:#fff;border-color:#ffffff55}
+
+.cust{display:flex;align-items:center;gap:6px;margin:0;font-size:13px}.cust select{width:auto;max-width:240px;margin:0}.cust select.on{border-color:#C9A227;box-shadow:0 0 0 2px rgba(201,162,39,.25);font-weight:700}
+@media(max-width:700px){.cust span{display:none}.cust select{max-width:42vw}}

@@ -7,29 +7,147 @@ B.fmtDate = d => d ? new Date(d).toLocaleString('ar-SA-u-nu-latn', { timeZone: '
 B.fmtDay = d => d ? new Date(d).toLocaleDateString('ar-SA-u-nu-latn', { timeZone: 'Asia/Riyadh' }) : '—';
 B.ago = d => { if (!d) return '—'; const m = Math.round((Date.now() - new Date(d)) / 60000);
   return m < 1 ? 'الآن' : m < 60 ? `منذ ${m} د` : m < 1440 ? `منذ ${Math.round(m / 60)} س` : `منذ ${Math.round(m / 1440)} يوم`; };
+// Fuel as Traccar 6.11+ sends it: fuelLevel is the percentage, fuel is litres in the tank (review finding 8). Empty when neither came.
+B.fuelText = a => [a?.fuelLevel != null ? Math.round(a.fuelLevel) + '%' : '', a?.fuel != null ? Number(a.fuel).toLocaleString('en-US', { maximumFractionDigits: 1 }) + ' لتر' : ''].filter(Boolean).join(' · ');
 B.n = (v, d = 0) => (v === undefined || v === null || isNaN(v)) ? '—' : Number(v).toLocaleString('en-US', { maximumFractionDigits: d });
+// A number field left empty stays null ("missing"), never 0; negatives become 0.
+B.optNum = v => { if (v === '' || v === null || v === undefined) return null; const x = Number(v); return Number.isFinite(x) ? Math.max(0, x) : null; };
 B.toast = (msg, bad) => { const t = document.createElement('div'); t.className = 'toast' + (bad ? ' bad' : ''); t.textContent = msg;
   document.body.appendChild(t); setTimeout(() => t.remove(), 3500); };
 B.isoLocal = d => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 16); };
 
-/* ---------- Local business data (work orders, inspections, tickets, billing, settings) ---------- */
+/* ---------- Business data (work orders, inspections, installs, tickets, invoices, plans, settings) ----------
+   remote: shared by everyone through /api/store (each user only receives what they may see)
+   local : demo mode, or a server with no database yet -> this browser only
+   Screens edit B.store.data and call save(); save() works out what changed and sends just those records. */
 B.store = {
-  key: 'bsr_data_v1',
-  data: null,
-  load() {
-    try { this.data = JSON.parse(localStorage.getItem(this.key)) || {}; } catch { this.data = {}; }
-    const d = this.data;
-    d.workOrders ??= []; d.inspections ??= []; d.tickets ??= []; d.invoices ??= []; d.installs ??= [];
+  LEGACY: 'bsr_data_v1', LISTS: ['workOrders', 'inspections', 'installs', 'tickets', 'invoices', 'leads'], SINGLES: ['settings', 'plans', 'customerPlans'],
+  data: null, mode: 'local', loaded: false, synced: new Map(), rev: 0, pulledAt: 0, flushing: null, more: {}, next: {}, older: {}, window: null,
+  get remote() { return this.mode === 'remote'; },
+  get key() { return B.demo ? 'bsr_data_demo' : this.LEGACY; },
+  get pendingKey() { return 'bsr_pending_' + (B.state.user?.id ?? 0); },
+  read(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  write(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
+  defaults(d) {
+    d = d || {};
+    this.LISTS.forEach(k => { if (!Array.isArray(d[k])) d[k] = []; });
     d.plans ??= [{ id: 'basic', name: 'أساسي — تتبع', price: 45 }, { id: 'pro', name: 'احترافي — تتبع + تقارير + تنبيهات', price: 75 },
       { id: 'heavy', name: 'معدات ثقيلة — CAN + صيانة', price: 120 }];
     d.customerPlans ??= {};
-    d.settings ??= { sellerName: 'بصيرة لتقنيات الأساطيل', vatNo: '', crNo: '', gpsHost: 'gps.example.com', apn: '',
-      workHours: 10, lowVoltage: 11.5, invoiceSeq: 1 };
+    d.settings = { sellerName: 'بصيرة لتقنيات الأساطيل', vatNo: '', crNo: '', gpsHost: 'gps.example.com', apn: '', workHours: 10, lowVoltage: 11.5, invoiceSeq: 1, ...(d.settings || {}) };
+    const t = r => String(r.opened || r.date || r.createdAt || '');
+    if (this.remote) this.LISTS.forEach(k => d[k].sort((a, b) => t(a).localeCompare(t(b)) || String(a.no || a.id).localeCompare(String(b.no || b.id))));
     return d;
   },
-  save() { localStorage.setItem(this.key, JSON.stringify(this.data)); },
+  async request(body, qs = '') {
+    const r = await fetch('/api/store' + qs, body ? { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { credentials: 'same-origin' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(j.error || 'HTTP ' + r.status), { status: r.status });
+    return j;
+  },
+  /* Called after sign-in */
+  async init() {
+    this.mode = 'local'; this.loaded = true; this.synced = new Map(); this.rev++; this.data = this.defaults(this.read(this.key));
+    if (B.demo) return;
+    this.mode = 'remote'; this.loaded = false; this.data = this.defaults({}); this.more = {}; this.next = {}; this.older = {};
+    try { await this.pull(true); }
+    catch (e) {
+      if (e.message === 'store-not-configured' || e.status === 404) { this.mode = 'local'; this.loaded = true; this.data = this.defaults(this.read(this.key)); }
+      else B.toast('تعذّر تحميل بيانات المنصة: ' + e.message, 1);
+    }
+  },
+  each(fn) { this.LISTS.forEach(c => c !== 'leads' && this.data[c].forEach(r => fn(c, r.no || r.id, r))); this.SINGLES.forEach(c => fn(c, c, this.data[c])); },
+  changes() { const out = []; this.each((c, id, r) => { if (this.synced.get(c + ':' + id) !== JSON.stringify(r)) out.push({ c, r }); }); return out; },
+  async pull(force) {
+    if (!this.remote || (!force && Date.now() - this.pulledAt < 5000)) return;
+    if (this.loaded && this.changes().length) { await this.flush(); if (this.changes().length) return; }
+    const rev = this.rev, d = await this.request();
+    if (rev !== this.rev) return; // something was edited (or the user changed) while loading
+    // The server sends the last weeks and everything still open (review finding 2); pages of older records the user loaded stay in view.
+    // Where each list goes on comes from the server (review finding 25); a list whose older pages were loaded keeps its own place.
+    const prevNext = this.next || {}, prevMore = this.more || {};
+    this.more = d.more || {}; this.next = d.next || {}; this.window = d.window || null;
+    for (const c of Object.keys(this.older)) if (this.older[c].length && c in prevNext) { this.next[c] = prevNext[c]; if (prevMore[c]) this.more[c] = true; else delete this.more[c]; }
+    for (const [c, list] of Object.entries(this.older)) { if (!Array.isArray(d[c])) continue; const have = new Set(d[c].map(r => r.no || r.id)); list.forEach(r => have.has(r.no || r.id) || d[c].push(r)); }
+    this.data = this.defaults(d); this.synced = new Map(); this.each((c, id, r) => this.synced.set(c + ':' + id, JSON.stringify(r)));
+    this.pulledAt = Date.now();
+    if (!this.loaded) { this.loaded = true; this.applyPending(); }
+  },
+  /* Loads the next page of older records of one list (or of every list the server cut short). Resolves to how many were added. */
+  async loadMore(c) {
+    if (!this.remote) return 0;
+    if (!c) { let n = 0; for (const k of Object.keys(this.more)) n += await this.loadMore(k); return n; }
+    const list = this.data[c] || (this.data[c] = []), have = new Set(list.map(r => r.no || r.id));
+    for (let i = 0; i < 20; i++) { // a page of records already on screen adds none, so go on to the next one
+      const at = this.next?.[c], p = await this.request(null, '?c=' + encodeURIComponent(c) + (at ? '&before=' + encodeURIComponent(at) : ''));
+      const add = p.records.filter(r => !have.has(r.no || r.id));
+      add.forEach(r => { have.add(r.no || r.id); this.synced.set(c + ':' + (r.no || r.id), JSON.stringify(r)); });
+      (this.older[c] ??= []).push(...add); list.push(...add);
+      if (p.more && p.next) { this.more[c] = true; this.next[c] = p.next; } else { delete this.more[c]; delete this.next[c]; }
+      if (add.length || !this.more[c]) { this.defaults(this.data); return add.length; }
+    }
+    this.defaults(this.data); return 0;
+  },
+  /* Loads every older page of every list, so a backup has everything (review finding 24). Resolves to true when nothing is left. */
+  async loadAll() {
+    for (let i = 0; i < 500 && Object.keys(this.more).length; i++) await this.loadMore();
+    return !Object.keys(this.more).length;
+  },
+  applyPending() { // edits that did not reach the server before the page was closed
+    const p = this.read(this.pendingKey); if (!Array.isArray(p) || !p.length) return;
+    p.forEach(({ c, r }) => { if (this.SINGLES.includes(c)) { this.data[c] = r; return; } const l = this.data[c]; if (!l) return;
+      const i = l.findIndex(x => (x.no || x.id) === (r.no || r.id)); if (i < 0) l.push(r); else l[i] = r; });
+    this.save();
+  },
+  /* Resolves to true once the data is really stored */
+  async save() {
+    this.rev++;
+    if (!this.remote) { const ok = this.write(this.key, this.data); if (!ok) B.toast('تعذّر الحفظ في المتصفح', 1); return ok; }
+    if (!this.loaded) { B.toast('لم تُحمّل البيانات من الخادم بعد، لم يتم الحفظ', 1); return false; }
+    this.write(this.pendingKey, this.changes());
+    return this.flush();
+  },
+  flush() { return this.flushing ??= this.send().finally(() => { this.flushing = null; }); },
+  async send() {
+    const pk = this.pendingKey;
+    for (;;) {
+      const all = this.changes(); if (!all.length) { this.write(pk, null); return true; }
+      const ch = all.slice(0, 100).map(({ c, r }) => ({ c, id: r.no || r.id || c, s: JSON.stringify(r) })).map(x => this.SINGLES.includes(x.c) ? { ...x, id: x.c } : x);
+      const synced = this.synced;
+      try { await this.request({ op: 'put', changes: ch.map(x => ({ c: x.c, r: JSON.parse(x.s) })) }); }
+      catch (e) {
+        if (synced !== this.synced) return false;
+        if (e.status === 401) { B.logout(true); return false; } // kept as pending for the next sign-in
+        if (e.status >= 400 && e.status < 500 && e.status !== 429) { // refused: drop the edit and show what is really stored
+          this.write(pk, null); B.toast('لم يُحفظ: ' + e.message, 1); this.loaded = false; await this.pull(true).catch(() => {}); return false; }
+        B.toast('لم يصل الحفظ للخادم — ستُعاد المحاولة تلقائيًا', 1); return false;
+      }
+      if (synced !== this.synced) return false;
+      ch.forEach(x => synced.set(x.c + ':' + x.id, x.s));
+    }
+  },
+  async addInvoice(v) {
+    if (this.remote) { const { invoice } = await this.request({ op: 'invoice', invoice: v }); this.rev++;
+      this.data.invoices.push(invoice); this.synced.set('invoices:' + invoice.no, JSON.stringify(invoice)); return invoice; }
+    const inv = { no: 'INV-' + new Date().getFullYear() + '-' + String(this.data.settings.invoiceSeq++).padStart(5, '0'), ...v };
+    this.data.invoices.push(inv); await this.save(); return inv;
+  },
+  /* Backup restore. On the shared store it only adds what is missing; it never overwrites. */
+  async restore(d) {
+    if (!d || typeof d !== 'object' || !this.LISTS.some(k => Array.isArray(d[k]))) throw new Error('ملف غير صالح');
+    if (!this.remote) { this.data = this.defaults(d); await this.save(); return null; }
+    const r = await this.request({ op: 'import', data: d }); await this.pull(true); return r;
+  },
+  legacy() { const d = this.read(this.LEGACY); const n = d ? this.LISTS.reduce((s, k) => s + (d[k]?.length || 0), 0) : 0; return n ? { d, n } : null; },
   id: p => p + '-' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase(),
-  exportJson() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(this.data, null, 2)], { type: 'application/json' }));
+  async exportJson() {
+    // The server never sends loads and calibrations with the rest, so a backup pages them from the newest (review finding 30)
+    if (this.remote) for (const c of ['loads', 'calibrations']) { this.more[c] = true; delete this.next[c]; }
+    if (this.remote && Object.keys(this.more).length) {
+      B.toast('جارِ تحميل كل السجلات الأقدم قبل النسخة…');
+      if (!(await this.loadAll())) return B.toast('النسخة لم تكتمل: فيه سجلات أقدم لم تُحمّل. حاول تاني', 1);
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(this.data, null, 2)], { type: 'application/json' }));
     a.download = 'baseera-backup-' + new Date().toISOString().slice(0, 10) + '.json'; a.click(); }
 };
 
@@ -45,6 +163,16 @@ B.api = async function (path, { method = 'GET', query, body } = {}) {
   if (!r.ok) { let m = r.status + ''; try { const j = await r.json(); m = j.error || j.message || m; } catch { try { m = await r.text(); } catch {} } throw new Error(m); }
   const ct = r.headers.get('content-type') || '';
   return ct.includes('json') ? r.json() : r.text();
+};
+
+/* A Traccar report for many vehicles, asked in groups of 100. Every id goes in the address, and Traccar's web server
+   refuses an address over 8 KB: about 600 vehicles at once (review finding 3). Answers are lists, joined in order. */
+B.apiMany = async function (path, ids, query = {}, size = 100) {
+  const groups = []; for (let i = 0; i < ids.length; i += size) groups.push(ids.slice(i, i + size));
+  const out = [];
+  for (let i = 0; i < groups.length; i += 3) // three at a time, so a big fleet does not flood the server
+    (await Promise.all(groups.slice(i, i + 3).map(g => B.api(path, { query: { ...query, deviceId: g } })))).forEach(x => Array.isArray(x) && out.push(...x));
+  return out;
 };
 
 /* ---------- Demo backend (mimics the Traccar API) ---------- */
@@ -69,7 +197,7 @@ B.api = async function (path, { method = 'GET', query, body } = {}) {
     D.positions.push({ id, deviceId: id, latitude: b[0] + (Math.random() - .5) * .08, longitude: b[1] + (Math.random() - .5) * .08,
       speed: moving ? (30 + Math.random() * 50) / 1.852 : 0, course: Math.random() * 360, fixTime: D.devices[i].lastUpdate, address: b[2],
       attributes: { ignition: moving || i % 4 === 2, motion: moving, power: i === 4 ? 10.8 : 24 + Math.random() * 3, battery: 4.1, sat: i === 9 ? 3 : 11,
-        rssi: 4, hours: (1200 + i * 310) * 3600e3, totalDistance: (40000 + i * 9100) * 1000, fuel: c[2] === 'FMC650' ? 40 + i * 3 : undefined,
+        rssi: 4, hours: (1200 + i * 310) * 3600e3, totalDistance: (40000 + i * 9100) * 1000, fuelLevel: c[2] === 'FMC650' ? 40 + i * 3 : undefined,
         dtcs: i === 3 ? 'P0217 SPN110' : undefined, alarm: i === 6 ? 'powerCut' : undefined } });
   });
   D.geofences.push({ id: 1, name: 'مشروع الجبيل الصناعية', area: 'CIRCLE (27.0046 49.6460, 1500)', attributes: {} },
@@ -152,13 +280,52 @@ B.api = async function (path, { method = 'GET', query, body } = {}) {
 })();
 
 /* ---------- Shared state ---------- */
-B.state = { user: null, devices: [], positions: {}, geofences: [], maintenance: [], timer: null };
+B.state = { user: null, all: [], devices: [], positions: {}, geofences: [], maintenance: [], customers: [], cust: null, timer: null };
+B.isAdmin = () => !!B.state.user?.administrator;
+/* state.all = every vehicle; state.devices = the ones on screen (all, one customer, or not assigned to anyone) */
 B.refresh = async function () {
-  const [devs, pos] = await Promise.all([B.api('/devices'), B.api('/positions')]);
-  B.state.devices = devs.sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  const [devs, pos] = await Promise.all([B.api('/devices', B.isAdmin() && !B.demo ? { query: { all: true } } : {}), B.api('/positions')]);
+  B.state.all = devs.sort((a, b) => a.name.localeCompare(b.name, 'ar'));
   B.state.positions = Object.fromEntries(pos.map(p => [p.deviceId, p]));
+  B.applyScope();
 };
-B.dev = id => B.state.devices.find(d => d.id === +id);
+
+/* ---------- Customers: each customer has a separate account; the administrator sees all or one ---------- */
+B.loadCustomers = async function () {
+  if (!B.isAdmin()) return;
+  if (!B.demo) { // a vehicle added outside this screen is not visible to the administrator until it is linked
+    const [all, own] = await Promise.all([B.api('/devices', { query: { all: true } }), B.api('/devices')]), have = new Set(own.map(d => d.id));
+    for (const d of all) if (!have.has(d.id)) await B.api('/permissions', { method: 'POST', body: { userId: B.state.user.id, deviceId: d.id } });
+  }
+  const users = (await B.api('/users')).filter(u => !u.administrator);
+  B.state.customers = (await Promise.all(users.map(async user => ({ id: user.id, user, ids: new Set((await B.api('/devices', { query: { userId: user.id } })).map(d => d.id)) }))))
+    .sort((a, b) => a.user.name.localeCompare(b.user.name, 'ar'));
+  if (B.state.cust !== null && B.state.cust !== 'none' && !B.customer()) B.state.cust = null;
+};
+B.customer = (id = B.state.cust) => B.state.customers.find(c => c.id === id);
+B.ownersOf = id => B.state.customers.filter(c => c.ids.has(id));
+B.inScope = deviceId => { const c = B.state.cust; return c === null ? true : c === 'none' ? !B.ownersOf(deviceId).length : !!B.customer()?.ids.has(deviceId); };
+B.applyScope = () => { B.state.devices = B.state.all.filter(d => B.inScope(d.id)); };
+/* Records of one collection, limited to the selected customer */
+B.scoped = function (name) {
+  const l = B.store.data[name], c = B.state.cust; if (c === null) return l;
+  const owner = { tickets: 'userId', invoices: 'customerUserId' }[name]; if (!owner) return l.filter(r => B.inScope(r.deviceId));
+  return l.filter(r => c === 'none' ? !B.customer(r[owner]) : r[owner] === c);
+};
+B.link = async function (c, deviceId, on) {
+  if (c.ids.has(deviceId) === on) return;
+  await B.api('/permissions', { method: on ? 'POST' : 'DELETE', body: { userId: c.id, deviceId } });
+  c.ids[on ? 'add' : 'delete'](deviceId);
+};
+/* The "customer" field of a vehicle decides which account sees it */
+B.assign = async function (d, before) {
+  const name = d.attributes?.customer || ''; if (before !== undefined && before === name) return;
+  for (const c of B.state.customers) {
+    if (name && c.user.name === name) await B.link(c, d.id, true);
+    else if (before && c.user.name === before) await B.link(c, d.id, false);
+  }
+};
+B.dev = id => B.state.all.find(d => d.id === +id);
 B.pos = id => B.state.positions[id];
 B.status = d => {
   const p = B.pos(d.id);
@@ -195,6 +362,13 @@ B.exportSheet = function (rows, name) {
   const keys = Object.keys(rows[0]); const csv = '\ufeff' + [keys.join(',')].concat(rows.map(r => keys.map(k => `"${String(r[k] ?? '').replace(/"/g, '""')}"`).join(','))).join('\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = name + '.csv'; a.click();
 };
+// Review finding 9: a whole number of 16 digits or more in a number cell was rounded by Excel to 15 digits. It is marked with
+// a leading ~ so the server refuses it with a message (api/_registry.js ROUNDED) instead of saving a wrong number.
+B.sheetCell = v => typeof v === 'number' && Number.isInteger(v) && Math.abs(v) >= 1e15 ? '~' + v.toLocaleString('en-US', { useGrouping: false }) : v;
+// The same ICCID checks as the server (api/_registry.js iccidProblem and looksRounded), for screens that save straight to Traccar.
+B.iccidProblem = v => { const t = String(v ?? '').trim(); if (/^~/.test(t) || /e\+?\d+$/i.test(t)) return 'الرقم اتقرّب في Excel لأنه أطول من 15 رقم: خلّي العمود نص (Text) وأدخل الأرقام تاني';
+  return /^89\d{16,20}$/.test(t.replace(/[\s-]/g, '').replace(/F$/i, '')) ? null : 'ICCID لازم يبدأ بـ 89 ويكون من 18 إلى 22 رقم'; };
+B.iccidLooksRounded = v => /0{4,}$/.test(String(v ?? '').replace(/[\s-]/g, '').replace(/F$/i, ''));
 B.readSheet = function (file) {
   return new Promise((res, rej) => {
     const fr = new FileReader();
@@ -204,7 +378,7 @@ B.readSheet = function (file) {
         const h = split(lines[0]); res(lines.slice(1).map(l => { const c = split(l); return Object.fromEntries(h.map((k, i) => [k, c[i] ?? ''])); })); };
       fr.onerror = rej; fr.readAsText(file, 'utf-8');
     } else {
-      fr.onload = () => { const wb = XLSX.read(fr.result, { type: 'array' }); res(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' })); };
+      fr.onload = () => { const wb = XLSX.read(fr.result, { type: 'array' }); res(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' }).map(r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, B.sheetCell(v)]))));  };
       fr.onerror = rej; fr.readAsArrayBuffer(file);
     }
   });

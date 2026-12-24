@@ -1,14 +1,13 @@
 // Vercel Cron (1st of each month): previous-month summary per customer -> REPORT_WEBHOOK_URL (e.g. Power Automate sends the email)
-import { adminGet, postWebhook } from './_lib.js';
+import { adminGet, sameSecret, postWebhook } from './_lib.js';
+import { previousRiyadhMonth } from './_money.js';
 
 export default async function handler(req, res) {
-  if (process.env.CRON_SECRET && req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`)
+  if (!process.env.CRON_SECRET) return res.status(503).json({ error: 'CRON_SECRET is not configured' });
+  if (!sameSecret(req.headers.authorization, `Bearer ${process.env.CRON_SECRET}`))
     return res.status(401).end();
   if (!process.env.REPORT_WEBHOOK_URL) return res.status(200).json({ skipped: 'REPORT_WEBHOOK_URL not set' });
-  const now = new Date();
-  const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
-  const to = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const month = from.toISOString().slice(0, 7);
+  const { from, to, month } = previousRiyadhMonth(); // the month by Riyadh time, not UTC (review finding 15)
   const users = (await adminGet('/users')).filter(u => !u.administrator && !u.disabled);
   let sent = 0;
   for (const u of users) {
