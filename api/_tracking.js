@@ -15,7 +15,9 @@ export const SIGNALS = {
   coolantTemp:      { spn: 110, unit: '°C', key: 'coolantTemp', min: -40, max: 210 },
   oilPressure:      { spn: 100, unit: 'kPa', min: 0, max: 1000 },
   fuelRate:         { spn: 183, unit: 'L/h', min: 0, max: 3213 },
-  fuelLevel:        { spn: 96, unit: '%', key: 'fuel', min: 0, max: 100 },
+  // Traccar 6.11 and later send the level as fuelLevel (%) and fuel as litres in the tank (review finding 8)
+  fuelLevel:        { spn: 96, unit: '%', key: 'fuelLevel', min: 0, max: 100 },
+  fuelVolume:       { spn: null, unit: 'L', key: 'fuel', min: 0, max: 5000 },
   fuelUsed:         { spn: 250, unit: 'L', key: 'fuelUsed', min: 0, max: 2.1e8 },
   vehicleDistance:  { spn: 245, unit: 'km', key: 'odometer', scale: 1 / 1000, min: 0, max: 2.1e7 },
   wheelSpeed:       { spn: 84, unit: 'km/h', key: 'obdSpeed', min: 0, max: 250 },

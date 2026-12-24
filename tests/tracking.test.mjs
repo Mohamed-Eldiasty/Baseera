@@ -14,8 +14,11 @@ test('adapter: engine signals come only from what the device reported', () => {
   assert.equal(s.coolantTemp.spn, 110); assert.equal(s.batteryVoltage.value, 27.6);
   // Nothing is invented: no torque, oil pressure or fuel rate was sent, so there is no key at all
   for (const k of ['engineTorque', 'oilPressure', 'fuelRate', 'fuelUsed', 'wheelSpeed']) assert.equal(k in s, false, k);
-  // 140 is not a percentage: kept, but marked, so a screen does not show it as a level
-  assert.equal(s.fuelLevel.quality, 'out_of_range');
+  // Review finding 8: Traccar 6.11+ sends fuel as litres in the tank and fuelLevel as the percentage. 140 L is not a level.
+  assert.deepEqual([s.fuelVolume.value, s.fuelVolume.unit, s.fuelVolume.quality], [140, 'L', 'ok']);
+  assert.equal('fuelLevel' in s, false, 'no level was sent, so none is shown');
+  const t = signalsFrom({ fuel: 60, fuelLevel: 15 }, 'T', {});
+  assert.deepEqual([t.fuelLevel.value, t.fuelLevel.unit, t.fuelVolume.value], [15, '%', 60], '60 L of a 400 L tank is 15%, not 60%');
   assert.deepEqual(signalsFrom({ rpm: 'abc', coolantTemp: null, engineLoad: '' }, null, {}), {});
 });
 
@@ -41,7 +44,7 @@ test('adapter: fault codes, connection state and positions', () => {
   const none = positionFrom(POSITIONS[1], {}); // 0,0 is "no fix", never a place in the sea
   assert.deepEqual([none.valid, none.latitude, none.longitude], [false, null, null]);
   const v = [vehicleFrom({ id: 1, status: 'online', lastUpdate: new Date().toISOString() }, POSITIONS[0], Date.now(), {}), vehicleFrom({ id: 2, status: 'offline' }, null, Date.now(), {})];
-  assert.deepEqual(summaryOf(v), { total: 2, online: 1, stale: 0, offline: 0, never: 1, withEngineData: 1, withFaults: 1, outOfRange: 1 });
+  assert.deepEqual(summaryOf(v), { total: 2, online: 1, stale: 0, offline: 0, never: 1, withEngineData: 1, withFaults: 1, outOfRange: 0 }); // 140 L of fuel is litres, not a level out of range (review finding 8)
 });
 
 test('adapter: forwarded events are normalized, junk is refused', () => {
@@ -110,3 +113,16 @@ async function suite(t, env) {
 test('vehicles: JSON file', t => suite(t, {}));
 test('vehicles: PostgreSQL', { skip: !process.env.TEST_DATABASE_URL && 'TEST_DATABASE_URL not set' }, async t =>
   suite(t, { DATABASE_URL: await freshDatabase(process.env.TEST_DATABASE_URL, 'baseera_tracking_test') }));
+
+// Review finding 8: the screens show the percentage from fuelLevel and the litres from fuel, each only when sent
+test('screens: fuel shows as percentage and litres, never litres as a percentage', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const core = await readFile(new URL('../assets/platform-core.js', import.meta.url), 'utf8');
+  const B = {}; new Function('B', core.match(/^B\.fuelText = .*$/m)[0])(B);
+  assert.equal(B.fuelText({ fuel: 60, fuelLevel: 15 }), '15% · 60 لتر');
+  assert.equal(B.fuelText({ fuel: 60 }), '60 لتر');
+  assert.equal(B.fuelText({ fuelLevel: 15.4 }), '15%');
+  assert.equal(B.fuelText({}), '');
+  const views = await readFile(new URL('../assets/platform-views.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(views, /B\.n\(a\.fuel\b/, 'no screen prints the raw fuel attribute as a number without its unit');
+});
