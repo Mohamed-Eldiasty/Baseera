@@ -202,6 +202,18 @@ async function limited(t, env) {
     USERS[5].devices = [1];
     assert.deepEqual(await ids(mech), ['WO-1']);
   });
+  await t.test('an event sent while the device was in stock shows to no company', async () => {
+    const t2 = (await json(admin, '/api/registry')).devices.find(x => x.id === devs[1]).traccarId, at = new Date().toISOString();
+    assert.ok(t2 && t2 !== 2);
+    const ev = { event: { id: 77, deviceId: t2, type: 'alarm', eventTime: at, attributes: { alarm: 'sos' } }, device: { id: t2, name: 'x' }, position: { deviceId: t2, latitude: 26.4, longitude: 50.1, fixTime: at } };
+    assert.equal((await s.call('/api/events-hook?secret=fwd', { body: ev })).status, 200);
+    await reg({ op: 'move', deviceId: devs[1], to: 'assigned', tenantId: coB }); USERS[2].devices = [2, t2];
+    const span = `from=${new Date(Date.now() - 36e5).toISOString()}&to=${new Date(Date.now() + 36e5).toISOString()}`;
+    assert.equal((await json(b, '/api/vehicles?events=1&' + span)).events.length, 0, 'company B does not see it');
+    USERS[1].devices = [1, t2];
+    assert.equal((await json(a, '/api/vehicles?events=1&' + span)).events.length, 0, 'nor company A');
+    assert.equal((await json(admin, '/api/vehicles?events=1&' + span)).events.length, 1, 'staff do');
+  });
 }
 
 test('isolation: JSON file', t => suite(t, {}));
