@@ -121,4 +121,17 @@ test('the move dialog asks before a device leaves its company', async () => {
   assert.match(ui, /id="mv-w"[^>]*hidden><input type="checkbox" name="ack">[^<]*يُؤرشف سجله في Traccar/);
   assert.match(ui, /if \(leaving\(\) && !f\.get\('ack'\)\) \{[^}]*return true; \}/, 'nothing is sent without the tick');
   assert.match(ui, /to === 'in_stock' \|\| to === 'retired' \|\| \(to === 'assigned' && t !== d\.tenantId\)/);
+// Review finding 9: Excel rounds numbers longer than 15 digits; such a cell is refused with a message, never saved wrong
+test('a SIM number rounded by Excel is refused with a message', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const core = await readFile(new URL('../assets/platform-core.js', import.meta.url), 'utf8');
+  const B = {}; new Function('B', core.match(/^B\.sheetCell = .*$/m)[0])(B);
+  assert.equal(B.sheetCell(8996601234567890123), '~8996601234567890000', 'a 19-digit number cell is marked');
+  assert.equal(B.sheetCell(862272087177566), 862272087177566, 'a 15-digit IMEI is kept');
+  assert.equal(B.sheetCell('8996601234567890123'), '8996601234567890123', 'a text cell is kept');
+  assert.match(iccidProblem(B.sheetCell(8996601234567890123)), /خلّي العمود نص/);
+  assert.match(iccidProblem('8.99660E+18'), /خلّي العمود نص/);
+  assert.match(imeiProblem('~3500000000000140'), /خلّي العمود نص/);
+  assert.equal(iccidProblem('8996609824113528250'), null, 'a real 19-digit ICCID with no check digit is still accepted');
+  assert.match(core, /sheet_to_json\([^)]*\)\.map\(r => Object\.fromEntries\(Object\.entries\(r\)\.map\(\(\[k, v\]\) => \[k, B\.sheetCell\(v\)\]\)\)\)/, 'every Excel cell goes through it');
 });
