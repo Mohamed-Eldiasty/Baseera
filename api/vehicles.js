@@ -27,16 +27,20 @@ function span(q, maxDays) {
 }
 
 // The calibrations in use for these vehicles, by vehicle. A company reads its own calibrations and those of no company.
+// Only the newest usable one per vehicle and company is read (finding 46); a vehicle registered to a company uses only
+// that company's calibration, so one saved before the vehicle had a company, or by its former company, is not used.
 async function calibrationsFor(me, co, devices) {
   if (!storeReady()) return null;
   try {
     const scope = me.administrator ? undefined : { devices: devices.map(d => d.id), within: co?.tenantId ?? null, wide: false };
-    const list = await transaction(me.id, t => t.all('calibrations', scope));
-    return new Map(devices.map(d => [d.id, currentFor(list, d.id)]));
+    const now = new Date().toISOString();
+    const [list, registry] = await transaction(me.id, async t => [await t.latestPerDevice('calibrations', scope, now), await t.rows('devices')]);
+    const companyOf = new Map(registry.filter(r => r.traccarId).map(r => [r.traccarId, r.tenantId ?? null]));
+    return new Map(devices.map(d => [d.id, currentFor(list, d.id, { now, tenant: companyOf.get(d.id) ?? null })]));
   } catch (e) { console.error('vehicles: calibrations not read:', e.message); return null; }
 }
 const withWeight = (v, cals) => ({ ...v, weight: !cals ? { status: 'unavailable' }
-  : (c => weightFrom(c, c ? readingOf(c.sensor, v.position) : undefined))(cals.get(v.id)) });
+  : (c => weightFrom(c, c ? readingOf(c.sensor, v.position) : undefined, { imei: v.imei, name: v.name }, v.position?.sentAt ?? null))(cals.get(v.id)) });
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
