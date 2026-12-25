@@ -1189,7 +1189,11 @@ var plans=arr(ls(MK('dtp-plans'))),wos=arr(ls(WOK()))||[],svcLog=arr(ls(MK('dtp-
 function TN(u){var t=TYPES[u.type]||TYPES.device;return T(t.ar,t.en)}
 function DN(u){if(u.driverName)return u.driverName;return u.drv>=0&&DRIVERS[u.drv]?T(DRIVERS[u.drv][0],DRIVERS[u.drv][1]):'—'}
 function GN(g){var x=GROUPS[g];return x?T(x[0],x[1]):g}
-function st(u){if(u.dead||Date.now()-u.last>R.offline.v*60000)return 'offline';if(u.speed>3)return 'moving';return u.ign?'idle':'stopped'}
+/* A live device's state comes from liveState(): moving only on a valid fix, and never Idle, because ignition on does not show
+   that the engine is running (the Command Center states). A device that never sent anything is offline here and No data in
+   the counts, the filter and the dashboard (cc). The simulation keeps Idle. */
+function st(u){if(u.live){var l=liveState(u);return l==='moving'||l==='offline'?l:l==='nodata'?'offline':'stopped'}if(u.dead||Date.now()-u.last>R.offline.v*60000)return 'offline';if(u.speed>3)return 'moving';return u.ign?'idle':'stopped'}
+function cc(u){return u.live&&liveState(u)==='nodata'?'nodata':st(u)}
 var STN={moving:['يتحرك','Moving'],idle:['خامل','Idle'],stopped:['متوقف','Stopped'],offline:['غير متصل','Offline'],nofix:['بدون إشارة GPS','No GPS fix'],nodata:['لا توجد بيانات','No data']};
 /* One vehicle's state as the map, the panel and the sensor screen show it. A live device that never sent anything says so,
    and so does one with no position known at all (review findings 37, 40). A vehicle that lost its GPS fix but has a last known
@@ -1529,7 +1533,9 @@ function spark(arr,w,h){if(!arr||arr.length<2)return '';var mx=Math.max.apply(nu
 function kpi(icon,v,l,col){return '<div class="kpi"><span class="ki" style="'+(col?'background:'+col+'22;color:'+col:'')+'">'+ic(icon)+'</span><div><div class="v">'+v+'</div><div class="l">'+l+'</div></div></div>'}
 
 /* ---------- Dashboard ---------- */
-function counts(){var c={moving:0,idle:0,stopped:0,offline:0,nofix:0};units.forEach(function(u){var s=st(u);c[s]++;if(s!=='offline'&&gpsLost(u))c.nofix++});return c}
+function counts(){var c={moving:0,idle:0,stopped:0,offline:0,nofix:0,nodata:0,online:0};units.forEach(function(u){var s=cc(u);c[s]++;if(s!=='offline'&&s!=='nodata'){c.online++;if(gpsLost(u)||u.lat==null)c.nofix++}});return c}
+// The states each mode shows: the simulation has Idle; live devices are never called idle (see st).
+function SL(){return S.source==='live'?['moving','stopped','offline','nodata']:['moving','idle','stopped','offline']}
 function rDash(){
  var c=counts(),tot=units.length,dist=0,eng=0,fuelL=0,on=0,hasD=false;
  units.forEach(function(u){if(u.distToday!=null){dist+=u.distToday;hasD=true}if(u.engToday!=null)eng+=u.engToday;var t=TYPES[u.type]||TYPES.device;if(u.distToday!=null)fuelL+=u.distToday*t.cons/100+(t.hv?(u.engToday||0)*t.cons*.6:0);if(st(u)!=='offline')on++});
@@ -1578,7 +1584,7 @@ function initLiveMap(){
  heatInit(m);toolState();updMarkers();setTimeout(fitAll,80);
 }
 function toolState(){$('#tLbl').classList.toggle('on',!!S.labels);$('#tGeo').classList.toggle('on',!!S.geoLayer);$('#tTrail').classList.toggle('on',!!S.trails);$('#tNear').classList.toggle('on',!!S.nearMode);
- $('#legend').innerHTML=['moving','idle','stopped','offline'].map(function(s){return '<span><i class="dotS" style="background:var(--'+{moving:'mv',idle:'id',stopped:'sp',offline:'of'}[s]+')"></i>'+stName(s)+'</span>'}).join('')}
+ $('#legend').innerHTML=SL().map(function(s){return '<span><i class="dotS" style="background:'+({moving:'var(--mv)',idle:'var(--id)',stopped:'var(--sp)',offline:'var(--of)'}[s]||SC[s])+'"></i>'+stName(s)+'</span>'}).join('')}
 function fitAll(){var m=maps.live;if(!m)return;var pts=units.filter(function(u){return u.lat!=null}).map(function(u){return [u.lat,u.lon]});if(pts.length)m.fitBounds(pts,{padding:[40,40],maxZoom:14})}
 function drawGeos(layer){layer.clearLayers();geos.forEach(function(g){var o={color:'#7c3aed',weight:2,fillOpacity:.08,dashArray:'6 4'},s;s=g.kind==='c'?L.circle([g.lat,g.lon],Object.assign({radius:g.r},o)):L.polygon(g.pts,o);s.bindTooltip(esc(g.name));s.addTo(layer)})}
 function mkIcon(u,s){return L.divIcon({className:'',html:'<div class="mk '+s+(S.sel===u.id?' sel':'')+'"><i style="transform:rotate('+(s==='moving'?Math.round(u.course||0):0)+'deg)">'+(s==='moving'?ARROW:DOT)+'</i>'+(S.labels?'<b>'+esc(u.name)+'</b>':'')+'</div>',iconSize:[30,30],iconAnchor:[15,15]})}
@@ -1594,11 +1600,11 @@ function updMarkers(){var m=maps.live;if(!m)return;var vis=filtered();var visSet
  Object.keys(trailL).forEach(function(id){if(!byId[id]){m.removeLayer(trailL[id]);delete trailL[id]}});
  if(S.follow&&S.sel&&byId[S.sel]&&byId[S.sel].lat!=null)m.panTo([byId[S.sel].lat,byId[S.sel].lon],{animate:true});
 }
-function filtered(){var q=S.q.trim().toLowerCase();return units.filter(function(u){if(S.filter==='nofix'?!(st(u)!=='offline'&&gpsLost(u)):S.filter!=='all'&&st(u)!==S.filter)return false;if(S.group!=='all'&&u.group!==S.group)return false;if(q&&(u.name+' '+(u.plate||'')+' '+(u.imei||'')+' '+DN(u)).toLowerCase().indexOf(q)<0)return false;return true})}
-function sortUnits(a){var k=S.sort;return a.sort(function(x,y){if(k==='speed')return (y.speed||0)-(x.speed||0);if(k==='status'){var o={moving:0,idle:1,stopped:2,offline:3};return o[st(x)]-o[st(y)]}if(k==='update')return (y.last||0)-(x.last||0);return x.name.localeCompare(y.name)})}
+function filtered(){var q=S.q.trim().toLowerCase();return units.filter(function(u){if(S.filter==='nofix'?!(cc(u)!=='offline'&&cc(u)!=='nodata'&&(gpsLost(u)||u.lat==null)):S.filter!=='all'&&cc(u)!==S.filter)return false;if(S.group!=='all'&&u.group!==S.group)return false;if(q&&(u.name+' '+(u.plate||'')+' '+(u.imei||'')+' '+DN(u)).toLowerCase().indexOf(q)<0)return false;return true})}
+function sortUnits(a){var k=S.sort;return a.sort(function(x,y){if(k==='speed')return (y.speed||0)-(x.speed||0);if(k==='status'){var o={moving:0,idle:1,stopped:2,offline:3,nodata:4};return o[cc(x)]-o[cc(y)]}if(k==='update')return (y.last||0)-(x.last||0);return x.name.localeCompare(y.name)})}
 function rListHead(){
  var c=counts();$('#uq').placeholder=T('بحث بالاسم، اللوحة، IMEI أو السائق','Search name, plate, IMEI or driver');
- $('#ufil').innerHTML=[['all',T('الكل','All'),units.length]].concat(['moving','idle','stopped','offline'].concat(S.source==='live'?['nofix']:[]).map(function(s){return [s,stName(s),c[s]]})).map(function(f){return '<button type="button" class="fchip'+(S.filter===f[0]?' on':'')+'" data-f="'+f[0]+'">'+(f[0]!=='all'?'<i class="dotS" style="background:var(--'+{moving:'mv',idle:'id',stopped:'sp',offline:'of'}[f[0]]+')"></i>':'')+f[1]+' <b>'+f[2]+'</b></button>'}).join('');
+ $('#ufil').innerHTML=[['all',T('الكل','All'),units.length]].concat((S.source==='live'?['moving','stopped','offline','nofix','nodata']:SL()).map(function(s){return [s,stName(s),c[s]]})).map(function(f){return '<button type="button" class="fchip'+(S.filter===f[0]?' on':'')+'" data-f="'+f[0]+'">'+(f[0]!=='all'?'<i class="dotS" style="background:'+({moving:'var(--mv)',idle:'var(--id)',stopped:'var(--sp)',offline:'var(--of)'}[f[0]]||SC[f[0]])+'"></i>':'')+f[1]+' <b>'+f[2]+'</b></button>'}).join('');
  var gs={};units.forEach(function(u){gs[u.group]=1});var gsel=$('#ug');gsel.innerHTML='<option value="all">'+T('كل المجموعات','All groups')+'</option>'+Object.keys(gs).map(function(g){return '<option value="'+g+'"'+(S.group===g?' selected':'')+'>'+esc(GN(g))+'</option>'}).join('');
  $('#usort').innerHTML=[['name',T('ترتيب: الاسم','Sort: name')],['status',T('ترتيب: الحالة','Sort: status')],['speed',T('ترتيب: السرعة','Sort: speed')],['update',T('ترتيب: آخر تحديث','Sort: last update')]].map(function(o){return '<option value="'+o[0]+'"'+(S.sort===o[0]?' selected':'')+'>'+o[1]+'</option>'}).join('');
 }
@@ -2239,7 +2245,7 @@ window.addEventListener('hashchange',function(){var v=location.hash.slice(1);if(
 IC.analytics='<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>';
 IC.leaf='<path d="M5 19c8 0 14-6 14-14-8 0-14 6-14 14z"/><path d="M5 19 13 11"/>';
 IC.heat='<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="6" opacity=".6"/><circle cx="12" cy="12" r="9" opacity=".3"/>';
-var SC={moving:'#16a34a',idle:'#f59e0b',stopped:'#ef4444',offline:'#94a3b8'};
+var SC={moving:'#16a34a',idle:'#f59e0b',stopped:'#ef4444',offline:'#94a3b8',nofix:'#7c3aed',nodata:'#475569'};
 var PAL=['var(--acc)','#16a34a','#f59e0b','#ef4444','#8b5cf6','#06b6d4','#ec4899','#84cc16','#f97316','#64748b'];
 var WD=[['الأحد','Sun'],['الإثنين','Mon'],['الثلاثاء','Tue'],['الأربعاء','Wed'],['الخميس','Thu'],['الجمعة','Fri'],['السبت','Sat']];
 function niceMax(v){if(!(v>0))return 1;var p=Math.pow(10,Math.floor(Math.log(v)/Math.LN10)),n=v/p;n=n<=1?1:n<=2?2:n<=2.5?2.5:n<=5?5:10;return n*p}
@@ -2324,7 +2330,7 @@ var ANT={overview:['نظرة عامة','Overview'],ops:['التشغيل والا
 function rAnalytics(){
  var root=$('#v-analytics');
  if(S.source!=='demo'){var c=counts(),sp=[0,0,0,0,0,0,0];units.forEach(function(u){if(u.speed>3)sp[Math.min(6,Math.floor(u.speed/20))]++});
-  root.innerHTML='<div class="note">'+T('التحليلات التاريخية الكاملة متاحة في وضع المحاكاة. في الوضع المباشر استخدم صفحة التقارير (تقارير Traccar) — وهذه لقطة حية من الأجهزة الآن.','Full historical analytics are available in demo mode. In live mode use Reports (Traccar reports) — below is a live snapshot.')+'</div><div class="grid g2"><div class="card"><h3>'+T('حالة الأجهزة الآن','Devices now')+'</h3>'+donutCard(['moving','idle','stopped','offline'].map(function(s){return {l:stName(s),v:c[s],c:SC[s]}}),units.length,T('جهاز','devices'))+'</div><div class="card"><h3>'+T('توزيع السرعات الآن','Current speeds')+'</h3>'+barChart({labels:['0-20','20-40','40-60','60-80','80-100','100-120','120+'],series:[{name:T('مركبات','Units'),data:sp,color:'var(--acc)'}],h:200})+'</div></div>';return}
+  root.innerHTML='<div class="note">'+T('التحليلات التاريخية الكاملة متاحة في وضع المحاكاة. في الوضع المباشر استخدم صفحة التقارير (تقارير Traccar) — وهذه لقطة حية من الأجهزة الآن.','Full historical analytics are available in demo mode. In live mode use Reports (Traccar reports) — below is a live snapshot.')+'</div><div class="grid g2"><div class="card"><h3>'+T('حالة الأجهزة الآن','Devices now')+'</h3>'+donutCard(SL().map(function(s){return {l:stName(s),v:c[s],c:SC[s]}}),units.length,T('جهاز','devices'))+'</div><div class="card"><h3>'+T('توزيع السرعات الآن','Current speeds')+'</h3>'+barChart({labels:['0-20','20-40','40-60','60-80','80-100','100-120','120+'],series:[{name:T('مركبات','Units'),data:sp,color:'var(--acc)'}],h:200})+'</div></div>';return}
  var A=agg(AN.N,AN.grp),P=agg(AN.N,AN.grp,AN.N),tab=AN.tab,lbl=A.days.map(dl),h='';
  var gs={};units.forEach(function(u){gs[u.group]=1});
  h+='<div class="card no-print" style="margin-bottom:14px"><div class="row" style="justify-content:space-between;gap:10px"><div class="tabs2" role="tablist">'+Object.keys(ANT).map(function(k){return '<button type="button" role="tab" data-ant="'+k+'" class="'+(tab===k?'on':'')+'" aria-selected="'+(tab===k)+'">'+T(ANT[k][0],ANT[k][1])+'</button>'}).join('')+'</div>'+
@@ -2395,7 +2401,7 @@ var miniMk={},miniFit=false;
 function rDash(full){
  var root=$('#v-dash');
  if(full||!$('#dTop')){
-  root.innerHTML='<div id="dTop"></div><div class="grid g21" style="margin-bottom:14px"><div class="card"><h3>'+T('الخريطة الحية','Live map')+'<button class="btn sm" type="button" data-go="map">'+ic('map')+T('فتح الخريطة','Open map')+'</button></h3><div id="miniMap" dir="ltr" style="height:340px;border-radius:10px;overflow:hidden;background:var(--bg2);position:relative"></div><div class="legend" style="position:static;margin-top:8px;box-shadow:none;max-width:none">'+['moving','idle','stopped','offline'].map(function(s){return '<span><i class="dotS" style="background:'+SC[s]+'"></i>'+stName(s)+'</span>'}).join('')+'</div></div><div class="card" id="dWeek"></div></div><div id="dMid"></div><div id="dRest"></div>';
+  root.innerHTML='<div id="dTop"></div><div class="grid g21" style="margin-bottom:14px"><div class="card"><h3>'+T('الخريطة الحية','Live map')+'<button class="btn sm" type="button" data-go="map">'+ic('map')+T('فتح الخريطة','Open map')+'</button></h3><div id="miniMap" dir="ltr" style="height:340px;border-radius:10px;overflow:hidden;background:var(--bg2);position:relative"></div><div class="legend" style="position:static;margin-top:8px;box-shadow:none;max-width:none">'+SL().map(function(s){return '<span><i class="dotS" style="background:'+SC[s]+'"></i>'+stName(s)+'</span>'}).join('')+'</div></div><div class="card" id="dWeek"></div></div><div id="dMid"></div><div id="dRest"></div>';
   if(maps.mini){try{maps.mini.remove()}catch(e){}delete maps.mini}miniMk={};miniFit=false;
   if(HASL){maps.mini=newMap('miniMap');setTimeout(function(){if(maps.mini){maps.mini.invalidateSize();updMini()}},80)}
  }
@@ -2410,17 +2416,20 @@ function updMini(){var m=maps.mini;if(!m)return;var seen={},pts=[];
 function dTop(){var c=counts(),tot=units.length,dist=0,eng=0,fuelL=0,hasD=false;
  units.forEach(function(u){if(u.distToday!=null){dist+=u.distToday;hasD=true}if(u.engToday!=null)eng+=u.engToday;var t=TYPES[u.type]||TYPES.device;if(u.distToday!=null)fuelL+=u.distToday*t.cons/100+(t.hv?(u.engToday||0)*t.cons*.6:0)});
  var util=tot?Math.min(100,eng/(tot*S.shiftH)*100):0,ua=unack(),fl=faults().length,demo=S.source==='demo';
- $('#dTop').innerHTML='<div class="kpis">'+kpi('assets',tot,T('إجمالي الأصول','Total assets'))+kpi('route',c.moving,T('يتحرك','Moving'),'#16a34a')+kpi('clock',c.idle,T('خامل','Idle'),'#f59e0b')+kpi('power',c.stopped,T('متوقف','Stopped'),'#ef4444')+kpi('off',c.offline,T('غير متصل','Offline'),'#94a3b8')+kpi('alerts',ua,T('تنبيهات غير مقروءة','Unread alerts'),'#dc2626')+'</div>'+
+ $('#dTop').innerHTML='<div class="kpis">'+kpi('assets',tot,T('إجمالي الأصول','Total assets'))+(demo?kpi('route',c.moving,T('يتحرك','Moving'),'#16a34a')+kpi('clock',c.idle,T('خامل','Idle'),'#f59e0b')+kpi('power',c.stopped,T('متوقف','Stopped'),'#ef4444')+kpi('off',c.offline,T('غير متصل','Offline'),'#94a3b8')
+  /* Live: the six Command Center states. Online counts the devices connected now (moving, stopped or with no GPS fix); No GPS fix
+     counts those of them whose latest record has no valid position; No data counts devices that never sent anything. */
+  :kpi('sens',c.online,T('متصل','Online'),'#0B3D2E')+kpi('route',c.moving,stName('moving'),SC.moving)+kpi('power',c.stopped,stName('stopped'),SC.stopped)+kpi('off',c.offline,stName('offline'),SC.offline)+kpi('pin',c.nofix,stName('nofix'),SC.nofix)+kpi('x',c.nodata,stName('nodata'),SC.nodata))+kpi('alerts',ua,T('تنبيهات غير مقروءة','Unread alerts'),'#dc2626')+'</div>'+
   '<div class="kpis">'+kpi('route',hasD?num(dist)+T(' كم',' km'):'—',T('المسافة اليوم','Distance today'))+kpi('clock',demo?num(eng,1)+T(' س',' h'):'—',T('ساعات التشغيل اليوم','Engine hours today'))+kpi('speed',demo?num(util)+'%':'—',T('نسبة الاستغلال','Utilization'))+kpi('fuel',demo?num(fuelL)+T(' لتر',' L'):'—',T('الوقود المستهلك (تقديري)','Fuel used (est.)'))+kpi('money',demo?num(fuelL*S.fuelPrice)+T(' ر.س',' SAR'):'—',T('تكلفة الوقود اليوم','Fuel cost today'),'#8b5cf6')+kpi('equip',fl,T('أعطال معدات نشطة','Active equipment faults'),fl?'#dc2626':null)+'</div>'}
 function dWeek(){var el=$('#dWeek');if(!el)return;if(S.source!=='demo'){el.innerHTML='<h3>'+T('آخر 7 أيام','Last 7 days')+'</h3><div class="empty">'+T('متاحة في وضع المحاكاة أو من التقارير','Available in demo mode or via Reports')+'</div>';return}
  var A=agg(7,'all'),lb=A.days.map(function(ds){return T(WD[new Date(dayStart(ds)).getDay()][0],WD[new Date(dayStart(ds)).getDay()][1])});
  el.innerHTML='<h3>'+T('آخر 7 أيام','Last 7 days')+'<button class="btn sm" type="button" data-go="analytics">'+ic('analytics')+T('التحليلات','Analytics')+'</button></h3>'+barChart({labels:lb,series:[{name:T('المسافة (كم)','Distance (km)'),data:A.D.map(function(d){return Math.round(d.km)}),color:'var(--acc)'}],h:190,w:400,unit:T('كم','km')})+
   '<div class="stat4" style="margin-top:10px"><div><small>'+T('المسافة','Distance')+'</small><b>'+fk(A.T.km)+T(' كم',' km')+'</b></div><div><small>'+T('الوقود','Fuel')+'</small><b>'+fk(A.T.fuel)+T(' لتر',' L')+'</b></div><div><small>'+T('ساعات التشغيل','Engine h')+'</small><b>'+fk(A.T.eng)+'</b></div><div><small>'+T('المخالفات','Violations')+'</small><b>'+num(A.T.ov+A.T.ha)+'</b></div></div>'}
-function dMid(){var el=$('#dMid');if(!el)return;var c=counts(),tot=units.length,on=tot-c.offline,byT={};
+function dMid(){var el=$('#dMid');if(!el)return;var c=counts(),tot=units.length,on=c.online,byT={};
  events.forEach(function(e){if(Date.now()-e.t<86400000)byT[e.type]=(byT[e.type]||0)+1});
  var evb=Object.keys(byT).sort(function(a,b){return byT[b]-byT[a]}).slice(0,7).map(function(k){var sv=(EVT[k]||[0,0,'info'])[2];return {l:evName(k),v:byT[k],c:sv==='crit'?'#dc2626':sv==='warn'?'#d97706':'#2563eb'}});
  var hp=S.source==='demo'?lineChart({labels:HRS,series:[{name:T('متوسط 30 يوم','30-day average'),data:hourProfile(agg(30,'all')),color:'var(--acc)'},{name:T('اليوم','Today'),data:todayHours(),color:'#f97316',noArea:true}],h:200,w:400,xt:6}):noData();
- el.innerHTML='<div class="grid g3" style="margin-bottom:14px"><div class="card"><h3>'+T('حالة الأسطول','Fleet status')+'<small>'+on+'/'+tot+' '+T('متصل','online')+'</small></h3>'+donutCard(['moving','idle','stopped','offline'].map(function(s){return {l:stName(s),v:c[s],c:SC[s]}}),tot,T('أصل','assets'))+'</div><div class="card"><h3>'+T('النشاط حسب الساعة','Activity by hour')+'</h3>'+hp+'</div><div class="card"><h3>'+T('التنبيهات (24 ساعة)','Alerts (24h)')+'</h3>'+hbars(evb,'')+'</div></div>'}
+ el.innerHTML='<div class="grid g3" style="margin-bottom:14px"><div class="card"><h3>'+T('حالة الأسطول','Fleet status')+'<small>'+on+'/'+tot+' '+T('متصل','online')+'</small></h3>'+donutCard(SL().map(function(s){return {l:stName(s),v:c[s],c:SC[s]}}),tot,T('أصل','assets'))+'</div><div class="card"><h3>'+T('النشاط حسب الساعة','Activity by hour')+'</h3>'+hp+'</div><div class="card"><h3>'+T('التنبيهات (24 ساعة)','Alerts (24h)')+'</h3>'+hbars(evb,'')+'</div></div>'}
 function dRest(){var el=$('#dRest');if(!el)return;var rec=events.slice(0,7),due=(plans||[]).map(function(p){return {p:p,s:planState(p)}}).filter(function(x){return x.s&&x.s.s!=='ok'}).sort(function(a,b){return b.s.pct-a.s.pct}).slice(0,6),drv=drvStats().slice(0,6);
  el.innerHTML='<div class="grid g3"><div class="card"><h3>'+T('آخر التنبيهات','Latest alerts')+'<button class="btn sm" type="button" data-go="alerts">'+T('عرض الكل','View all')+'</button></h3><div class="list">'+(rec.length?rec.map(evLi).join(''):'<div class="empty">'+T('لا توجد تنبيهات','No alerts')+'</div>')+'</div></div>'+
  '<div class="card"><h3>'+T('صيانة مستحقة','Maintenance due')+'<button class="btn sm" type="button" data-go="maint">'+T('الصيانة','Maintenance')+'</button></h3><div class="list">'+(due.length?due.map(function(x){var u=byId[x.p.unit];return '<div class="li" data-go="maint"><span class="chip '+(x.s.s==='over'?'sv-crit':'sv-warn')+'">'+(x.s.s==='over'?T('متأخرة','Overdue'):T('قريبًا','Soon'))+'</span><div class="m"><b>'+esc(u.name)+'</b><div class="small muted">'+taskName(x.p)+' · '+(x.s.rem<0?T('متأخرة ','over by '):T('متبقي ','left '))+num(Math.abs(x.s.rem))+' '+unitLabel(x.p.basis)+'</div></div></div>'}).join(''):'<div class="empty">'+T('لا توجد صيانة مستحقة','Nothing due')+'</div>')+'</div></div>'+
@@ -2432,7 +2441,7 @@ function heatInit(m){var b=$('#tHeat');if(!b)return;b.addEventListener('click',f
 function buildHeat(){var cr=L.canvas({padding:.5}),ds=ymd(Date.now()),n=0;heatL=L.layerGroup();
  units.forEach(function(u){var P=S.source==='demo'?trackOf(u,ds):u.trail.map(function(p){return {lat:p[0],lon:p[1],spd:10}});for(var i=0;i<P.length;i+=4){var p=P[i];if(p.lat==null)continue;L.circleMarker([p.lat,p.lon],{renderer:cr,radius:10,stroke:false,fillColor:p.spd>90?'#dc2626':'#f97316',fillOpacity:.07,interactive:false}).addTo(heatL);if(++n>9000)return}})}
 function toolState(){$('#tLbl').classList.toggle('on',!!S.labels);$('#tGeo').classList.toggle('on',!!S.geoLayer);$('#tTrail').classList.toggle('on',!!S.trails);$('#tNear').classList.toggle('on',!!S.nearMode);var th=$('#tHeat');if(th)th.classList.toggle('on',!!S.heat);
- $('#legend').innerHTML=['moving','idle','stopped','offline'].map(function(s){return '<span><i class="dotS" style="background:'+SC[s]+'"></i>'+stName(s)+'</span>'}).join('')+(S.heat?'<span><i class="dotS" style="background:#f97316"></i>'+T('كثافة الحركة','Movement density')+'</span>':'')}
+ $('#legend').innerHTML=SL().map(function(s){return '<span><i class="dotS" style="background:'+SC[s]+'"></i>'+stName(s)+'</span>'}).join('')+(S.heat?'<span><i class="dotS" style="background:#f97316"></i>'+T('كثافة الحركة','Movement density')+'</span>':'')}
 
 /* ---------- Overrides: render, refresh, reports (consistent with analytics) ---------- */
 function render(v,full){
