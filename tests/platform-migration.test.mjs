@@ -195,3 +195,29 @@ test('the registry reads and saves as the signed-in account only, keeps SIM card
   assert.equal(ctx.B.modernLink('registry'), '/#platform/live/registry');
   assert.match(doc, /\| Device and vehicle registry \(`registry`\) \| `registry` \| Partly moved \|/);
 });
+
+test('company accounts read and save as the signed-in account only, use the server\'s subscription values, and leave the billing run in the old screen', () => {
+  const r0 = app.indexOf('var ACS='), r = app.slice(r0, app.indexOf('/* ---------- Overrides', r0));
+  assert.match(r, /srvLoad\('accounts','api\/accounts',full\)/);
+  assert.match(r, /fetch\('api\/accounts',\{method:'POST',credentials:'same-origin'/);
+  assert.doesNotMatch(r, /x-dashboard-key|S\.key/, 'the access key is never sent');
+  assert.match(r, /op:'saveSubscription'/); assert.match(r, /op:'saveSla'/);
+  assert.doesNotMatch(r, /billPreview|billIssue/, 'issuing invoices stays in the old screen');
+  assert.match(r, /canEdit=admin&&!demo/, 'only administrators edit, and never in the simulation');
+  assert.match(r, /if\(S\.source==='demo'\)|demo\?\{data:acDemo\(\)\}/, 'the simulation never calls the server');
+  assert.match(r, /بيانات محاكاة: الشركات هنا مبنية من مجموعات الأسطول التجريبي بلا اشتراكات ولا فواتير/);
+  assert.match(r, /وليست فواتير إلكترونية مربوطة بمنصة فاتورة \(ZATCA\)/, 'no e-invoicing claim');
+  assert.match(r, /<a href="\/platform\.html#accounts" target="_top"/);
+  const com = readFileSync(new URL('../api/_commercial.js', import.meta.url), 'utf8');
+  const keys = v => Object.keys(Function('return {' + r.match(new RegExp('var ' + v + '=\\{([^;]*)\\};'))[1] + '}')());
+  assert.deepEqual(keys('ACS'), JSON.parse(com.match(/SUB_STATUSES = (\[[^\]]*\])/)[1].replace(/'/g, '"')), 'the same subscription statuses as the server');
+  assert.deepEqual(keys('ACY'), Object.keys(Function('return ' + com.match(/CYCLES = (\{[^}]*\})/)[1])()), 'the same billing cycles as the server');
+  assert.match(app, /<section class="view" id="v-accounts"><\/section>/);
+  assert.match(app, /case 'accounts':rAccounts\(full\);break;/);
+  assert.match(app, /var still=\['ready','audit','support','companies','registry','accounts',/);
+  assert.equal((app.match(/\['accounts','حسابات الشركات ومستوى الخدمة','Company accounts and service levels'\]/g) || []).length, 2);
+  const ctx = { B: { demo: false } }; vm.createContext(ctx);
+  vm.runInContext(legacy.slice(legacy.indexOf('  const MODERN = {'), legacy.indexOf('  function modernNote(')), ctx);
+  assert.equal(ctx.B.modernLink('accounts'), '/#platform/live/accounts');
+  assert.match(doc, /\| Company accounts and service levels \(`accounts`\) \| `accounts` \| Partly moved \|/);
+});
