@@ -75,3 +75,32 @@ test('the migration map lists every old screen and redirects none before it is m
   assert.match(doc, /None is redirected yet/);
   assert.equal(/location\.(replace|href\s*=)/.test(legacy), false, 'the old platform does not send anyone away');
 });
+
+test('device health reads only what the device last sent, and the screen is reachable from both platforms', () => {
+  const ctx = { Date, T: (a, b) => a, TN: () => 'شاحنة', TYPES: { truck: { ar: 'شاحنة', en: 'Truck' } }, state: {} };
+  vm.createContext(ctx);
+  vm.runInContext('function cc(u){return u.s}' + app.slice(app.indexOf('function devHealth('), app.indexOf('var dQ=')) + ';this.devHealth=devHealth;this.devCat=devCat;', ctx);
+  const now = Date.now(), H = u => ctx.devHealth(u).map(x => x[1]);
+  assert.equal(J(H({ s: 'stopped', last: now, volt: 12.6, sat: 9, live: { attributes: {} } })), J([]), 'a healthy device has no tags');
+  assert.equal(J(H({ s: 'nodata', last: 0, volt: null, sat: null, live: { attributes: {} } })), J(['لم يرسل أي بيانات']), 'nothing else is said about a device that never sent');
+  assert.equal(J(H({ s: 'offline', last: now - 2 * 864e5, volt: 12.4, sat: 2, live: {} })), J(['لا بيانات منذ أكثر من 24 ساعة']), 'satellites of an offline device are old news');
+  assert.equal(J(H({ s: 'offline', last: now - 3600e3, live: {} })), J(['غير متصل حاليًا']));
+  assert.equal(J(H({ s: 'moving', last: now, volt: 11.2, sat: 3, live: { attributes: { alarm: 'powerCut', dtcs: 'P0101' } } })),
+    J(['جهد منخفض 11.2 V', 'إشارة GPS ضعيفة (3 أقمار)', 'إنذار: فصل الكهرباء', 'أكواد أعطال: P0101']));
+  assert.equal(J(H({ s: 'moving', last: now, volt: 24.8, live: {} })), J([]), 'a 24 V system at 24.8 V is fine');
+  assert.equal(J(H({ s: 'moving', last: now, volt: 22.1, live: {} })), J(['جهد منخفض 22.1 V']));
+  assert.equal(J(H({ s: 'moving', last: now, live: { attributes: { alarm: 'somethingNew' } } })), J(['إنذار: somethingNew']), 'an unknown alarm is shown by its own name');
+  assert.equal(ctx.devCat({ live: { category: 'truck' } }), 'شاحنة');
+  assert.equal(ctx.devCat({ live: { category: 'default' } }), '—');
+  assert.equal(ctx.devCat({ live: {} }), '—');
+  const r0 = app.indexOf('function rDevices('), r = app.slice(r0, app.indexOf('/* ---------- Overrides', r0));
+  assert.match(r, /live\?T\('من آخر ما أرسله كل جهاز إلى Traccar','From what each device last sent to Traccar'\):T\('بيانات محاكاة','Simulated data'\)/);
+  assert.match(r, /csv\('devices'/);
+  assert.equal((app.match(/\['devices','حالة الأجهزة','Device health'\]/g) || []).length, 2, 'the screen is in both navigation lists');
+  assert.match(app, /<section class="view" id="v-devices"><\/section>/);
+  assert.match(app, /case 'devices':rDevices\(full\);break;/);
+  const ctx2 = { B: { demo: false } }; vm.createContext(ctx2);
+  vm.runInContext(legacy.slice(legacy.indexOf('  const MODERN = {'), legacy.indexOf('  function modernNote(')), ctx2);
+  assert.equal(ctx2.B.modernLink('devices'), '/#platform/live/devices');
+  assert.match(doc, /\| Devices \(`devices`\) \| `devices` \| Partly moved \|/);
+});

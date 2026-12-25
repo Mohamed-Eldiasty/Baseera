@@ -1029,6 +1029,7 @@ html[dir="rtl"] .it.sel{box-shadow:inset -3px 0 0 var(--acc)}
       <section class="view" id="v-equip"></section>
       <section class="view" id="v-insp"></section>
       <section class="view" id="v-sens"></section>
+      <section class="view" id="v-devices"></section>
       <section class="view" id="v-sims"></section>
       <section class="view" id="v-cam"></section>
       <section class="view" id="v-reports"></section>
@@ -1484,6 +1485,7 @@ var IC={
  insp:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v3h6V3M9 12l2 2 4-4M9 17h6"/>',
  sens:'<path d="M14 14V4a2 2 0 0 0-4 0v10a4 4 0 1 0 4 0z"/><path d="M18 6a6 6 0 0 1 0 8M20.5 3.5a10 10 0 0 1 0 13"/>',
  cam:'<path d="M3 7h12v10H3zM15 10l6-3v10l-6-3"/>',
+ devices:'<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
  sims:'<path d="M7 3h7l4 4v14H7zM10 12h5v5h-5z"/>'
 };
 function ic(k,s){return '<svg class="i" viewBox="0 0 24 24"'+(s?' style="'+s+'"':'')+'>'+(IC[k]||'')+'</svg>'}
@@ -1493,7 +1495,7 @@ var DOT='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/></svg>';
 /* ---------- Navigation ---------- */
 var NAV=[
  ['sec','التشغيل','Operations'],['dash','لوحة المتابعة','Dashboard'],['analytics','التحليلات','Analytics'],['map','الخريطة الحية','Live map'],['assets','الأصول','Assets'],['replay','إعادة المسار','Trip replay'],['geo','السياج الجغرافي','Geofences'],['alerts','التنبيهات','Alerts'],
- ['sec','الإدارة','Management'],['drivers','السائقون','Drivers'],['fuel','الوقود','Fuel'],['maint','الصيانة','Maintenance'],['equip','إدارة المعدات','Equipment'],['insp','الفحص الرقمي','Inspections'],['sens','الحساسات','Sensors'],['sims','شرائح SIM','SIM cards'],['cam','الكاميرات','Cameras'],['reports','التقارير','Reports'],['settings','الإعدادات','Settings']
+ ['sec','الإدارة','Management'],['drivers','السائقون','Drivers'],['fuel','الوقود','Fuel'],['maint','الصيانة','Maintenance'],['equip','إدارة المعدات','Equipment'],['insp','الفحص الرقمي','Inspections'],['sens','الحساسات','Sensors'],['devices','حالة الأجهزة','Device health'],['sims','شرائح SIM','SIM cards'],['cam','الكاميرات','Cameras'],['reports','التقارير','Reports'],['settings','الإعدادات','Settings']
 ];
 function buildNav(){
  $('#nav').innerHTML=NAV.map(function(n){if(n[0]==='sec')return '<div class="sec">'+T(n[1],n[2])+'</div>';
@@ -2489,7 +2491,7 @@ function addView(id){if($('#v-'+id))return;var s=document.createElement('section
 ['insights','trips','cold','wasl','rental','billing','integ','tco','driverapp'].forEach(addView);
 NAV.length=0;
 [['sec','التشغيل','Operations'],['dash','لوحة المتابعة','Dashboard'],['insights','رؤى ذكية','Smart insights'],['analytics','التحليلات','Analytics'],['map','الخريطة الحية','Live map'],['trips','الرحلات والتوزيع','Trips & dispatch'],['assets','الأصول','Assets'],['replay','إعادة المسار','Trip replay'],['geo','السياج الجغرافي','Geofences'],['alerts','التنبيهات','Alerts'],
- ['sec','الأسطول والصيانة','Fleet & maintenance'],['drivers','السائقون','Drivers'],['driverapp','تطبيق السائق','Driver app'],['fuel','الوقود','Fuel'],['cold','سلسلة التبريد','Cold chain'],['maint','الصيانة','Maintenance'],['equip','إدارة المعدات','Equipment'],['insp','الفحص الرقمي','Inspections'],['sens','الحساسات','Sensors'],['sims','شرائح SIM','SIM cards'],['cam','الكاميرات','Cameras'],['tco','تكلفة الملكية','Cost of ownership'],
+ ['sec','الأسطول والصيانة','Fleet & maintenance'],['drivers','السائقون','Drivers'],['driverapp','تطبيق السائق','Driver app'],['fuel','الوقود','Fuel'],['cold','سلسلة التبريد','Cold chain'],['maint','الصيانة','Maintenance'],['equip','إدارة المعدات','Equipment'],['insp','الفحص الرقمي','Inspections'],['sens','الحساسات','Sensors'],['devices','حالة الأجهزة','Device health'],['sims','شرائح SIM','SIM cards'],['cam','الكاميرات','Cameras'],['tco','تكلفة الملكية','Cost of ownership'],
  ['sec','الأعمال','Business'],['wasl','الامتثال ووصل','Compliance & Wasl'],['rental','التأجير','Rental'],['billing','الفوترة','Billing'],['integ','التكاملات','Integrations'],['reports','التقارير','Reports'],['settings','الإعدادات','Settings']].forEach(function(n){NAV.push(n)});
 function navHelp(t){return '<div class="note">'+t+'</div>'}
 
@@ -2777,9 +2779,46 @@ function rSims(){var L=simRows(),by={},exp=0,soon=0,none=T('غير محدد','No
  $('#v-sims').innerHTML=h+'</div>';
  var b=$('#simCsv');if(b)b.onclick=function(){csv('sims',[T('الوحدة','Unit'),T('رقم الشريحة','SIM number'),T('المشغّل','Operator'),'ICCID',T('التجديد','Renewal'),T('المتبقي (يوم)','Remaining (days)')],L.map(function(x){return [x.u.name,x.phone||'',x.op||'',x.iccid||'',x.ren||'',x.days==null?'':x.days]}))}}
 
+// Device health, moved from the old platform's devices screen. Each check reads only what the device last sent
+// (or the simulation in demo mode): no data, no data for 24 hours, not connected, low supply voltage (below 11.5 V
+// on a 12 V system, 23 V on a 24 V one, as the old screen's default), fewer than 4 satellites, a raised alarm and
+// fault codes. Editing, deleting and the SMS setup text stay in the old screen for now.
+function devHealth(u){var o=[],s=cc(u),off=s==='offline'||s==='nodata',a=u.live&&u.live.attributes||{};
+ if(!u.last)o.push(['sv-warn',T('لم يرسل أي بيانات','Has not sent any data')]);
+ else if(Date.now()-u.last>864e5)o.push(['sv-crit',T('لا بيانات منذ أكثر من 24 ساعة','No data for over 24 hours')]);
+ else if(off)o.push(['sv-warn',T('غير متصل حاليًا','Not connected now')]);
+ if(typeof u.volt==='number'&&isFinite(u.volt)&&(u.volt>18?u.volt<23:u.volt<11.5))o.push(['sv-crit',T('جهد منخفض ','Low voltage ')+u.volt.toFixed(1)+' V']);
+ if(typeof u.sat==='number'&&u.last&&!off&&u.sat<4)o.push(['sv-warn',T('إشارة GPS ضعيفة (','Weak GPS (')+u.sat+T(' أقمار)',' satellites)')]);
+ if(typeof a.alarm==='string'&&a.alarm.trim()){var an=a.alarm.trim().slice(0,40),am=DALARM[an];o.push(['sv-crit',T('إنذار: ','Alarm: ')+(am?T(am[0],am[1]):an)])}
+ if(typeof a.dtcs==='string'&&a.dtcs.trim())o.push(['sv-warn',T('أكواد أعطال: ','Fault codes: ')+a.dtcs.trim().slice(0,60)]);
+ return o}
+var DALARM={powerCut:['فصل الكهرباء','Power cut'],tampering:['عبث بالجهاز','Tampering'],sos:['استغاثة','SOS'],lowBattery:['بطارية ضعيفة','Low battery'],hardBraking:['فرملة قوية','Hard braking'],
+ hardAcceleration:['تسارع قوي','Hard acceleration'],hardCornering:['انعطاف حاد','Hard cornering'],powerOff:['إطفاء الجهاز','Device off'],jamming:['تشويش','Jamming'],overspeed:['سرعة زائدة','Overspeed']};
+function devCat(u){if(!u.live)return TN(u);var c=u.live.category;return c&&TYPES[c]?T(TYPES[c].ar,TYPES[c].en):c&&c!=='default'?String(c):'—'}
+var dQ={q:'',f:'all'};
+function devRows(){return sortUnits(units.slice()).map(function(u){return {u:u,h:devHealth(u)}})}
+function rDevices(full){
+ var ae=document.activeElement;if(!full&&ae&&(ae.id==='dvQ'||ae.id==='dvF'))return;
+ var all=devRows(),live=S.source==='live',never=0,old=0,bad=0;
+ all.forEach(function(x){if(!x.u.last)never++;else if(Date.now()-x.u.last>864e5)old++;if(x.h.length)bad++});
+ var L=all.filter(function(x){return (dQ.f==='all'||(dQ.f==='ok'?!x.h.length:x.h.length))&&(!dQ.q||(x.u.name+' '+(x.u.imei||'')+' '+(x.u.model||'')).toLowerCase().indexOf(dQ.q)>=0)});
+ var h='<div class="kpis">'+kpi('devices',all.length,T('إجمالي الأجهزة','Total devices'))+kpi('check',all.length-bad,T('سليم','Healthy'),'#16a34a')+kpi('alerts',bad,T('تحتاج متابعة','Need attention'),'#d97706')+kpi('x',never,T('لم ترسل أي بيانات','Never sent data'),'#475569')+kpi('clock',old,T('لا بيانات منذ 24 ساعة','No data for 24 hours'),'#dc2626')+'</div>';
+ h+='<div class="card"><h3>'+T('حالة الأجهزة','Device health')+'<small>'+(live?T('من آخر ما أرسله كل جهاز إلى Traccar','From what each device last sent to Traccar'):T('بيانات محاكاة','Simulated data'))+'</small><span><button class="btn sm" type="button" id="dvCsv">'+ic('dl')+T('تصدير CSV','Export CSV')+'</button></span></h3>';
+ h+='<div class="row no-print" style="margin-bottom:10px;gap:8px"><input type="search" id="dvQ" placeholder="'+esc(T('بحث بالاسم أو IMEI أو الموديل','Search name, IMEI or model'))+'" value="'+esc(dQ.q)+'" style="min-width:220px"><select id="dvF" aria-label="'+esc(T('الصحة','Health'))+'"><option value="all">'+T('كل الأجهزة','All devices')+'</option><option value="ok"'+(dQ.f==='ok'?' selected':'')+'>'+T('سليم','Healthy')+'</option><option value="bad"'+(dQ.f==='bad'?' selected':'')+'>'+T('تحتاج متابعة','Need attention')+'</option></select><span class="small muted">'+L.length+T(' جهاز',' devices')+'</span></div>';
+ if(!all.length)h+='<div class="empty">'+(live?T('لا توجد أجهزة في البيانات المباشرة بعد.','No devices in the live data yet.'):T('لا توجد وحدات.','No units.'))+'</div>';
+ else h+='<div class="tw"><table id="devTbl"><thead><tr><th>'+T('الوحدة','Unit')+'</th><th>'+T('الحالة','Status')+'</th><th>IMEI</th><th>'+T('الموديل','Model')+'</th><th>'+T('النوع','Type')+'</th><th>'+T('الجهد','Voltage')+'</th><th>'+T('الأقمار','Satellites')+'</th><th>'+T('آخر اتصال','Last contact')+'</th><th>'+T('الصحة','Health')+'</th></tr></thead><tbody>'+
+  L.slice(0,500).map(function(x){var u=x.u;return '<tr><td><b>'+esc(u.name)+'</b></td><td>'+stChip(cc(u))+'</td><td class="mono" dir="ltr">'+esc(u.imei||'—')+'</td><td>'+esc(u.model||'—')+'</td><td>'+esc(devCat(u))+'</td><td dir="ltr">'+(typeof u.volt==='number'?u.volt.toFixed(1)+' V':'—')+'</td><td>'+(typeof u.sat==='number'?u.sat:'—')+'</td><td>'+(u.last?ago(u.last):'—')+'</td><td>'+
+   (x.h.length?x.h.map(function(t){return chipH(t[0],esc(t[1]))}).join(' '):chipH('st-moving',T('سليم','Healthy')))+'</td></tr>'}).join('')+'</tbody></table></div>';
+ if(live)h+='<div class="note">'+T('تعديل الجهاز وحذفه ورسائل إعداده بالـ SMS ما زالت في شاشة الأجهزة بالمنصة السابقة.','Editing or deleting a device and its SMS setup text are still in the devices screen of the previous platform.')+'</div>';
+ $('#v-devices').innerHTML=h+'</div>';
+ var q=$('#dvQ');if(q)q.addEventListener('input',function(){dQ.q=this.value.trim().toLowerCase();var p=this.selectionStart;rDevices(true);var n=$('#dvQ');n.focus();try{n.setSelectionRange(p,p)}catch(e){}});
+ var f=$('#dvF');if(f)f.onchange=function(){dQ.f=this.value;rDevices(true)};
+ var b=$('#dvCsv');if(b)b.onclick=function(){csv('devices',[T('الوحدة','Unit'),'IMEI',T('الموديل','Model'),T('النوع','Type'),T('رقم الشريحة','SIM number'),T('الجهد (V)','Voltage (V)'),T('الأقمار','Satellites'),T('آخر اتصال','Last contact'),T('الحالة','Status'),T('الصحة','Health')],
+  L.map(function(x){var u=x.u;return [u.name,u.imei||'',u.model||'',devCat(u)==='—'?'':devCat(u),u.live?(u.live.sim&&u.live.sim.phone||''):(u.sim||''),typeof u.volt==='number'?u.volt.toFixed(1):'',typeof u.sat==='number'?u.sat:'',u.last?new Date(u.last).toISOString():'',stName(cc(u)),x.h.map(function(t){return t[1]}).join('؛ ')]}))}}
+
 /* ---------- Overrides ---------- */
 var _render=render;
-render=function(v,full){switch(v){case 'trips':rTrips();break;case 'cold':rCold();break;case 'wasl':rWasl();break;case 'rental':rRental();break;case 'billing':rBilling();break;case 'integ':rInteg();break;case 'tco':rTco();break;case 'driverapp':rDriverApp();break;case 'insights':rInsights();break;case 'sims':rSims();break;default:_render(v,full)}};
+render=function(v,full){switch(v){case 'trips':rTrips();break;case 'cold':rCold();break;case 'wasl':rWasl();break;case 'rental':rRental();break;case 'billing':rBilling();break;case 'integ':rInteg();break;case 'tco':rTco();break;case 'driverapp':rDriverApp();break;case 'insights':rInsights();break;case 'sims':rSims();break;case 'devices':rDevices(full);break;default:_render(v,full)}};
 refreshAll=function(){badges();badgeSrc();var still=['reports','settings','replay','insp','cam','equip','assets','analytics','wasl','rental','billing','integ','tco','driverapp','insights','cold'];if(still.indexOf(S.view)<0)render(S.view,false);else if(S.view==='assets'&&!$('#modal').classList.contains('on')&&document.activeElement&&document.activeElement.id!=='aQq'&&document.activeElement.tagName!=='SELECT')rAssets()};
 var _tripsTick=0;
 document.addEventListener('click',function(e){var tr=e.target.closest('[data-trip]');if(tr&&TR){var t=TR.list.find(function(x){return x.id===tr.dataset.trip});if(t)tripModal(t);return}var wc=e.target.closest('[data-wchk]');if(wc&&byId[wc.dataset.wchk]){waslCheck(byId[wc.dataset.wchk])}});
