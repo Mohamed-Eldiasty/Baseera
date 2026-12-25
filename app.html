@@ -1034,6 +1034,7 @@ html[dir="rtl"] .it.sel{box-shadow:inset -3px 0 0 var(--acc)}
       <section class="view" id="v-ready"></section>
       <section class="view" id="v-audit"></section>
       <section class="view" id="v-support"></section>
+      <section class="view" id="v-companies"></section>
       <section class="view" id="v-cam"></section>
       <section class="view" id="v-reports"></section>
       <section class="view" id="v-settings"></section>
@@ -1492,6 +1493,7 @@ var IC={
  sims:'<path d="M7 3h7l4 4v14H7zM10 12h5v5h-5z"/>',
  ready:'<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>',
  audit:'<path d="M12 8v4l3 2"/><path d="M3.05 11a9 9 0 1 1 .5 4M3 4v5h5"/>',
+ companies:'<path d="M3 21h18M5 21V7l7-4 7 4v14"/><path d="M9 10h1M14 10h1M9 14h1M14 14h1"/>',
  support:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17h.01"/>'
 };
 function ic(k,s){return '<svg class="i" viewBox="0 0 24 24"'+(s?' style="'+s+'"':'')+'>'+(IC[k]||'')+'</svg>'}
@@ -1501,7 +1503,7 @@ var DOT='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/></svg>';
 /* ---------- Navigation ---------- */
 var NAV=[
  ['sec','التشغيل','Operations'],['dash','لوحة المتابعة','Dashboard'],['analytics','التحليلات','Analytics'],['map','الخريطة الحية','Live map'],['assets','الأصول','Assets'],['replay','إعادة المسار','Trip replay'],['geo','السياج الجغرافي','Geofences'],['alerts','التنبيهات','Alerts'],
- ['sec','الإدارة','Management'],['drivers','السائقون','Drivers'],['fuel','الوقود','Fuel'],['maint','الصيانة','Maintenance'],['equip','إدارة المعدات','Equipment'],['insp','الفحص الرقمي','Inspections'],['sens','الحساسات','Sensors'],['devices','حالة الأجهزة','Device health'],['sims','شرائح SIM','SIM cards'],['ready','اكتمال بيانات التسجيل','Registration data check'],['audit','سجل التغييرات','Change log'],['support','الدعم الفني','Support'],['cam','الكاميرات','Cameras'],['reports','التقارير','Reports'],['settings','الإعدادات','Settings']
+ ['sec','الإدارة','Management'],['drivers','السائقون','Drivers'],['fuel','الوقود','Fuel'],['maint','الصيانة','Maintenance'],['equip','إدارة المعدات','Equipment'],['insp','الفحص الرقمي','Inspections'],['sens','الحساسات','Sensors'],['devices','حالة الأجهزة','Device health'],['sims','شرائح SIM','SIM cards'],['ready','اكتمال بيانات التسجيل','Registration data check'],['audit','سجل التغييرات','Change log'],['support','الدعم الفني','Support'],['companies','الشركات والمستخدمون','Companies and users'],['cam','الكاميرات','Cameras'],['reports','التقارير','Reports'],['settings','الإعدادات','Settings']
 ];
 function buildNav(){
  $('#nav').innerHTML=NAV.map(function(n){if(n[0]==='sec')return '<div class="sec">'+T(n[1],n[2])+'</div>';
@@ -2497,7 +2499,7 @@ function addView(id){if($('#v-'+id))return;var s=document.createElement('section
 ['insights','trips','cold','wasl','rental','billing','integ','tco','driverapp'].forEach(addView);
 NAV.length=0;
 [['sec','التشغيل','Operations'],['dash','لوحة المتابعة','Dashboard'],['insights','رؤى ذكية','Smart insights'],['analytics','التحليلات','Analytics'],['map','الخريطة الحية','Live map'],['trips','الرحلات والتوزيع','Trips & dispatch'],['assets','الأصول','Assets'],['replay','إعادة المسار','Trip replay'],['geo','السياج الجغرافي','Geofences'],['alerts','التنبيهات','Alerts'],
- ['sec','الأسطول والصيانة','Fleet & maintenance'],['drivers','السائقون','Drivers'],['driverapp','تطبيق السائق','Driver app'],['fuel','الوقود','Fuel'],['cold','سلسلة التبريد','Cold chain'],['maint','الصيانة','Maintenance'],['equip','إدارة المعدات','Equipment'],['insp','الفحص الرقمي','Inspections'],['sens','الحساسات','Sensors'],['devices','حالة الأجهزة','Device health'],['sims','شرائح SIM','SIM cards'],['ready','اكتمال بيانات التسجيل','Registration data check'],['audit','سجل التغييرات','Change log'],['support','الدعم الفني','Support'],['cam','الكاميرات','Cameras'],['tco','تكلفة الملكية','Cost of ownership'],
+ ['sec','الأسطول والصيانة','Fleet & maintenance'],['drivers','السائقون','Drivers'],['driverapp','تطبيق السائق','Driver app'],['fuel','الوقود','Fuel'],['cold','سلسلة التبريد','Cold chain'],['maint','الصيانة','Maintenance'],['equip','إدارة المعدات','Equipment'],['insp','الفحص الرقمي','Inspections'],['sens','الحساسات','Sensors'],['devices','حالة الأجهزة','Device health'],['sims','شرائح SIM','SIM cards'],['ready','اكتمال بيانات التسجيل','Registration data check'],['audit','سجل التغييرات','Change log'],['support','الدعم الفني','Support'],['companies','الشركات والمستخدمون','Companies and users'],['cam','الكاميرات','Cameras'],['tco','تكلفة الملكية','Cost of ownership'],
  ['sec','الأعمال','Business'],['wasl','الامتثال ووصل','Compliance & Wasl'],['rental','التأجير','Rental'],['billing','الفوترة','Billing'],['integ','التكاملات','Integrations'],['reports','التقارير','Reports'],['settings','الإعدادات','Settings']].forEach(function(n){NAV.push(n)});
 function navHelp(t){return '<div class="note">'+t+'</div>'}
 
@@ -2934,10 +2936,56 @@ function rSupport(full){var demo=S.source==='demo',live=!demo;
   var t=TK.list.find(function(r){return r.id===id});if(!t)return;var was=t.status,nx=Object.assign({},t,{status:sel.value});sel.disabled=true;
   stPost([{c:'tickets',r:{id:nx.id,name:nx.name,phone:nx.phone,device:nx.device,priority:nx.priority,subject:nx.subject,message:nx.message,status:nx.status,date:nx.date}}]).then(function(){t.status=nx.status;sel.disabled=false;toast(T('تم التحديث','Updated'),'ok')},function(err){sel.value=was;sel.disabled=false;toast(err.message,'warn')})}})}
 
+// Companies and users, moved from the old platform. Live: /api/tenants as the signed-in account; the server decides what each
+// role sees and only lets a system administrator save. Demo: a small copy built from the simulated fleet, kept in this page only.
+var COR={tenant_admin:['مدير حساب الشركة','Company admin'],fleet_manager:['مدير الأسطول','Fleet manager'],maintenance_manager:['مدير الصيانة','Maintenance manager'],dispatcher:['منسق التشغيل','Dispatcher'],viewer:['مشاهد فقط','Viewer'],super_admin:['إدارة المنصة','Platform admin'],legacy:['حساب عميل (بدون شركة)','Customer account (no company)']};
+var COROLES=['tenant_admin','fleet_manager','maintenance_manager','dispatcher','viewer'],CODEMO=null;
+function coRole(r){var x=COR[r];return x?T(x[0],x[1]):String(r||'—')}
+function coDemo(){if(CODEMO&&CODEMO.gen===GEN)return CODEMO;var g={};units.forEach(function(u){g[u.group]=1});
+ return CODEMO={gen:GEN,seq:1000,role:'super_admin',tenants:Object.keys(g).map(function(k,i){return {id:i+1,name:GN(k),crNo:'',vatNo:'',status:'active',members:[]}}),users:[]}}
+function coPost(body){if(S.source==='demo'){var d=coDemo();
+  if(body.op==='save'){var v=body.tenant;if(!String(v.name||'').trim())return Promise.reject(new Error(T('اسم الشركة مطلوب','Company name is required')));
+   if(v.id){var t=d.tenants.find(function(x){return x.id===v.id});Object.assign(t,v)}else d.tenants.push(Object.assign({},v,{id:++d.seq,members:[]}))}
+  return Promise.resolve({ok:true})}
+ return fetch('api/tenants',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(body)})
+  .then(function(r){return r.json().catch(function(){return {}}).then(function(j){if(!r.ok)throw new Error(r.status===401?T('انتهت جلسة الدخول. سجّل الدخول مرة أخرى من الإعدادات','Your session has ended. Sign in again in Settings'):j.error?String(j.error).slice(0,160):T('تعذر الحفظ','Could not save')+' ('+r.status+')');return j})})}
+function coBox(title,body,save){openModal('<h4>'+title+'</h4>'+body+'<div class="small" id="mErr" style="color:var(--crit);margin-top:8px" aria-live="polite"></div><div class="ft"><button class="btn" type="button" id="mC">'+T('إلغاء','Cancel')+'</button><button class="btn p" type="button" id="mO">'+T('حفظ','Save')+'</button></div>');
+ $('#mC').onclick=closeModal;$('#mO').onclick=function(){var b=$('#mO'),g=GEN;b.disabled=true;$('#mErr').textContent='';
+  save().then(function(){if(g!==GEN)return;closeModal();toast(T('تم الحفظ','Saved'),'ok');if(S.source==='live')SRV.companies=null;rCompanies(true)},function(e){b.disabled=false;$('#mErr').textContent=e.message})}}
+function coOpts(list,sel,empty){return (empty!=null?'<option value="">'+esc(empty)+'</option>':'')+list.map(function(x){return '<option value="'+esc(x[0])+'"'+(String(sel==null?'':sel)===String(x[0])?' selected':'')+'>'+esc(x[1])+'</option>'}).join('')}
+function rCompanies(full){var demo=S.source==='demo',c=demo?{data:coDemo()}:srvLoad('companies','api/tenants',full),gate=demo?'':srvGate(c);
+ if(gate||!c.data){$('#v-companies').innerHTML=gate;return}
+ var r=c.data,h=demo?'<div class="note">'+T('بيانات محاكاة: الشركات هنا مبنية من مجموعات الأسطول التجريبي، والتعديلات تبقى في هذه الصفحة فقط.','Simulated data: these companies are built from the demo fleet groups, and changes stay on this page only.')+'</div>':'';
+ if(r.role!=='super_admin'){var t=r.tenant;
+  h+=!t?'<div class="card"><div class="note">'+T('حسابك غير مرتبط بشركة. تواصل مع إدارة المنصة.','Your account is not linked to a company. Contact the platform team.')+'</div></div>'
+   :'<div class="card"><h3>'+esc(t.name)+'</h3><p>'+T('دورك: ','Your role: ')+'<b>'+esc(coRole(r.role))+'</b> '+(t.status==='suspended'?chipH('sv-crit',T('الحساب موقوف','Account suspended')):'')+'</p>'+
+    (t.members?'<div class="tw"><table><thead><tr><th>'+T('رقم الحساب','Account no.')+'</th><th>'+T('الدور','Role')+'</th></tr></thead><tbody>'+t.members.map(function(m){return '<tr><td class="mono" dir="ltr">'+esc(String(m.userId))+'</td><td>'+esc(coRole(m.role))+'</td></tr>'}).join('')+'</tbody></table></div><p class="small muted">'+T('إضافة المستخدمين وتغيير أدوارهم يتم من إدارة المنصة.','Users and roles are managed by the platform team.')+'</p>':'')+'</div>';
+  $('#v-companies').innerHTML=h;return}
+ var byUser={};r.tenants.forEach(function(t){t.members.forEach(function(m){byUser[m.userId]={t:t,role:m.role}})});
+ var inCo=r.users.filter(function(u){return byUser[u.id]}).length;
+ h+='<div class="kpis">'+kpi('companies',r.tenants.length,T('شركات','Companies'))+kpi('check',inCo,T('مستخدمون داخل شركات','Users in companies'),'#16a34a')+kpi('alerts',r.users.length-inCo,T('حسابات بدون شركة','Accounts without a company'),'#d97706')+'</div>';
+ h+='<div class="card"><div class="row" style="justify-content:space-between"><h3>'+T('الشركات','Companies')+'</h3><button class="btn p sm" type="button" id="coNew">'+T('شركة جديدة','New company')+'</button></div><div class="tw"><table id="coTbl"><thead><tr><th>'+T('الشركة','Company')+'</th><th>'+T('السجل التجاري','CR number')+'</th><th>'+T('الرقم الضريبي','VAT number')+'</th><th>'+T('الحالة','Status')+'</th><th>'+T('المستخدمون','Users')+'</th><th></th></tr></thead><tbody>'+
+  (r.tenants.length?r.tenants.map(function(t){return '<tr><td><b>'+esc(t.name)+'</b></td><td class="mono" dir="ltr">'+esc(t.crNo||'—')+'</td><td class="mono" dir="ltr">'+esc(t.vatNo||'—')+'</td><td>'+(t.status==='active'?chipH('st-moving',T('نشطة','Active')):chipH('sv-crit',T('موقوفة','Suspended')))+'</td><td>'+t.members.length+'</td><td><button class="btn sm" type="button" data-coe="'+t.id+'">'+T('تعديل','Edit')+'</button></td></tr>'}).join('')
+   :'<tr><td colspan="6" class="muted">'+T('لا توجد شركات بعد.','No companies yet.')+'</td></tr>')+'</tbody></table></div></div>';
+ h+='<div class="card"><h3>'+T('الحسابات والأدوار','Accounts and roles')+'</h3><p class="small muted">'+T('الحسابات نفسها تُنشأ في Traccar. هنا تربط كل حساب بشركة واحدة ودور واحد.','Accounts themselves are created in Traccar. Here each account is linked to one company and one role.')+'</p><div class="tw"><table id="coUsers"><thead><tr><th>'+T('الحساب','Account')+'</th><th>'+T('البريد','Email')+'</th><th>'+T('الشركة','Company')+'</th><th>'+T('الدور','Role')+'</th><th></th></tr></thead><tbody>'+
+  (r.users.length?r.users.map(function(u){var m=byUser[u.id];return '<tr><td>'+esc(u.name||'')+' '+(u.readonly?chipH('sv-info',T('مشاهدة فقط في Traccar','View only in Traccar')):'')+' '+(u.disabled?chipH('sv-crit',T('معطل','Disabled')):'')+'</td><td class="mono" dir="ltr">'+esc(u.email||'')+'</td><td>'+esc(m?m.t.name:'—')+'</td><td>'+esc(m?coRole(m.role):'—')+'</td><td><button class="btn sm" type="button" data-com="'+u.id+'">'+T('تعيين','Assign')+'</button></td></tr>'}).join('')
+   :'<tr><td colspan="5" class="muted">'+(demo?T('لا توجد حسابات في وضع المحاكاة.','The simulation has no accounts.'):T('لا توجد حسابات عملاء.','No customer accounts.'))+'</td></tr>')+'</tbody></table></div></div>';
+ $('#v-companies').innerHTML=h;
+ function edit(t){coBox(t?T('تعديل الشركة','Edit company'):T('شركة جديدة','New company'),'<div class="fgrid"><label class="f">'+T('اسم الشركة','Company name')+'<input type="text" id="coN" required maxlength="160" value="'+esc(t?t.name:'')+'"></label>'+
+   '<label class="f">'+T('رقم السجل التجاري','CR number')+'<input type="text" id="coCr" inputmode="numeric" maxlength="30" dir="ltr" value="'+esc(t?t.crNo||'':'')+'"></label><label class="f">'+T('الرقم الضريبي','VAT number')+'<input type="text" id="coVat" inputmode="numeric" maxlength="15" dir="ltr" value="'+esc(t?t.vatNo||'':'')+'"></label>'+
+   '<label class="f">'+T('الحالة','Status')+'<select id="coSt">'+coOpts([['active',T('نشطة','Active')],['suspended',T('موقوفة (يمنع الدخول والتعديل)','Suspended (blocks sign-in and changes)')]],t?t.status:'active')+'</select></label></div>',
+  function(){return coPost({op:'save',tenant:{id:t?t.id:undefined,name:$('#coN').value.trim(),crNo:$('#coCr').value.trim(),vatNo:$('#coVat').value.trim(),status:$('#coSt').value}})})}
+ $('#coNew').onclick=function(){edit(null)};
+ $$('[data-coe]').forEach(function(b){b.onclick=function(){edit(r.tenants.find(function(t){return t.id===+b.dataset.coe}))}});
+ $$('[data-com]').forEach(function(b){b.onclick=function(){var u=r.users.find(function(x){return x.id===+b.dataset.com}),m=byUser[u.id];
+  coBox(T('تعيين ','Assign ')+esc(u.name||''),'<div class="fgrid"><label class="f">'+T('الشركة','Company')+'<select id="coT">'+coOpts(r.tenants.map(function(t){return [t.id,t.name]}),m?m.t.id:'',T('بدون شركة','No company'))+'</select></label>'+
+   '<label class="f">'+T('الدور','Role')+'<select id="coR">'+coOpts(COROLES.map(function(k){return [k,coRole(k)]}),m?m.role:'viewer')+'</select></label></div><p class="small muted">'+T('حساب "مشاهدة فقط" في Traccar يبقى مشاهدًا مهما كان الدور هنا.','A view-only Traccar account stays view-only whatever the role here.')+'</p>',
+   function(){var tid=$('#coT').value?+$('#coT').value:null;return coPost({op:'member',userId:u.id,tenantId:tid,role:tid?$('#coR').value:undefined})})}})}
+
 /* ---------- Overrides ---------- */
 var _render=render;
-render=function(v,full){switch(v){case 'trips':rTrips();break;case 'cold':rCold();break;case 'wasl':rWasl();break;case 'rental':rRental();break;case 'billing':rBilling();break;case 'integ':rInteg();break;case 'tco':rTco();break;case 'driverapp':rDriverApp();break;case 'insights':rInsights();break;case 'sims':rSims();break;case 'devices':rDevices(full);break;case 'ready':rReady(full);break;case 'audit':rAudit(full);break;case 'support':rSupport(full);break;default:_render(v,full)}};
-refreshAll=function(){badges();badgeSrc();var still=['ready','audit','support','reports','settings','replay','insp','cam','equip','assets','analytics','wasl','rental','billing','integ','tco','driverapp','insights','cold'];if(still.indexOf(S.view)<0)render(S.view,false);else if(S.view==='assets'&&!$('#modal').classList.contains('on')&&document.activeElement&&document.activeElement.id!=='aQq'&&document.activeElement.tagName!=='SELECT')rAssets()};
+render=function(v,full){switch(v){case 'trips':rTrips();break;case 'cold':rCold();break;case 'wasl':rWasl();break;case 'rental':rRental();break;case 'billing':rBilling();break;case 'integ':rInteg();break;case 'tco':rTco();break;case 'driverapp':rDriverApp();break;case 'insights':rInsights();break;case 'sims':rSims();break;case 'devices':rDevices(full);break;case 'ready':rReady(full);break;case 'audit':rAudit(full);break;case 'support':rSupport(full);break;case 'companies':rCompanies(full);break;default:_render(v,full)}};
+refreshAll=function(){badges();badgeSrc();var still=['ready','audit','support','companies','reports','settings','replay','insp','cam','equip','assets','analytics','wasl','rental','billing','integ','tco','driverapp','insights','cold'];if(still.indexOf(S.view)<0)render(S.view,false);else if(S.view==='assets'&&!$('#modal').classList.contains('on')&&document.activeElement&&document.activeElement.id!=='aQq'&&document.activeElement.tagName!=='SELECT')rAssets()};
 var _tripsTick=0;
 document.addEventListener('click',function(e){var tr=e.target.closest('[data-trip]');if(tr&&TR){var t=TR.list.find(function(x){return x.id===tr.dataset.trip});if(t)tripModal(t);return}var wc=e.target.closest('[data-wchk]');if(wc&&byId[wc.dataset.wchk]){waslCheck(byId[wc.dataset.wchk])}});
 document.addEventListener('keydown',function(e){if(e.key==='Enter'){var c=e.target.closest&&e.target.closest('.kbcard[data-trip]');if(c)c.click()}});

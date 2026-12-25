@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { simFrom, vehicleFrom } from '../api/_tracking.js';
+import { ROLES } from '../api/_roles.js';
 
 const app = readFileSync(new URL('../app.html', import.meta.url), 'utf8');
 const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -128,7 +129,7 @@ test('the readiness and change log screens read the server as the signed-in acco
 });
 
 test('support tickets go to the company store as the signed-in account, and the simulation keeps them in the browser', () => {
-  const r0 = app.indexOf('var TKP='), r = app.slice(r0, app.indexOf('/* ---------- Overrides', r0));
+  const r0 = app.indexOf('var TKP='), r = app.slice(r0, app.indexOf('\nvar COR=', r0) > 0 ? app.indexOf('\nvar COR=', r0) : app.indexOf('/* ---------- Overrides', r0));
   assert.match(r, /if\(live&&S\.via!=='session'\)\{\$\('#v-support'\)\.innerHTML=srvGate\(\{\}\);return\}/, 'the key alone shows a note and fetches nothing');
   assert.doesNotMatch(r, /x-dashboard-key|S\.key/, 'the access key is never sent');
   assert.match(r, /fetch\('api\/store',\{method:'POST',credentials:'same-origin'/);
@@ -147,4 +148,25 @@ test('support tickets go to the company store as the signed-in account, and the 
   vm.runInContext(legacy.slice(legacy.indexOf('  const MODERN = {'), legacy.indexOf('  function modernNote(')), ctx);
   assert.equal(ctx.B.modernLink('support'), '/#platform/live/support');
   assert.match(doc, /\| Support \(`support`\) \| `support` \| Partly moved \|/);
+});
+
+test('companies and users read and save /api/tenants as the signed-in account only, and the simulation stays on the page', () => {
+  const r0 = app.indexOf('var COR='), r = app.slice(r0, app.indexOf('/* ---------- Overrides', r0));
+  assert.match(r, /srvLoad\('companies','api\/tenants',full\)/, 'reads go through the session-only loader');
+  assert.match(r, /fetch\('api\/tenants',\{method:'POST',credentials:'same-origin'/);
+  assert.doesNotMatch(r, /x-dashboard-key|S\.key/, 'the access key is never sent');
+  assert.match(r, /if\(S\.source==='demo'\)\{var d=coDemo\(\);/, 'the simulation never calls the server');
+  assert.match(r, /بيانات محاكاة: الشركات هنا مبنية من مجموعات الأسطول التجريبي/);
+  assert.match(r, /if\(r\.role!=='super_admin'\)/, 'a company user sees only their company');
+  assert.match(r, /\{op:'member',userId:u\.id,tenantId:tid,role:tid\?\$\('#coR'\)\.value:undefined\}/);
+  assert.match(r, /var COROLES=\['tenant_admin','fleet_manager','maintenance_manager','dispatcher','viewer'\]/, 'the same roles as the server');
+  assert.equal(r.match(/var COROLES=(\[[^\]]*\])/)[1].replace(/'/g, '"'), JSON.stringify(ROLES), 'the role list matches the server');
+  assert.match(app, /<section class="view" id="v-companies"><\/section>/);
+  assert.match(app, /case 'companies':rCompanies\(full\);break;/);
+  assert.match(app, /var still=\['ready','audit','support','companies',/);
+  assert.equal((app.match(/\['companies','الشركات والمستخدمون','Companies and users'\]/g) || []).length, 2);
+  const ctx = { B: { demo: false } }; vm.createContext(ctx);
+  vm.runInContext(legacy.slice(legacy.indexOf('  const MODERN = {'), legacy.indexOf('  function modernNote(')), ctx);
+  assert.equal(ctx.B.modernLink('companies'), '/#platform/live/companies');
+  assert.match(doc, /\| Companies and users \(`companies`\) \| `companies` \| Moved \|/);
 });
