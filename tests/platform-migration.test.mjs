@@ -196,18 +196,20 @@ test('the registry reads and saves as the signed-in account only, keeps SIM card
   assert.match(doc, /\| Device and vehicle registry \(`registry`\) \| `registry` \| Partly moved \|/);
 });
 
-test('company accounts read and save as the signed-in account only, use the server\'s subscription values, and leave the billing run in the old screen', () => {
+test('company accounts read and save as the signed-in account only, use the server\'s subscription values, and run the monthly billing', () => {
   const r0 = app.indexOf('var ACS='), r = app.slice(r0, app.indexOf('/* ---------- Overrides', r0));
   assert.match(r, /srvLoad\('accounts','api\/accounts',full\)/);
   assert.match(r, /fetch\('api\/accounts',\{method:'POST',credentials:'same-origin'/);
   assert.doesNotMatch(r, /x-dashboard-key|S\.key/, 'the access key is never sent');
   assert.match(r, /op:'saveSubscription'/); assert.match(r, /op:'saveSla'/);
-  assert.doesNotMatch(r, /billPreview|billIssue/, 'issuing invoices stays in the old screen');
+  assert.match(r, /acPost\(\{op:'billPreview',month:month\}\)/);
+  assert.match(r, /acPost\(\{op:'billIssue',month:month,tenantIds:ids\}\)/, 'issues only the companies the preview showed');
+  assert.match(r, /if\(canEdit\)h\+=.*id="acBi" disabled/, 'the billing run is for administrators in live mode, and issue waits for a preview');
   assert.match(r, /canEdit=admin&&!demo/, 'only administrators edit, and never in the simulation');
   assert.match(r, /if\(S\.source==='demo'\)|demo\?\{data:acDemo\(\)\}/, 'the simulation never calls the server');
   assert.match(r, /بيانات محاكاة: الشركات هنا مبنية من مجموعات الأسطول التجريبي بلا اشتراكات ولا فواتير/);
   assert.match(r, /وليست فواتير إلكترونية مربوطة بمنصة فاتورة \(ZATCA\)/, 'no e-invoicing claim');
-  assert.match(r, /<a href="\/platform\.html#accounts" target="_top"/);
+  assert.doesNotMatch(r, /platform\.html#accounts/, 'nothing is left in the old screen');
   const com = readFileSync(new URL('../api/_commercial.js', import.meta.url), 'utf8');
   const keys = v => Object.keys(Function('return {' + r.match(new RegExp('var ' + v + '=\\{([^;]*)\\};'))[1] + '}')());
   assert.deepEqual(keys('ACS'), JSON.parse(com.match(/SUB_STATUSES = (\[[^\]]*\])/)[1].replace(/'/g, '"')), 'the same subscription statuses as the server');
@@ -219,5 +221,21 @@ test('company accounts read and save as the signed-in account only, use the serv
   const ctx = { B: { demo: false } }; vm.createContext(ctx);
   vm.runInContext(legacy.slice(legacy.indexOf('  const MODERN = {'), legacy.indexOf('  function modernNote(')), ctx);
   assert.equal(ctx.B.modernLink('accounts'), '/#platform/live/accounts');
-  assert.match(doc, /\| Company accounts and service levels \(`accounts`\) \| `accounts` \| Partly moved \|/);
+  assert.match(doc, /\| Company accounts and service levels \(`accounts`\) \| `accounts` \| Moved \|/);
+});
+
+test('the billing run names every reason the server gives for skipping a company, and shows the server\'s amounts', () => {
+  const r0 = app.indexOf('var ACS='), r = app.slice(r0, app.indexOf('function rAccounts(', r0));
+  const com = readFileSync(new URL('../api/_commercial.js', import.meta.url), 'utf8'), view = readFileSync(new URL('../api/_view-accounts.js', import.meta.url), 'utf8');
+  const reasons = [...(com + view).matchAll(/(?:skip: |return )'([a-z][^']*)'/g)].map(m => m[1]).filter(x => !/^\w+$/.test(x) || ['ended'].includes(x));
+  const ctx = { T: (a, b) => a, esc: x => String(x), num: (v, d) => d ? Number(v).toFixed(d) : String(v), GEN: 1 }; vm.createContext(ctx);
+  vm.runInContext(r, ctx);
+  for (const k of reasons) assert.ok(ctx.ACSK[k] || /^subscription /.test(k), 'reason has words: ' + k);
+  assert.ok(reasons.includes('no active devices') && reasons.includes('already invoiced') && reasons.includes('in trial'));
+  assert.equal(ctx.acSkip({ skip: 'subscription past_due' }), 'الاشتراك متأخر السداد');
+  assert.equal(ctx.acSkip({ skip: 'already invoiced', no: 'INV-2026-00007' }), 'صدرت فاتورة هذا الشهر (INV-2026-00007)');
+  assert.equal(ctx.acSkip({ skip: 'something new' }), 'something new', 'an unknown reason is shown as the server wrote it');
+  const out = ctx.acBillTable({ month: '2026-12', total: 103.5, lines: [{ name: 'A', invoice: { vehicles: 2, months: 1, sub: 90, vat: 13.5, total: 103.5, overLimit: true } }, { name: 'B', skip: 'no subscription' }] }, false);
+  assert.match(out, /<td><b>103\.50<\/b><\/td>/); assert.match(out, /فوق حد المركبات/); assert.match(out, /لا يوجد اشتراك/); assert.match(out, /1 فاتورة ستصدر بإجمالي 103\.50/);
+  assert.match(ctx.acBillTable({ lines: [{ name: 'B', skip: 'in trial' }] }, false), /لا توجد فواتير للإصدار لهذا الشهر/);
 });
