@@ -104,3 +104,25 @@ test('device health reads only what the device last sent, and the screen is reac
   assert.equal(ctx2.B.modernLink('devices'), '/#platform/live/devices');
   assert.match(doc, /\| Devices \(`devices`\) \| `devices` \| Partly moved \|/);
 });
+
+test('the readiness and change log screens read the server as the signed-in account, never with the key, and keep the no-regulator note', () => {
+  const r0 = app.indexOf('var SRV={};'), r = app.slice(r0, app.indexOf('/* ---------- Overrides', r0));
+  assert.match(r, /if\(S\.source!=='live'\|\|S\.via!=='session'\)\{SRV\[k\]=\{gen:GEN\};return SRV\[k\]\}/, 'nothing is fetched without a signed-in account');
+  assert.match(r, /fetch\(path,\{credentials:'same-origin',cache:'no-store'/);
+  assert.doesNotMatch(r, /x-dashboard-key|S\.key/, 'the access key is never sent');
+  assert.match(r, /if\(g!==GEN\|\|SRV\[k\]!==me\)return;/, 'a reply for an account that signed out is dropped');
+  assert.match(r, /srvLoad\('ready','api\/readiness',full\)/);
+  assert.match(r, /'api\/audit\?limit=200'/);
+  assert.match(r, /لا يوجد ربط مع أي جهة تنظيمية حتى الآن/, 'the readiness page says no regulator is connected');
+  assert.match(r, /T\('بيانات محاكاة','Simulated data'\)/, 'the demo report is labelled');
+  assert.doesNotMatch(r, /متوافق|معتمد من|compliant|certified/i, 'no compliance claims');
+  for (const v of ['ready', 'audit']) { assert.match(app, new RegExp('<section class="view" id="v-' + v + '"></section>')); assert.match(app, new RegExp("case '" + v + "':r" + (v === 'ready' ? 'Ready' : 'Audit') + '\\(full\\);break;')); }
+  assert.equal((app.match(/\['ready','اكتمال بيانات التسجيل','Registration data check'\],\['audit','سجل التغييرات','Change log'\]/g) || []).length, 2);
+  assert.match(app, /var still=\['ready','audit',/, 'a refresh tick does not fetch again');
+  const ctx = { B: { demo: false } }; vm.createContext(ctx);
+  vm.runInContext(legacy.slice(legacy.indexOf('  const MODERN = {'), legacy.indexOf('  function modernNote(')), ctx);
+  assert.equal(ctx.B.modernLink('readiness'), '/#platform/live/ready');
+  assert.equal(ctx.B.modernLink('audit'), '/#platform/live/audit');
+  assert.match(doc, /\| Regulatory readiness \(`readiness`\) \| `ready`[^|]*\| Moved \|/);
+  assert.match(doc, /\| Change log \(`audit`\) \| `audit` \| Moved \|/);
+});
