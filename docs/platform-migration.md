@@ -40,9 +40,9 @@ the unified platform has a screen for the same job but the two have not been com
 | Companies and users (`companies`) | none | Not yet | Whole screen |
 | Subscriptions and invoices (`billing`) | `billing` | Counterpart | Not compared. The unified screen still shows sample records in live mode |
 | Company accounts and service levels (`accounts`) | none | Not yet | Whole screen |
-| Regulatory readiness (`readiness`) | none | Not yet | Whole screen |
+| Regulatory readiness (`readiness`) | `ready` (named "Registration data check") | Moved | Nothing. Same report from `/api/readiness`, plus CSV export. Needs a signed-in account; the access key is not enough |
 | Support (`support`) | none | Not yet | Whole screen |
-| Change log (`audit`) | none | Not yet | Whole screen (staff only) |
+| Change log (`audit`) | `audit` | Moved | Nothing. Same log from `/api/audit` (system administrators only), with the type filter and before/after details. The simulation shows no sample entries |
 | Settings (`settings`) | `settings` | Counterpart | Not compared. The old screen holds server, APN and backup settings |
 
 ## SIM cards
