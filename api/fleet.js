@@ -21,6 +21,7 @@
  */
 
 import { sameSecret } from "./_lib.js";
+import { simFrom } from "./_tracking.js";
 
 const REPORTS = {
   route: "route",
@@ -187,6 +188,7 @@ function normalizeDevice(device, position) {
     category: device.category || null,
     model: device.model || null,
     phone: device.phone || null,
+    sim: simFrom(device),
 
     // GPS information
     lat: p.latitude ?? null,

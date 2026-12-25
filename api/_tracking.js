@@ -151,6 +151,14 @@ export function positionFrom(p, extra = attributeMap()) {
   };
 }
 
+// SIM facts the company keeps on the device in Traccar: the phone field and the attributes the device install
+// screens write (simOperator, simIccid, simRenewal). Text only, as entered; nothing is looked up or guessed.
+export function simFrom(device) {
+  const a = device?.attributes || {};
+  const s = v => (typeof v === 'string' || typeof v === 'number') && String(v).trim() ? String(v).trim().slice(0, 40) : null;
+  return { phone: s(device?.phone), operator: s(a.simOperator), iccid: s(a.simIccid), renewal: s(a.simRenewal) };
+}
+
 // One vehicle: device facts + its latest position. Same shape for every source.
 export function vehicleFrom(device, position, now = Date.now(), extra = attributeMap()) {
   return {
@@ -161,6 +169,7 @@ export function vehicleFrom(device, position, now = Date.now(), extra = attribut
     deviceModel: device.model || null,
     category: device.category || null,
     customer: device.attributes?.customer || null,
+    sim: simFrom(device),
     connection: connectionOf(device, now),
     lastUpdate: device.lastUpdate || null,
     position: positionFrom(position, extra),
