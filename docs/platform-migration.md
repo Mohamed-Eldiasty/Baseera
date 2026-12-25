@@ -37,7 +37,7 @@ the unified platform has a screen for the same job but the two have not been com
 | Analytics and loads (`analytics`) | `analytics` | Counterpart | Not compared. The old screen records loads |
 | Reports (`reports`) | `reports` | Counterpart | Not compared |
 | Customers (`customers`) | none | Not yet | Whole screen (staff only) |
-| Companies and users (`companies`) | none | Not yet | Whole screen |
+| Companies and users (`companies`) | `companies` | Moved | Nothing. Same `/api/tenants` reads and saves: a system administrator lists, adds and edits companies and puts each customer account in one company with one role; a company user sees their own company, and its members if they are its admin. Needs a signed-in account; the access key alone shows a note. The simulation builds companies from the demo fleet groups and keeps changes on that page only |
 | Subscriptions and invoices (`billing`) | `billing` | Counterpart | Not compared. The unified screen still shows sample records in live mode |
 | Company accounts and service levels (`accounts`) | none | Not yet | Whole screen |
 | Regulatory readiness (`readiness`) | `ready` (named "Registration data check") | Moved | Nothing. Same report from `/api/readiness`, plus CSV export. Needs a signed-in account; the access key is not enough |

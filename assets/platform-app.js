@@ -48,7 +48,7 @@
   // working here until its features are all moved; this only adds a link that opens the same screen in the unified platform.
   // See docs/platform-migration.md for what each screen still lacks there.
   const MODERN = { dash: 'dash', map: 'map', history: 'replay', geofences: 'geo', alerts: 'alerts', vehicles: 'sens', equipment: 'equip',
-    maintenance: 'maint', analytics: 'analytics', reports: 'reports', sims: 'sims', devices: 'devices', readiness: 'ready', audit: 'audit', support: 'support', billing: 'billing', settings: 'settings' };
+    maintenance: 'maint', analytics: 'analytics', reports: 'reports', sims: 'sims', devices: 'devices', readiness: 'ready', audit: 'audit', support: 'support', companies: 'companies', billing: 'billing', settings: 'settings' };
   B.modernLink = k => MODERN[k] ? '/#platform/' + (B.demo ? 'fleet' : 'live') + '/' + MODERN[k] : null;
   function modernNote(el, k) {
     const href = B.modernLink(k); if (!href) return;
