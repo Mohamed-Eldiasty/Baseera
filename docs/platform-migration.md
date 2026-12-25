@@ -1,0 +1,53 @@
+# Moving the old platform into the unified platform
+
+The old platform is `/platform.html` (scripts in `assets/platform-*.js`). The unified platform is the modern design, `app.html`,
+opened from the site at `/#platform/live` (live data) or `/#platform/fleet` (simulation).
+
+Nothing in the old platform is removed until its screen is moved. Each old screen keeps working. A screen that also exists
+in the unified platform shows a link that opens the same screen there.
+
+## Links
+
+- `/#platform/live/<screen>` and `/#platform/fleet/<screen>` open the unified platform on that screen, for example
+  `/#platform/live/sims`. `<screen>` is the unified platform's own name (the table below).
+- `/app.html?mode=live#<screen>` opens the same screen without the site around it.
+- Old links (`/platform.html#<old screen>`) still open the old screen. None is redirected yet: an old link is redirected
+  only once its screen has nothing left in the "Still missing" column.
+
+## Screens
+
+Status: **Moved** means every feature of the old screen was compared and is in the unified platform. **Counterpart** means
+the unified platform has a screen for the same job but the two have not been compared feature by feature yet.
+**Not yet** means the unified platform has no such screen.
+
+| Old screen (`#name`) | Unified platform | Status | Still missing |
+|---|---|---|---|
+| Dashboard (`dash`) | `dash` | Counterpart | Not compared |
+| Live map (`map`) | `map` | Counterpart | Not compared |
+| Route history (`history`) | `replay` | Counterpart | Not compared |
+| Geofences (`geofences`) | `geo` | Counterpart | Not compared. The old screen saves geofences in Traccar; the unified one keeps them in the browser in live mode |
+| Alerts (`alerts`) | `alerts` | Counterpart | Not compared. The old screen has customer WhatsApp settings |
+| Vehicles and engine readings (`vehicles`) | `sens` | Counterpart | Not compared |
+| Devices (`devices`) | `sens` (readings only) | Not yet | Device list with health, edit, delete, SMS setup messages, Excel export |
+| Device and vehicle registry (`registry`) | none | Not yet | Whole screen |
+| Install a device (`onboard`) | none | Not yet | Whole screen (staff only) |
+| SIM cards (`sims`) | `sims` | Moved | The old screen's customer picker (staff) scopes the list; the unified screen shows every device the account sees. Export is CSV instead of Excel |
+| Heavy equipment (`equipment`) | `equip` | Counterpart | Not compared |
+| Maintenance (`maintenance`) | `maint` | Counterpart | Not compared |
+| Analytics and loads (`analytics`) | `analytics` | Counterpart | Not compared. The old screen records loads |
+| Reports (`reports`) | `reports` | Counterpart | Not compared |
+| Customers (`customers`) | none | Not yet | Whole screen (staff only) |
+| Companies and users (`companies`) | none | Not yet | Whole screen |
+| Subscriptions and invoices (`billing`) | `billing` | Counterpart | Not compared. The unified screen still shows sample records in live mode |
+| Company accounts and service levels (`accounts`) | none | Not yet | Whole screen |
+| Regulatory readiness (`readiness`) | none | Not yet | Whole screen |
+| Support (`support`) | none | Not yet | Whole screen |
+| Change log (`audit`) | none | Not yet | Whole screen (staff only) |
+| Settings (`settings`) | `settings` | Counterpart | Not compared. The old screen holds server, APN and backup settings |
+
+## SIM cards
+
+In live mode the unified screen reads, for each device the account can see, the phone number and the `simOperator`,
+`simIccid` and `simRenewal` attributes saved on the device in Traccar (the old install and registry screens write them).
+Values are shown as entered. Nothing is looked up from an operator and nothing is guessed. In the simulation the operators
+and renewal dates are sample values, and the screen says so.

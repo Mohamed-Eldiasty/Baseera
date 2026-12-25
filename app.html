@@ -1029,6 +1029,7 @@ html[dir="rtl"] .it.sel{box-shadow:inset -3px 0 0 var(--acc)}
       <section class="view" id="v-equip"></section>
       <section class="view" id="v-insp"></section>
       <section class="view" id="v-sens"></section>
+      <section class="view" id="v-sims"></section>
       <section class="view" id="v-cam"></section>
       <section class="view" id="v-reports"></section>
       <section class="view" id="v-settings"></section>
@@ -1370,7 +1371,7 @@ function nOr(x){return typeof x==='number'&&isFinite(x)?x:null}
 // One vehicle from api/vehicles in the shape mergeLive reads (the same fields as api/fleet). Only what the device sent.
 function fromVehicle(v){
  var p=v.position||{},io=p.io||{},a=p.raw||{},ain=io.analogInput1,ins=io.inputs||{},outs=io.outputs||{};
- var d={id:v.id,name:v.name,imei:v.imei||null,model:v.deviceModel||'',category:v.category||null,phone:'',
+ var d={id:v.id,name:v.name,imei:v.imei||null,model:v.deviceModel||'',category:v.category||null,phone:v.sim&&v.sim.phone||'',sim:v.sim||null,
   status:v.connection==='online'||v.connection==='stale'?'online':v.connection==='never'?'unknown':'offline',
   lastUpdate:v.lastUpdate||null,fixTime:p.time||null,valid:p.time?p.valid!==false:null,
   lat:p.latitude==null?null:p.latitude,lon:p.longitude==null?null:p.longitude,speedKmh:nOr(p.speedKmh),course:nOr(p.course),address:p.address||null,
@@ -1482,7 +1483,8 @@ var IC={
  equip:'<path d="M3 18h9l2-5h4l3 5M5 18V9l5-3 4 4"/><circle cx="17" cy="18" r="1.5"/><circle cx="7" cy="18" r="1.5"/>',
  insp:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v3h6V3M9 12l2 2 4-4M9 17h6"/>',
  sens:'<path d="M14 14V4a2 2 0 0 0-4 0v10a4 4 0 1 0 4 0z"/><path d="M18 6a6 6 0 0 1 0 8M20.5 3.5a10 10 0 0 1 0 13"/>',
- cam:'<path d="M3 7h12v10H3zM15 10l6-3v10l-6-3"/>'
+ cam:'<path d="M3 7h12v10H3zM15 10l6-3v10l-6-3"/>',
+ sims:'<path d="M7 3h7l4 4v14H7zM10 12h5v5h-5z"/>'
 };
 function ic(k,s){return '<svg class="i" viewBox="0 0 24 24"'+(s?' style="'+s+'"':'')+'>'+(IC[k]||'')+'</svg>'}
 var ARROW='<svg viewBox="0 0 24 24"><path d="M12 2 20 21 12 16 4 21z"/></svg>';
@@ -1491,7 +1493,7 @@ var DOT='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/></svg>';
 /* ---------- Navigation ---------- */
 var NAV=[
  ['sec','التشغيل','Operations'],['dash','لوحة المتابعة','Dashboard'],['analytics','التحليلات','Analytics'],['map','الخريطة الحية','Live map'],['assets','الأصول','Assets'],['replay','إعادة المسار','Trip replay'],['geo','السياج الجغرافي','Geofences'],['alerts','التنبيهات','Alerts'],
- ['sec','الإدارة','Management'],['drivers','السائقون','Drivers'],['fuel','الوقود','Fuel'],['maint','الصيانة','Maintenance'],['equip','إدارة المعدات','Equipment'],['insp','الفحص الرقمي','Inspections'],['sens','الحساسات','Sensors'],['cam','الكاميرات','Cameras'],['reports','التقارير','Reports'],['settings','الإعدادات','Settings']
+ ['sec','الإدارة','Management'],['drivers','السائقون','Drivers'],['fuel','الوقود','Fuel'],['maint','الصيانة','Maintenance'],['equip','إدارة المعدات','Equipment'],['insp','الفحص الرقمي','Inspections'],['sens','الحساسات','Sensors'],['sims','شرائح SIM','SIM cards'],['cam','الكاميرات','Cameras'],['reports','التقارير','Reports'],['settings','الإعدادات','Settings']
 ];
 function buildNav(){
  $('#nav').innerHTML=NAV.map(function(n){if(n[0]==='sec')return '<div class="sec">'+T(n[1],n[2])+'</div>';
@@ -2487,7 +2489,7 @@ function addView(id){if($('#v-'+id))return;var s=document.createElement('section
 ['insights','trips','cold','wasl','rental','billing','integ','tco','driverapp'].forEach(addView);
 NAV.length=0;
 [['sec','التشغيل','Operations'],['dash','لوحة المتابعة','Dashboard'],['insights','رؤى ذكية','Smart insights'],['analytics','التحليلات','Analytics'],['map','الخريطة الحية','Live map'],['trips','الرحلات والتوزيع','Trips & dispatch'],['assets','الأصول','Assets'],['replay','إعادة المسار','Trip replay'],['geo','السياج الجغرافي','Geofences'],['alerts','التنبيهات','Alerts'],
- ['sec','الأسطول والصيانة','Fleet & maintenance'],['drivers','السائقون','Drivers'],['driverapp','تطبيق السائق','Driver app'],['fuel','الوقود','Fuel'],['cold','سلسلة التبريد','Cold chain'],['maint','الصيانة','Maintenance'],['equip','إدارة المعدات','Equipment'],['insp','الفحص الرقمي','Inspections'],['sens','الحساسات','Sensors'],['cam','الكاميرات','Cameras'],['tco','تكلفة الملكية','Cost of ownership'],
+ ['sec','الأسطول والصيانة','Fleet & maintenance'],['drivers','السائقون','Drivers'],['driverapp','تطبيق السائق','Driver app'],['fuel','الوقود','Fuel'],['cold','سلسلة التبريد','Cold chain'],['maint','الصيانة','Maintenance'],['equip','إدارة المعدات','Equipment'],['insp','الفحص الرقمي','Inspections'],['sens','الحساسات','Sensors'],['sims','شرائح SIM','SIM cards'],['cam','الكاميرات','Cameras'],['tco','تكلفة الملكية','Cost of ownership'],
  ['sec','الأعمال','Business'],['wasl','الامتثال ووصل','Compliance & Wasl'],['rental','التأجير','Rental'],['billing','الفوترة','Billing'],['integ','التكاملات','Integrations'],['reports','التقارير','Reports'],['settings','الإعدادات','Settings']].forEach(function(n){NAV.push(n)});
 function navHelp(t){return '<div class="note">'+t+'</div>'}
 
@@ -2757,9 +2759,27 @@ updMarkers=function(){var m=maps.live;if(!m)return;
 var _initLive=initLiveMap;
 initLiveMap=function(){var first=!maps.live;_initLive();if(first&&maps.live){addMapTools();maps.live.on('click',measureClick);maps.live.on('zoomend',function(){if(CL.on)updMarkers()})}};
 
+/* ---------- SIM cards: moved from the old platform's SIM screen ----------
+   Live: the phone number and the operator, ICCID and renewal date recorded on each device in Traccar, as entered, nothing guessed.
+   Simulation: sample operators and renewal dates, labelled as simulated. */
+function simDays(r){if(!r)return null;var t=Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(r)?r+'T00:00:00':r);return isNaN(t)?null:Math.ceil((t-Date.now())/864e5)}
+function simRows(){return units.map(function(u,i){var s=u.live?(u.live.sim||{}):{phone:u.sim||null,operator:['STC','Mobily','Zain'][i%3],iccid:null,renewal:ymd(Date.now()+((i*37)%400-30)*864e5)};
+  return {u:u,phone:s.phone||null,op:s.operator||null,iccid:s.iccid||null,ren:s.renewal||null,days:simDays(s.renewal)}}).sort(function(a,b){return (a.days==null?1e9:a.days)-(b.days==null?1e9:b.days)||String(a.u.name).localeCompare(String(b.u.name))})}
+function rSims(){var L=simRows(),by={},exp=0,soon=0,none=T('غير محدد','Not set');
+ L.forEach(function(x){var k=x.op||none;by[k]=(by[k]||0)+1;if(x.days!=null){if(x.days<0)exp++;else if(x.days<=30)soon++}});
+ var h='<div class="kpis">'+Object.keys(by).sort().map(function(k){return kpi('sims',by[k],esc(k))}).join('')+kpi('x',exp,T('منتهية','Expired'),'#dc2626')+kpi('clock',soon,T('تنتهي خلال 30 يومًا','Ending within 30 days'),'#f59e0b')+'</div>';
+ h+='<div class="card"><h3>'+T('شرائح SIM','SIM cards')+'<small>'+(S.source==='live'?T('كما سُجّلت على كل جهاز في Traccar','As recorded on each device in Traccar'):T('بيانات محاكاة','Simulated data'))+'</small><span><button class="btn sm" type="button" id="simCsv">'+ic('dl')+T('تصدير CSV','Export CSV')+'</button></span></h3>';
+ if(!L.length)h+='<div class="empty">'+(S.source==='live'?T('لا توجد أجهزة في البيانات المباشرة بعد.','No devices in the live data yet.'):T('لا توجد وحدات.','No units.'))+'</div>';
+ else h+='<div class="tw"><table id="simTbl"><thead><tr><th>'+T('الوحدة','Unit')+'</th><th>'+T('رقم الشريحة','SIM number')+'</th><th>'+T('المشغّل','Operator')+'</th><th>ICCID</th><th>'+T('التجديد','Renewal')+'</th><th>'+T('المتبقي','Remaining')+'</th><th>'+T('آخر اتصال','Last contact')+'</th></tr></thead><tbody>'+
+  L.map(function(x){return '<tr><td><b>'+esc(x.u.name)+'</b></td><td class="mono" dir="ltr">'+esc(x.phone||'—')+'</td><td>'+esc(x.op||'—')+'</td><td class="mono" dir="ltr">'+esc(x.iccid||'—')+'</td><td>'+esc(x.ren||'—')+'</td><td>'+
+   (x.days==null?'—':x.days<0?chipH('sv-crit',T('منتهية','Expired')):x.days<=30?chipH('sv-warn',x.days+T(' يوم',' d')):chipH('st-moving',x.days+T(' يوم',' d')))+'</td><td>'+(x.u.last?ago(x.u.last):'—')+'</td></tr>'}).join('')+'</tbody></table></div>';
+ if(S.source==='live'&&L.length&&!L.some(function(x){return x.op||x.iccid||x.ren}))h+='<div class="note">'+T('لم يُسجَّل المشغّل أو ICCID أو تاريخ التجديد على أي جهاز بعد. تُضاف من بيانات الجهاز في Traccar.','No operator, ICCID or renewal date is recorded on any device yet. They are added in the device details in Traccar.')+'</div>';
+ $('#v-sims').innerHTML=h+'</div>';
+ var b=$('#simCsv');if(b)b.onclick=function(){csv('sims',[T('الوحدة','Unit'),T('رقم الشريحة','SIM number'),T('المشغّل','Operator'),'ICCID',T('التجديد','Renewal'),T('المتبقي (يوم)','Remaining (days)')],L.map(function(x){return [x.u.name,x.phone||'',x.op||'',x.iccid||'',x.ren||'',x.days==null?'':x.days]}))}}
+
 /* ---------- Overrides ---------- */
 var _render=render;
-render=function(v,full){switch(v){case 'trips':rTrips();break;case 'cold':rCold();break;case 'wasl':rWasl();break;case 'rental':rRental();break;case 'billing':rBilling();break;case 'integ':rInteg();break;case 'tco':rTco();break;case 'driverapp':rDriverApp();break;case 'insights':rInsights();break;default:_render(v,full)}};
+render=function(v,full){switch(v){case 'trips':rTrips();break;case 'cold':rCold();break;case 'wasl':rWasl();break;case 'rental':rRental();break;case 'billing':rBilling();break;case 'integ':rInteg();break;case 'tco':rTco();break;case 'driverapp':rDriverApp();break;case 'insights':rInsights();break;case 'sims':rSims();break;default:_render(v,full)}};
 refreshAll=function(){badges();badgeSrc();var still=['reports','settings','replay','insp','cam','equip','assets','analytics','wasl','rental','billing','integ','tco','driverapp','insights','cold'];if(still.indexOf(S.view)<0)render(S.view,false);else if(S.view==='assets'&&!$('#modal').classList.contains('on')&&document.activeElement&&document.activeElement.id!=='aQq'&&document.activeElement.tagName!=='SELECT')rAssets()};
 var _tripsTick=0;
 document.addEventListener('click',function(e){var tr=e.target.closest('[data-trip]');if(tr&&TR){var t=TR.list.find(function(x){return x.id===tr.dataset.trip});if(t)tripModal(t);return}var wc=e.target.closest('[data-wchk]');if(wc&&byId[wc.dataset.wchk]){waslCheck(byId[wc.dataset.wchk])}});
