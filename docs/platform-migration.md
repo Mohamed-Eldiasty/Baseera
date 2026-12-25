@@ -18,7 +18,7 @@ in the unified platform shows a link that opens the same screen there.
 
 Status: **Moved** means every feature of the old screen was compared and is in the unified platform. **Counterpart** means
 the unified platform has a screen for the same job but the two have not been compared feature by feature yet.
-**Not yet** means the unified platform has no such screen.
+**Not yet** means the unified platform has no such screen. **Partly moved** means part of the old screen is in the unified platform and the rest is listed.
 
 | Old screen (`#name`) | Unified platform | Status | Still missing |
 |---|---|---|---|
@@ -28,7 +28,7 @@ the unified platform has a screen for the same job but the two have not been com
 | Geofences (`geofences`) | `geo` | Counterpart | Not compared. The old screen saves geofences in Traccar; the unified one keeps them in the browser in live mode |
 | Alerts (`alerts`) | `alerts` | Counterpart | Not compared. The old screen has customer WhatsApp settings |
 | Vehicles and engine readings (`vehicles`) | `sens` | Counterpart | Not compared |
-| Devices (`devices`) | `sens` (readings only) | Not yet | Device list with health, edit, delete, SMS setup messages, Excel export |
+| Devices (`devices`) | `devices` | Partly moved | Moved: device list, health checks, search, export (CSV, not Excel). Still missing: edit, delete, SMS setup messages, the customer column, Excel export |
 | Device and vehicle registry (`registry`) | none | Not yet | Whole screen |
 | Install a device (`onboard`) | none | Not yet | Whole screen (staff only) |
 | SIM cards (`sims`) | `sims` | Moved | The old screen's customer picker (staff) scopes the list; the unified screen shows every device the account sees. Export is CSV instead of Excel |
