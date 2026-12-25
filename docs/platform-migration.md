@@ -41,7 +41,7 @@ the unified platform has a screen for the same job but the two have not been com
 | Subscriptions and invoices (`billing`) | `billing` | Counterpart | Not compared. The unified screen still shows sample records in live mode |
 | Company accounts and service levels (`accounts`) | none | Not yet | Whole screen |
 | Regulatory readiness (`readiness`) | `ready` (named "Registration data check") | Moved | Nothing. Same report from `/api/readiness`, plus CSV export. Needs a signed-in account; the access key is not enough |
-| Support (`support`) | none | Not yet | Whole screen |
+| Support (`support`) | `support` | Partly moved | Moved: new ticket, ticket list with paging, status change, and the website requests list for Traccar administrators. Same company store (`/api/store`) and the same server-side team notice for a new ticket. Needs a signed-in account; the access key alone shows a note. In the simulation, tickets stay in that browser and reach nobody. Still missing: an administrator filing a ticket for a chosen customer (needs the customers screen first), and the old screen's fallback that sends the ticket through `/api/lead` when the company store is not set up |
 | Change log (`audit`) | `audit` | Moved | Nothing. Same log from `/api/audit` (system administrators only), with the type filter and before/after details. The simulation shows no sample entries |
 | Settings (`settings`) | `settings` | Counterpart | Not compared. The old screen holds server, APN and backup settings |
 
