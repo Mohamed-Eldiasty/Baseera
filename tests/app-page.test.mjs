@@ -149,7 +149,7 @@ test('No GPS fix is a mark beside the state with its own count and filter, not a
 });
 
 test('simulated work orders and geofences never show in live mode, and only the exact samples are cleared from older browsers (review finding 52)', () => {
-  const block = app.slice(app.indexOf('var DEF_GEO=['), app.indexOf("var plans=ls(MK('dtp-plans'))"));
+  const block = app.slice(app.indexOf('var DEF_GEO=['), app.indexOf("var plans=arr(ls(MK('dtp-plans')))"));
   const run = (source, saved) => {
     const store = new Map(Object.entries(saved).map(([k, v]) => [k, JSON.stringify(v)]));
     const ctx = { S: { source }, JSON, localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) } };
@@ -178,20 +178,20 @@ test('simulated work orders and geofences never show in live mode, and only the 
   const demo = run('demo', { 'dtp-wo': [mine] });
   assert.equal(demo.ctx.WOK(), 'dtp-demo-wo'); assert.equal(demo.ctx.geos.length, 5, 'the simulation has its sample geofences');
   assert.deepEqual(demo.store['dtp-wo'], [mine], 'the simulation never touches the real list');
-  assert.match(app, /S\.source=s;saveSet\(\);wos=ls\(WOK\(\)\)\|\|\[\];geos=loadGeo\(\);/, 'switching source reloads both lists');
+  assert.match(app, /S\.source=s;saveSet\(\);wos=arr\(ls\(WOK\(\)\)\)\|\|\[\];geos=loadGeo\(\);/, 'switching source reloads both lists');
   assert.match(app, /;S\.filter='all';S\.sel=null;/, 'and the list filter goes back to All (review finding 57)');
   assert.doesNotMatch(app, /ls\('dtp-wo',/, 'nothing writes work orders to the real key directly');
 });
 
 test("the simulation's bills, rentals, plans, inspections, trips and integrations never show in live mode (review finding 55)", () => {
-  const block = app.slice(app.indexOf('var DEF_GEO=['), app.indexOf("var plans=ls(MK('dtp-plans'))"));
+  const block = app.slice(app.indexOf('var DEF_GEO=['), app.indexOf("var plans=arr(ls(MK('dtp-plans')))"));
   const custAt = app.indexOf('var CUST=['), cust = app.slice(custAt, app.indexOf('\n', custAt));
-  const billAt = app.indexOf("// Older versions generated the simulation's six customers"), bill = app.slice(billAt, app.indexOf("var BL=ls(MK('dtp-bill'));", billAt));
+  const billAt = app.indexOf("// Older versions generated the simulation's six customers"), bill = app.slice(billAt, app.indexOf("var BL=rec(ls(MK('dtp-bill')),['cust','inv']);", billAt));
   const run = (source, saved) => {
     const store = new Map(Object.entries(saved).map(([k, v]) => [k, JSON.stringify(v)]));
     const ctx = { S: { source }, JSON, localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) } };
     vm.createContext(ctx);
-    vm.runInContext(fnOf('ls') + '\n' + block + '\n' + cust + '\n' + bill + ';this.MK=MK;', ctx);
+    vm.runInContext(fnOf('ls') + '\n' + fnOf('arr') + '\n' + fnOf('rec') + '\n' + block + '\n' + cust + '\n' + bill + ';this.MK=MK;', ctx);
     return { ctx, store: Object.fromEntries([...store].map(([k, v]) => [k, JSON.parse(v)])) };
   };
   const ctxCust = {}; vm.createContext(ctxCust); vm.runInContext(cust + ';this.CUST=CUST;', ctxCust);
@@ -211,10 +211,89 @@ test("the simulation's bills, rentals, plans, inspections, trips and integration
   assert.equal(ctx.MK('dtp-bill'), 'dtp-bill');
   const demo = run('demo', {});
   assert.equal(demo.ctx.MK('dtp-bill'), 'dtp-demo-bill'); assert.equal(demo.ctx.MK('dtp-int'), 'dtp-demo-int');
-  const rest = app.slice(0, billAt) + app.slice(app.indexOf("var BL=ls(MK('dtp-bill'));", billAt));
+  const rest = app.slice(0, billAt) + app.slice(app.indexOf("var BL=rec(ls(MK('dtp-bill')),['cust','inv']);", billAt));
   for (const k of ['plans', 'svc', 'insp', 'rent', 'bill', 'int', 'trips'])
     assert.doesNotMatch(rest, new RegExp("ls\\('dtp-" + k + "',"), 'outside the one-time clean-up, nothing writes ' + k + ' to the live key directly');
   assert.match(app, /function genRent\(\)\{if\(RT&&RT\.list\)return;if\(S\.source!=='demo'\)\{RT=\{list:\[\]\};return\}/, 'no generated rentals in live mode');
   assert.match(app, /function genBill\(\)\{if\(BL&&BL\.cust\)return;if\(S\.source!=='demo'\)\{BL=\{cust:\[\],inv:\[\]\};return\}/, 'no generated customers in live mode');
-  assert.match(app, /plans=ls\(MK\('dtp-plans'\)\);svcLog=ls\(MK\('dtp-svc'\)\)\|\|\[\];INSP=ls\(MK\('dtp-insp'\)\)\|\|\[\];TR=ls\(MK\('dtp-trips'\)\);RT=ls\(MK\('dtp-rent'\)\);BL=ls\(MK\('dtp-bill'\)\);IN=loadIN\(\);/, 'switching source reloads each list from its own key');
+  assert.match(app, /plans=arr\(ls\(MK\('dtp-plans'\)\)\);svcLog=arr\(ls\(MK\('dtp-svc'\)\)\)\|\|\[\];INSP=arr\(ls\(MK\('dtp-insp'\)\)\)\|\|\[\];TR=rec\(ls\(MK\('dtp-trips'\)\),\['list'\]\);RT=rec\(ls\(MK\('dtp-rent'\)\),\['list'\]\);BL=rec\(ls\(MK\('dtp-bill'\)\),\['cust','inv'\]\);IN=loadIN\(\);DOCX=rec\(ls\(MK\('dtp-docs'\)\)\)\|\|\{\};/, 'switching source reloads each list from its own key');
+});
+
+const lineAt = (marker, from = 0) => { const at = app.indexOf(marker, from); assert.ok(at >= 0, marker); return app.slice(at, app.indexOf('\n', at)); };
+
+test('a saved value of the wrong shape is read as empty, so no single key stops the page opening (review finding 61)', () => {
+  const ctx = { MK: k => k, ls: k => ctx.saved[k] ?? null, saved: {} };
+  vm.createContext(ctx);
+  vm.runInContext([fnOf('arr'), fnOf('rec'), fnOf('loadIN')].join('\n') + ';this.arr=arr;this.rec=rec;this.loadIN=loadIN;', ctx);
+  assert.equal(ctx.arr('x'), null); assert.equal(ctx.arr({ a: 1 }), null);
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.arr([{ id: 1 }, null, 'x', 3]))), [{ id: 1 }], 'only objects are kept from a list');
+  assert.equal(ctx.rec([1, 2], ['list']), null); assert.equal(ctx.rec('x'), null);
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.rec({ cust: 'x', inv: [{ no: 1 }, 5] }, ['cust', 'inv']))), { cust: [], inv: [{ no: 1 }] });
+  for (const bad of ['x', 7, [1], { keys: 'x', hooks: null, con: [] }]) {
+    ctx.saved = { 'dtp-int': bad };
+    const v = ctx.loadIN();
+    assert.ok(Array.isArray(v.keys) && Array.isArray(v.hooks) && v.con && !Array.isArray(v.con), JSON.stringify(bad));
+  }
+  for (const [name, marker] of [['plans', "var plans=arr(ls(MK('dtp-plans'))),wos=arr(ls(WOK()))||[],svcLog=arr(ls(MK('dtp-svc')))||[];"],
+    ['assets', "var AS=rec(ls('dtp-assets'),['add'])||"], ['fx', "var FX=rec(ls('dtp-fx'))||{}"], ['insp', "var INSP=arr(ls(MK('dtp-insp')))||[];"],
+    ['trips', "var TR=rec(ls(MK('dtp-trips')),['list']);"], ['rent', "var RT=rec(ls(MK('dtp-rent')),['list']);"], ['bill', "var BL=rec(ls(MK('dtp-bill')),['cust','inv']);"],
+    ['docs', "var DOCX=rec(ls(MK('dtp-docs')))||{};"]])
+    assert.ok(app.includes(marker), name + ' is checked for its shape when it loads');
+  const billAt = app.indexOf("(function(){try{var v=ls('dtp-bill');");
+  assert.ok(billAt > 0, 'the one-time bill clean-up runs inside try');
+});
+
+test('an old sample rental contract on a real device goes, and a real one with the same number stays (review finding 60)', () => {
+  const store = new Map();
+  const ctx = { JSON, localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) } };
+  vm.createContext(ctx);
+  vm.runInContext([fnOf('ls'), fnOf('dropSampleObj'), lineAt('var RENT_NAMES='), fnOf('isSampleRent'), lineAt("try{dropSampleObj('dtp-rent','list',isSampleRent)")].join('\n'), ctx);
+  const saved = { list: [
+    { id: 'RA-7001', unit: '1', cust: 'عبدالرحمن السالم', rate: 160 },
+    { id: 'RA-7004', unit: '2', cust: 'Modern Construction Co.', rate: 220 },
+    { id: 'RA-7002', unit: '1', cust: 'Abdulrahman Alsalem', rate: 160 },
+    { id: 'RA-7003', unit: '2', cust: 'Real Customer', rate: 160 },
+    { id: 'RA-7005', unit: '1', cust: 'هند العتيبي', rate: 300 }] };
+  store.set('dtp-rent', JSON.stringify(saved));
+  vm.runInContext([fnOf('ls'), fnOf('dropSampleObj'), lineAt('var RENT_NAMES='), fnOf('isSampleRent'), lineAt("try{dropSampleObj('dtp-rent','list',isSampleRent)")].join('\n'), ctx);
+  assert.deepEqual(JSON.parse(store.get('dtp-rent')).list.map(c => c.id), ['RA-7002', 'RA-7003', 'RA-7005'],
+    'a sample number with its own sample name and rate goes; a name on another number, another name or another rate stays');
+  assert.match(fnOf('genRent'), /names=RENT_NAMES/, 'the simulation still uses the same six names');
+});
+
+test('resetting the simulation clears only the simulation, never live work (review finding 62)', () => {
+  const line = lineAt("var rs=$('#sReset');");
+  const keys = [...line.match(/\[('dtp-[^\]]+)\]\.forEach/)[1].matchAll(/'([^']+)'/g)].map(m => m[1]);
+  assert.ok(keys.length >= 9);
+  for (const k of keys) assert.match(k, /^dtp-demo-/, k + ' belongs to the simulation');
+  for (const k of ['geo', 'plans', 'wo', 'svc', 'insp', 'rent', 'bill', 'trips', 'int']) assert.ok(keys.includes('dtp-demo-' + k), k);
+  assert.match(line, /Live data is not touched/);
+});
+
+test('the compliance and Wasl screen invents no link state or document date for a real vehicle (review finding 59)', () => {
+  const code = ['rng', 'hash', 'ymd', 'dayStart', 'docDate', 'docState', 'docOk', 'docChip', 'waslState'].map(fnOf).join('\n');
+  const make = (source, DOCX = {}) => { const ctx = { S: { source }, DOCX, TYPES: { truck: {} }, T: (a, b) => b, Date, Math, String, Number, st: () => 'online' };
+    vm.createContext(ctx); vm.runInContext(code + ';this.f={docDate,docState,docOk,docChip,waslState,dayStart};', ctx); return ctx.f; };
+  const u = { id: '1', type: 'truck' };
+  const live = make('live');
+  for (const k of ['op', 'ins', 'mvpi']) assert.equal(live.docDate(u, k), null, k);
+  assert.equal(live.waslState(u), 'none'); assert.equal(live.docState(null), 'none'); assert.equal(live.docOk(null), null);
+  assert.match(live.docChip(null), /—/);
+  const t = live.dayStart('2027-03-01');
+  assert.equal(make('live', { '1|op': t }).docDate(u, 'op'), t, 'a date a person entered shows');
+  const demo = make('demo');
+  assert.equal(typeof demo.docDate(u, 'op'), 'number'); assert.notEqual(demo.waslState(u), 'none', 'the simulation keeps its samples');
+  const w = fnOf('rWasl') + app.slice(app.indexOf('function rWasl('), app.indexOf('function waslCheck('));
+  assert.match(w, /kpi\('wasl',!live&&req\.length\?/, 'no link rate in live mode');
+  assert.match(w, /r\.dd\[d\[0\]\]==null\?'':ymd\(r\.dd\[d\[0\]\]\)/, 'the CSV leaves a missing date empty');
+  assert.match(w, /else delete DOCX\[u\.id\+'\|'\+d\[0\]\]/, 'an empty date can be saved and removes it');
+  assert.doesNotMatch(w, /أكمل جميع التواريخ/);
+  const chk = fnOf('waslCheck');
+  assert.match(chk, /S\.source!=='demo'\?\(u\.live&&u\.live\.weight/, 'in live mode the weight item comes from the live reading');
+  assert.match(chk, /ok=ck\.filter\(function\(c\)\{return c\[1\]===true\}\)/, 'an unknown item never counts as passed');
+});
+
+test('the sensor screen shows when the device last reported, not when it last had a GPS fix', () => {
+  assert.ok(app.includes("fDT(Date.parse(d.lastUpdate||d.fixTime)||0)"));
+  assert.ok(!app.includes("fDT(Date.parse(d.fixTime||d.lastUpdate)||0)"));
 });
