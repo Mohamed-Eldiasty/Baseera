@@ -170,3 +170,28 @@ test('companies and users read and save /api/tenants as the signed-in account on
   assert.equal(ctx.B.modernLink('companies'), '/#platform/live/companies');
   assert.match(doc, /\| Companies and users \(`companies`\) \| `companies` \| Moved \|/);
 });
+
+test('the registry reads and saves as the signed-in account only, keeps SIM cards for administrators, and leaves device moves in the old screen', () => {
+  const r0 = app.indexOf('var RGS='), r = app.slice(r0, app.indexOf('/* ---------- Overrides', r0));
+  assert.match(r, /srvLoad\('registry','api\/registry',full\)/);
+  assert.match(r, /fetch\('api\/registry',\{method:'POST',credentials:'same-origin'/);
+  assert.doesNotMatch(r, /x-dashboard-key|S\.key/, 'the access key is never sent');
+  assert.match(r, /rgPost\(\{op:'saveAsset',asset:asset\}\)/);
+  assert.doesNotMatch(r, /op:'(move|replace|attachSim|import|link|saveDevice|saveSim)'/, 'device moves, import and Traccar linking are not in the new screen yet');
+  assert.match(r, /concat\(admin\?\[\['sims'/, 'SIM cards only for system administrators');
+  assert.match(r, /\['super_admin','tenant_admin','fleet_manager'\]\.indexOf\(r\.role\)>=0/, 'the same vehicle editors as the server');
+  assert.match(r, /if\(S\.source==='demo'\)\{var d=rgDemo\(\)/, 'the simulation never calls the server');
+  assert.match(r, /بيانات محاكاة: السجل هنا مبني من الأسطول التجريبي/);
+  assert.match(r, /<a href="\/platform\.html#registry" target="_top"/, 'the new screen links to the old one for what is left');
+  const reg = readFileSync(new URL('../api/_registry.js', import.meta.url), 'utf8');
+  const server = reg.match(/export const STATUS_AR = \{([^}]*)\}/)[1].match(/[a-z_]+(?=:)/g);
+  assert.deepEqual(Object.keys(JSON.parse('{' + r.match(/var RGS=\{([^;]*)\};/)[1].replace(/([a-z_]+):\[/g, '"$1":[').replace(/'/g, '"') + '}')), server, 'the same device statuses as the server');
+  assert.match(app, /<section class="view" id="v-registry"><\/section>/);
+  assert.match(app, /case 'registry':rRegistry\(full\);break;/);
+  assert.match(app, /var still=\['ready','audit','support','companies','registry',/);
+  assert.equal((app.match(/\['registry','سجل الأجهزة والمركبات','Device and vehicle registry'\]/g) || []).length, 2);
+  const ctx = { B: { demo: false } }; vm.createContext(ctx);
+  vm.runInContext(legacy.slice(legacy.indexOf('  const MODERN = {'), legacy.indexOf('  function modernNote(')), ctx);
+  assert.equal(ctx.B.modernLink('registry'), '/#platform/live/registry');
+  assert.match(doc, /\| Device and vehicle registry \(`registry`\) \| `registry` \| Partly moved \|/);
+});

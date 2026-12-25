@@ -29,7 +29,7 @@ the unified platform has a screen for the same job but the two have not been com
 | Alerts (`alerts`) | `alerts` | Counterpart | Not compared. The old screen has customer WhatsApp settings |
 | Vehicles and engine readings (`vehicles`) | `sens` | Counterpart | Not compared |
 | Devices (`devices`) | `devices` | Partly moved | Moved: device list, health checks, search, export (CSV, not Excel). Still missing: edit, delete, SMS setup messages, the customer column, Excel export |
-| Device and vehicle registry (`registry`) | none | Not yet | Whole screen |
+| Device and vehicle registry (`registry`) | `registry` | Partly moved | Moved: the devices, vehicles and equipment, and SIM cards lists from `/api/registry` (SIM cards for system administrators only, as before), adding and editing a vehicle or equipment, and CSV export of the devices list. Needs a signed-in account; the access key alone shows a note. The simulation builds the registry from the demo fleet. Still missing: device status changes (including the Traccar archive when a device leaves a company), swapping a device, attaching a SIM, importing devices from Excel or CSV, linking to Traccar by IMEI, and Excel export; the new screen links to the old one for these |
 | Install a device (`onboard`) | none | Not yet | Whole screen (staff only) |
 | SIM cards (`sims`) | `sims` | Moved | The old screen's customer picker (staff) scopes the list; the unified screen shows every device the account sees. Export is CSV instead of Excel |
 | Heavy equipment (`equipment`) | `equip` | Counterpart | Not compared |
