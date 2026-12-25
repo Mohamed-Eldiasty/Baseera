@@ -431,6 +431,7 @@ table.cmp td:nth-child(3){color:var(--mut)}
     <div class="note"><span class="ar">النسخة التجريبية تعرض بيانات محاكاة. التتبع المباشر يتطلب تشغيل الخادم وإدخال مفتاح الدخول من الإعدادات.</span><span class="en">The demo shows simulated data. Live mode requires the server running and an access key in Settings.</span></div>
     <div class="frame">
       <div class="bar"><i style="background:#ef4444"></i><i style="background:#f59e0b"></i><i style="background:#22c55e"></i><span id="p-title" style="margin-inline-start:8px">بصيرة · المنصة</span></div>
+      <div class="note" id="p-nostore" role="alert" hidden><span class="ar">المتصفح يمنع حفظ البيانات لهذا الموقع، فلا يمكن التبديل بين النسخة التجريبية والتتبع المباشر. اسمح بملفات تعريف الارتباط والتخزين لهذا الموقع ثم أعد المحاولة.</span><span class="en">This browser blocks storage for this site, so the platform can't switch between the demo and live tracking. Allow cookies and site data for this site, then try again.</span></div>
       <iframe id="p-frame" title="منصة بصيرة" allow="fullscreen; clipboard-write" allowfullscreen></iframe>
     </div>
   </div></section>
@@ -768,17 +769,22 @@ table.cmp td:nth-child(3){color:var(--mut)}
   /* ===== Embedded platform: /app.html, loaded the first time the platform tab opens ===== */
   /* want: the mode this page asked the platform for, until the platform shows it. The platform reloads itself (sign-in, switching
      mode), so every load is checked, not only the first (review finding 64); a mode picked inside the platform is left alone. */
-  var pSub="fleet",pLoaded=false,want=null;
-  function applySub(){var a=frameApi();if(!a||!want)return;if(a.source&&a.source()===want){want=null;return}a.setSource(want);if(!a.source)want=null;}
+  /* asked: the platform was already asked once for want and reloaded without it. That happens when the browser blocks storage, where
+     the mode can't be kept across the reload: ask once per click, then stop and say so instead of reloading forever (review finding 68). */
+  var pSub="fleet",pLoaded=false,want=null,asked=false;
+  function applySub(){var a=frameApi();if(!a||!want)return;if(a.source&&a.source()===want){want=null;asked=false;noStore(false);return}
+    if(asked){var shown=a.source?a.source():null;want=null;asked=false;noStore(true);if(shown)markSub(shown==="live"?"live":"fleet");return}
+    asked=true;a.setSource(want);if(!a.source){want=null;asked=false}}
+  function noStore(on){var n=$("#p-nostore");if(n)n.hidden=!on}
+  function markSub(sub){pSub=sub;$$(".subtab").forEach(function(t){t.classList.toggle("on",t.dataset.p===pSub);t.setAttribute("aria-selected",t.dataset.p===pSub)});
+    $("#p-title").textContent=pSub==="live"?"بصيرة · التتبع المباشر":"بصيرة · المنصة"}
   /* view: a screen of the platform to open, from a link like #platform/live/sims (old platform links point here). */
   var PV=/^[a-z]{2,12}$/;
   function setPlatform(sub,view){
-    pSub=sub==="live"?"live":"fleet";
     if(view&&!PV.test(view))view=null;
-    $$(".subtab").forEach(function(t){t.classList.toggle("on",t.dataset.p===pSub);t.setAttribute("aria-selected",t.dataset.p===pSub)});
-    $("#p-title").textContent=pSub==="live"?"بصيرة · التتبع المباشر":"بصيرة · المنصة";
+    markSub(sub==="live"?"live":"fleet");
     var fr=$("#p-frame");
-    want=pSub==="live"?"live":"demo";
+    want=pSub==="live"?"live":"demo";asked=false;noStore(false);
     if(!pLoaded){pLoaded=true;fr.addEventListener("load",applySub);fr.src="/app.html"+(view?"#"+view:"");}
     else{var a=frameApi();if(view&&a&&a.go)a.go(view);applySub()}  /* the screen first: switching mode reloads the platform on its current screen */
   }
