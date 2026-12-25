@@ -264,7 +264,7 @@ test('simulated work orders and geofences never show in live mode, and only the 
     const store = new Map(Object.entries(saved).map(([k, v]) => [k, JSON.stringify(v)]));
     const ctx = { S: { source }, PAGE_OWNER: 'staff', JSON, localStorage: { get length() { return store.size; }, key: i => [...store.keys()][i] ?? null, getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) } };
     vm.createContext(ctx);
-    vm.runInContext(fnOf('lsKey') + '\n' + fnOf('ls') + '\n' + block + ";this.geos=geos;this.WOK=WOK;", ctx);
+    vm.runInContext(fnOf('lsKey') + '\n' + fnOf('ls') + '\n' + fnOf('arr') + '\n' + block + ";this.geos=geos;this.WOK=WOK;", ctx);
     return { ctx, store: Object.fromEntries([...store].map(([k, v]) => [k, JSON.parse(v)])) };
   };
   const sample = [
@@ -335,7 +335,7 @@ test("the simulation's bills, rentals, plans, inspections, trips and integration
     assert.doesNotMatch(rest, new RegExp("ls\\('dtp-" + k + "',"), 'outside the one-time clean-up, nothing writes ' + k + ' to the live key directly');
   assert.match(app, /function genRent\(\)\{if\(RT&&RT\.list\)return;if\(S\.source!=='demo'\)\{RT=\{list:\[\]\};return\}/, 'no generated rentals in live mode');
   assert.match(app, /function genBill\(\)\{if\(BL&&BL\.cust\)return;if\(S\.source!=='demo'\)\{BL=\{cust:\[\],inv:\[\]\};return\}/, 'no generated customers in live mode');
-  assert.match(app, /plans=arr\(ls\(MK\('dtp-plans'\)\)\);svcLog=arr\(ls\(MK\('dtp-svc'\)\)\)\|\|\[\];INSP=arr\(ls\(MK\('dtp-insp'\)\)\)\|\|\[\];TR=rec\(ls\(MK\('dtp-trips'\)\),\['list'\]\);RT=rec\(ls\(MK\('dtp-rent'\)\),\['list'\]\);BL=rec\(ls\(MK\('dtp-bill'\)\),\['cust','inv'\]\);IN=loadIN\(\);DOCX=rec\(ls\(MK\('dtp-docs'\)\)\)\|\|\{\};/, 'switching source reloads each list from its own key');
+  assert.match(app, /plans=arr\(ls\(MK\('dtp-plans'\)\)\);svcLog=arr\(ls\(MK\('dtp-svc'\)\)\)\|\|\[\];INSP=loadInsp\(\);TR=rec\(ls\(MK\('dtp-trips'\)\),\['list'\]\);RT=rec\(ls\(MK\('dtp-rent'\)\),\['list'\]\);BL=rec\(ls\(MK\('dtp-bill'\)\),\['cust','inv'\]\);IN=loadIN\(\);DOCX=rec\(ls\(MK\('dtp-docs'\)\)\)\|\|\{\};/, 'switching source reloads each list from its own key');
 });
 
 const lineAt = (marker, from = 0) => { const at = app.indexOf(marker, from); assert.ok(at >= 0, marker); return app.slice(at, app.indexOf('\n', at)); };
@@ -354,7 +354,7 @@ test('a saved value of the wrong shape is read as empty, so no single key stops 
     assert.ok(Array.isArray(v.keys) && Array.isArray(v.hooks) && v.con && !Array.isArray(v.con), JSON.stringify(bad));
   }
   for (const [name, marker] of [['plans', "var plans=arr(ls(MK('dtp-plans'))),wos=arr(ls(WOK()))||[],svcLog=arr(ls(MK('dtp-svc')))||[];"],
-    ['assets', "var AS=rec(ls('dtp-assets'),['add'])||"], ['fx', "var FX=rec(ls('dtp-fx'))||{}"], ['insp', "var INSP=arr(ls(MK('dtp-insp')))||[];"],
+    ['assets', "var AS=rec(ls('dtp-assets'),['add'])||"], ['fx', "var FX=rec(ls('dtp-fx'))||{}"], ['insp', "function loadInsp(){return (arr(ls(MK('dtp-insp')))||[]).filter(function(x){return Array.isArray(x.fails)})}"],
     ['trips', "var TR=rec(ls(MK('dtp-trips')),['list']);"], ['rent', "var RT=rec(ls(MK('dtp-rent')),['list']);"], ['bill', "var BL=rec(ls(MK('dtp-bill')),['cust','inv']);"],
     ['docs', "var DOCX=rec(ls(MK('dtp-docs')))||{};"]])
     assert.ok(app.includes(marker), name + ' is checked for its shape when it loads');

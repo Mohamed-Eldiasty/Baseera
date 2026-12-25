@@ -1153,11 +1153,14 @@ var UDEF=[
 
 /* ---------- State ---------- */
 var units=[],byId={},events=[],evSeq=0,maps={},mk={},trailL={};
-var R=Object.assign({
+var R={
  overLight:{on:true,v:120},overTruck:{on:true,v:90},overHeavy:{on:true,v:30},
  idle:{on:true,v:10},harsh:{on:true},drain:{on:true,v:20},lowfuel:{on:true,v:15},
  power:{on:true},geo:{on:true},sos:{on:true},offline:{on:true,v:30},maint:{on:true}
-},ls('dtp-rules')||{});
+};
+// A saved rule is used only where it has the shape of the default it replaces, so a broken backup file can't stop the page (review finding 61).
+(function(){var x=ls('dtp-rules');if(!x||typeof x!=='object'||Array.isArray(x))return;Object.keys(R).forEach(function(k){var v=x[k],d=R[k];
+ if(v&&typeof v==='object'&&!Array.isArray(v)){R[k]={on:v.on!==false};if('v' in d)R[k].v=typeof v.v==='number'&&isFinite(v.v)?v.v:d.v}})})();
 function saveRules(){ls('dtp-rules',R)}
 var DEF_GEO=[
  {id:'g1',name:'مستودع الدمام',kind:'c',lat:26.392,lon:50.08,r:1500,ain:true,aout:true},
@@ -1188,7 +1191,9 @@ function dropSampleObj(k,listKey,isSample){rawKeys(k).forEach(function(key){var 
 ['dtp-plans','dtp-svc','dtp-insp'].forEach(function(k){dropSamples(k,function(x){return !!x&&demoUnit(x.unit)})});
 dropSampleObj('dtp-rent','list',function(x){return !!x&&demoUnit(x.unit)});
 dropSampleObj('dtp-trips','list',function(x){return !!x&&demoUnit(x.unit)});
-function loadGeo(){return ls(GEOK())||(S.source==='demo'?DEF_GEO.slice():[])}
+// Saved geofences: only well-formed circles and polygons are kept, so a broken value can't stop the map (review finding 61).
+function okGeo(g){return g.kind==='c'?isFinite(g.lat)&&isFinite(g.lon)&&isFinite(g.r):Array.isArray(g.pts)&&g.pts.length>2&&g.pts.every(function(p){return Array.isArray(p)&&isFinite(p[0])&&isFinite(p[1])})}
+function loadGeo(){var v=ls(GEOK());if(v==null)return S.source==='demo'?DEF_GEO.slice():[];return (arr(v)||[]).filter(okGeo)}
 var geos=loadGeo();
 function saveGeo(){ls(GEOK(),geos)}
 var plans=arr(ls(MK('dtp-plans'))),wos=arr(ls(WOK()))||[],svcLog=arr(ls(MK('dtp-svc')))||[];
@@ -1910,7 +1915,8 @@ function rEquip(){
 
 /* ---------- Digital inspections ---------- */
 var CHECK=[['الإطارات والجنزير','Tyres and tracks'],['تسريب زيت أو وقود','Oil or fuel leaks'],['الفرامل','Brakes'],['الأنوار والمنبه','Lights and horn'],['طفاية الحريق','Fire extinguisher'],['حزام الأمان','Seat belt'],['مستوى الزيت وسائل التبريد','Oil and coolant level'],['الزجاج والمرايا','Glass and mirrors'],['حقيبة الإسعافات','First-aid kit'],['المثلث العاكس','Warning triangle']];
-var INSP=arr(ls(MK('dtp-insp')))||[];
+function loadInsp(){return (arr(ls(MK('dtp-insp')))||[]).filter(function(x){return Array.isArray(x.fails)})}
+var INSP=loadInsp();
 function rInsp(){
  var today=ymd(Date.now()),done=INSP.filter(function(x){return ymd(x.t)===today}),failed=done.filter(function(x){return x.fails.length}).length,seen={};done.forEach(function(x){seen[x.unit]=1});
  var pending=units.filter(function(u){return (u.state||'active')==='active'&&!seen[u.id]}).length;
@@ -2144,14 +2150,20 @@ function demoRepTrack(type,R0,us){var rows=[],H,tot=null,ids={};us.forEach(funct
 /* A Traccar report for these devices (review finding 63). The staff key reads it through /api/fleet; a customer signed in
    with an account reads it through /api/traccar with their own session, where Traccar answers for their vehicles only and
    a suspended company is refused, as the old platform does. */
-function repGet(action,base){if(S.useKey)return api(Object.assign({action:action},base));
+// Traccar report requests take at most 50 devices each (api/fleet.js MAX_DEVICES), so a larger fleet is asked in groups of 50,
+// three at a time, and the answers joined in order, like B.apiMany in the old platform (review finding 67).
+function repGet(action,base){var ids=String(base.deviceId).split(','),parts=[];for(var i=0;i<ids.length;i+=50)parts.push(ids.slice(i,i+50).join(','));
+ if(parts.length<2)return repGet1(action,base);var out=new Array(parts.length),next=0;
+ function run(){var k=next++;if(k>=parts.length)return Promise.resolve();return repGet1(action,Object.assign({},base,{deviceId:parts[k]})).then(function(a){out[k]=a;return run()})}
+ return Promise.all([run(),run(),run()]).then(function(){return [].concat.apply([],out)})}
+function repGet1(action,base){if(S.useKey)return api(Object.assign({action:action},base));
  var q=new URLSearchParams();String(base.deviceId).split(',').forEach(function(id){q.append('deviceId',id)});q.set('from',base.from);q.set('to',base.to);if(base.eventType)q.set('type',base.eventType);
  return fetch('api/traccar?p='+encodeURIComponent('/reports/'+action)+'&'+q.toString(),{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}}).then(function(r){
   return r.json().catch(function(){return null}).then(function(j){
    if(r.status===401)throw new Error(T('انتهت جلسة الدخول. سجّل الدخول مرة أخرى من الإعدادات','Your session has ended. Sign in again in Settings'));
    if(!r.ok||!Array.isArray(j))throw new Error(j&&j.error?String(j.error):T('تعذر تحميل التقرير','Could not load the report')+' ('+r.status+')');return j})},
   function(){throw new Error(T('تعذر الوصول للخادم. تحقق من الاتصال بالإنترنت','Server unreachable. Check the internet connection'))})}
-function liveRep(type,R0,us){var ids=us.map(function(u){return u.devId}).filter(Boolean).slice(0,50).join(',');if(!ids)return Promise.reject(new Error(T('لا توجد أجهزة','No devices')));
+function liveRep(type,R0,us){var ids=us.map(function(u){return u.devId}).filter(Boolean).join(',');if(!ids)return Promise.reject(new Error(T('لا توجد أجهزة','No devices')));
  var base={deviceId:ids,from:new Date(R0.from).toISOString(),to:new Date(Math.min(R0.to,Date.now())).toISOString()},kn=1.852,nm=function(id){var u=byId['L'+id];return u?u.name:'#'+id};
  if(type==='summary'||type==='util'||type==='fuel')return repGet('summary',base).then(function(a){var H,rows=[];
   if(type==='summary'){H=[T('المركبة','Unit'),T('المسافة (كم)','Distance (km)'),T('ساعات المحرك','Engine h'),T('أقصى سرعة','Max speed'),T('متوسط السرعة','Avg speed'),T('الوقود المستهلك','Spent fuel')];a.forEach(function(r){rows.push([r.deviceName||nm(r.deviceId),num((r.distance||0)/1000,1),num((r.engineHours||0)/3600000,1),num((r.maxSpeed||0)*kn),num((r.averageSpeed||0)*kn),r.spentFuel==null?'—':num(r.spentFuel,1)])})}
@@ -2173,7 +2185,7 @@ function csv(name,H,rows){var q=function(v){v=v==null?'':String(v);return /[",\n
 /* ---------- Settings ---------- */
 /* The account part of Settings: signed in, or a sign-in form. The password is sent once to the server and never kept here. */
 function acctBox(){
- if(S.via==='session')return '<div class="card" style="padding:10px 12px;margin-bottom:12px"><div class="row" style="justify-content:space-between"><div><b>'+T('مسجّل الدخول','Signed in')+'</b><div class="small muted">'+esc(S.user?(S.user.name||S.user.email):'')+(S.user&&S.user.name&&S.user.email?' · '+esc(S.user.email):'')+'</div><div class="small muted">'+T('تظهر مركبات شركتك فقط.','Only your company\'s vehicles are shown.')+'</div></div><button class="btn" type="button" id="sAcctOut">'+T('تسجيل خروج','Sign out')+'</button></div></div>';
+ if(S.via==='session')return '<div class="card" style="padding:10px 12px;margin-bottom:12px"><div class="row" style="justify-content:space-between"><div><b>'+T('مسجّل الدخول','Signed in')+'</b><div class="small muted">'+esc(S.user?(S.user.name||S.user.email):'')+(S.user&&S.user.name&&S.user.email?' · '+esc(S.user.email):'')+'</div><div class="small muted">'+(S.user&&S.user.admin?T('حساب إدارة المنصة: تظهر كل المركبات.','Platform administrator account: all vehicles are shown.'):T('تظهر مركبات شركتك فقط.','Only your company\'s vehicles are shown.'))+'</div></div><button class="btn" type="button" id="sAcctOut">'+T('تسجيل خروج','Sign out')+'</button></div></div>';
  return '<form id="sAcct" style="margin-bottom:12px"><div class="small muted" style="margin-bottom:8px">'+T('سجّل الدخول بحساب بصيرة لتظهر مركبات شركتك.','Sign in with your Baseera account to see your company\'s vehicles.')+'</div><label class="f" style="margin-bottom:8px">'+T('البريد الإلكتروني','Email')+'<input type="email" id="sEmail" required autocomplete="username"></label><label class="f" style="margin-bottom:8px">'+T('كلمة المرور','Password')+'<input type="password" id="sPass" required autocomplete="current-password"></label><div class="row"><button class="btn p" type="submit">'+ic('power')+T('دخول','Sign in')+'</button></div><div class="small" id="sAcctMsg" aria-live="polite" style="margin-top:6px;color:var(--crit)"></div></form>'}
 function rSettings(){
  var h='<div class="grid g2">';
@@ -2205,7 +2217,7 @@ function rSettings(){
 var liveTimer=null;
 function restartLive(){if(liveTimer){clearInterval(liveTimer);liveTimer=null}if(S.source==='live')liveTimer=setInterval(liveRefresh,S.refresh*1000)}
 function clearMap(){Object.keys(mk).forEach(function(k){if(maps.live)maps.live.removeLayer(mk[k])});mk={};Object.keys(trailL).forEach(function(k){if(maps.live)maps.live.removeLayer(trailL[k])});trailL={}}
-function setSource(s){if(s===S.source){if(S.view==='settings')rSettings();return}S.source=s;saveSet();newGen();wos=arr(ls(WOK()))||[];geos=loadGeo();plans=arr(ls(MK('dtp-plans')));svcLog=arr(ls(MK('dtp-svc')))||[];INSP=arr(ls(MK('dtp-insp')))||[];TR=rec(ls(MK('dtp-trips')),['list']);RT=rec(ls(MK('dtp-rent')),['list']);BL=rec(ls(MK('dtp-bill')),['cust','inv']);IN=loadIN();DOCX=rec(ls(MK('dtp-docs')))||{};S.filter='all';try{location.reload();return}catch(e){}S.sel=null;S.follow=false;clearMap();rpStop();rp.pts=[];trCache={};
+function setSource(s){if(s===S.source){if(S.view==='settings')rSettings();return}S.source=s;saveSet();newGen();wos=arr(ls(WOK()))||[];geos=loadGeo();plans=arr(ls(MK('dtp-plans')));svcLog=arr(ls(MK('dtp-svc')))||[];INSP=loadInsp();TR=rec(ls(MK('dtp-trips')),['list']);RT=rec(ls(MK('dtp-rent')),['list']);BL=rec(ls(MK('dtp-bill')),['cust','inv']);IN=loadIN();DOCX=rec(ls(MK('dtp-docs')))||{};S.filter='all';try{location.reload();return}catch(e){}S.sel=null;S.follow=false;clearMap();rpStop();rp.pts=[];trCache={};
  if(s==='demo'){S.conn='idle';buildDemo();restartLive()}else{units=[];byId={};events=[];S.conn='idle';restartLive();liveRefresh()}
  if(S.view==='settings')rSettings();else render(S.view,true);badges();badgeSrc()}
 
@@ -2626,6 +2638,8 @@ function waslCheck(u){var w=waslState(u),fresh=Date.now()-u.last<3600000,ck=[[T(
 
 /* ---------- Rental ---------- */
 var RENT_NAMES=[['عبدالرحمن السالم','Abdulrahman Alsalem'],['نورة القحطاني','Noura Alqahtani'],['فيصل الدوسري','Faisal Aldossary'],['شركة البناء الحديث','Modern Construction Co.'],['هند العتيبي','Hind Alotaibi'],['مؤسسة الريادة','Al Reyada Est.']];
+// A new contract takes the highest number in use plus one, so a number freed by a removed contract is never given twice (review finding 69).
+function nextRa(){return 'RA-'+(RT.list.reduce(function(a,c){var k=parseInt(String(c&&c.id).replace(/\D/g,''),10);return Math.max(a,isFinite(k)?k:0)},7000)+1)}
 // Older versions made sample contracts RA-7001..7006 on real pickups too (review finding 60). Only a contract with the sample's number, its matching sample name and a sample rate goes.
 function isSampleRent(c){var i=/^RA-700([1-6])$/.exec(c&&c.id||''),n=i&&RENT_NAMES[+i[1]-1];return !!n&&(c.cust===n[0]||c.cust===n[1])&&(c.rate===160||c.rate===220)}
 try{dropSampleObj('dtp-rent','list',isSampleRent)}catch(e){}
@@ -2644,7 +2658,7 @@ function rRental(){genRent();var fleet=units.filter(function(u){return u.type===
  $('#rNew').onclick=function(){var av=fleet.filter(function(u){return !busy[u.id]});if(!av.length){toast(T('لا توجد مركبات متاحة','No vehicles available'),'warn');return}
   formBox(T('حجز تأجير جديد','New rental booking'),'<div class="fgrid"><label class="f">'+T('اسم المستأجر *','Renter name *')+'<input type="text" id="rnN" maxlength="50"></label><label class="f">'+T('رقم الهوية / الإقامة *','National ID / Iqama *')+'<input type="text" id="rnI" maxlength="10" inputmode="numeric"></label><label class="f">'+T('المركبة','Vehicle')+'<select id="rnU">'+av.map(function(u){return '<option value="'+u.id+'">'+esc(u.name)+' · '+esc(TN(u))+'</option>'}).join('')+'</select></label><label class="f">'+T('اليومية (ر.س)','Daily rate (SAR)')+'<input type="number" id="rnR" min="50" max="5000" value="180"></label><label class="f">'+T('من','From')+'<input type="date" id="rnF" value="'+ymd(Date.now())+'"></label><label class="f">'+T('إلى','To')+'<input type="date" id="rnT" value="'+ymd(Date.now()+2*86400000)+'"></label></div>',function(){
    var n=$('#rnN').value.trim(),idn=$('#rnI').value.trim(),f=$('#rnF').value,to=$('#rnT').value;if(!n)return T('أدخل اسم المستأجر','Enter renter name');if(!/^[12]\d{9}$/.test(idn))return T('رقم الهوية 10 أرقام ويبدأ بـ 1 أو 2','ID must be 10 digits starting with 1 or 2');if(!f||!to||dayStart(to)<=dayStart(f))return T('تاريخ النهاية يجب أن يكون بعد البداية','End date must be after start');
-   var u=byId[$('#rnU').value];RT.list.push({id:'RA-'+(7001+RT.list.length),unit:u.id,cust:n.slice(0,50),idn:idn,from:dayStart(f)+9*3600000,to:dayStart(to)+9*3600000,rate:Math.round(clamp($('#rnR').value,50,5000)),kmOut:Math.round(u.odo||0),fuelOut:Math.round(u.fuel||0),status:'reserved'});ls(MK('dtp-rent'),RT);toast(T('تم الحجز','Booked'),'ok');rRental()})};
+   var u=byId[$('#rnU').value];RT.list.push({id:nextRa(),unit:u.id,cust:n.slice(0,50),idn:idn,from:dayStart(f)+9*3600000,to:dayStart(to)+9*3600000,rate:Math.round(clamp($('#rnR').value,50,5000)),kmOut:Math.round(u.odo||0),fuelOut:Math.round(u.fuel||0),status:'reserved'});ls(MK('dtp-rent'),RT);toast(T('تم الحجز','Booked'),'ok');rRental()})};
  $$('[data-rout]').forEach(function(b){b.onclick=function(){var c=RT.list.find(function(x){return x.id===b.dataset.rout}),u=byId[c.unit];c.status='active';c.from=Date.now();c.kmOut=Math.round(u.odo||0);c.fuelOut=Math.round(u.fuel||0);ls(MK('dtp-rent'),RT);toast(T('تم تسليم المركبة','Vehicle handed over'),'ok');rRental()}});
  $$('[data-rin]').forEach(function(b){b.onclick=function(){var c=RT.list.find(function(x){return x.id===b.dataset.rin}),u=byId[c.unit];
   formBox(T('استلام المركبة · ','Check-in · ')+c.id,'<div class="fgrid"><label class="f">'+T('العداد عند الاستلام (كم)','Odometer at return (km)')+'<input type="number" id="ciK" min="'+c.kmOut+'" value="'+Math.round(Math.max(c.kmOut,u.odo||c.kmOut))+'"></label><label class="f">'+T('الوقود عند الاستلام %','Fuel at return %')+'<input type="number" id="ciF" min="0" max="100" value="'+Math.round(u.fuel||50)+'"></label></div><div id="ciOut" class="kv" style="margin-top:10px"></div><div class="small muted" style="margin-top:6px">'+T('حد 300 كم/يوم، الزيادة 0.5 ر.س/كم، فرق الوقود بسعر اللتر +20% خدمة، ضريبة 15%.','300 km/day allowance, 0.5 SAR/km extra, fuel difference at price +20% service, 15% VAT.')+'</div>',function(){var k=+$('#ciK').value,f=+$('#ciF').value;if(!(k>=c.kmOut))return T('العداد أقل من قراءة التسليم','Odometer below handover reading');if(!(f>=0&&f<=100))return T('الوقود بين 0 و 100','Fuel must be 0–100');c.kmIn=Math.round(k);c.fuelIn=Math.round(f);c.to=Math.max(c.to,Date.now());c.status='closed';ls(MK('dtp-rent'),RT);toast(T('تم إغلاق العقد','Contract closed'),'ok');rRental()});
