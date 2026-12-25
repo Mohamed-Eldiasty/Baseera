@@ -1916,12 +1916,94 @@ var LSN={moving:['يتحرك','Moving','st-moving'],stopped:['متوقف','Stopp
 function yn(v,a,b){return v==null?'—':(v?a:b)}
 function rawList(a){var k=Object.keys(a||{}).sort();return k.length?'<details><summary>'+T('كل القراءات الخام','All raw readings')+' ('+k.length+')</summary><div class="small" style="direction:ltr;text-align:left;max-width:420px;white-space:normal">'+k.map(function(x){var v=a[x];return '<code>'+esc(x)+'</code>: '+esc(typeof v==='object'?JSON.stringify(v):v)}).join(' · ')+'</div></details>':'—'}
 /* Weight only from a calibration a person saved (api/_calibration.js). Anything else shows "Calibration Required"; never a guess from io9. */
+/* Why a saved calibration cannot be used, as api/_calibration.js says it (review finding 46). */
+var CALP={'the device IMEI changed: calibrate again':['تغيّر رقم IMEI للجهاز، أعد المعايرة','The device IMEI changed: calibrate again'],
+ 'the device was renamed: calibrate again':['تغيّر اسم الجهاز في Traccar، أعد المعايرة','The device was renamed in Traccar: calibrate again'],
+ 'saved without the device identity: calibrate again':['حُفظت قبل تسجيل هوية الجهاز، أعد المعايرة','Saved without the device identity: calibrate again']};
+function calProblem(p){var x=CALP[p];return x?T(x[0],x[1]):T('المعايرة المحفوظة غير صالحة','The saved calibration cannot be used')}
 function liveWeight(w){
- if(!w||w.status==='calibration_required'||w.status==='unavailable')return '<span class="chip sv-warn">'+T('تحتاج معايرة','Calibration Required')+'</span>';
+ if(!w||w.status==='calibration_required'||w.status==='unavailable')return '<span class="chip sv-warn">'+T('تحتاج معايرة','Calibration Required')+'</span>'+(w&&w.problem?'<div class="small muted">'+esc(calProblem(w.problem))+'</div>':'');
  if(w.status==='no_reading')return '<span class="small muted">'+T('لا توجد قراءة','No reading')+'</span>';
- if(w.status==='out_of_range')return '<span class="chip sv-warn">'+T('قراءة خارج المدى','Reading out of range')+'</span>';
- var t='<bdi dir="ltr">'+num(w.netKg/1000,2)+' t</bdi>';
- return t+(w.grossKg!=null?'<div class="small muted">'+T('إجمالي ','Gross ')+'<bdi dir="ltr">'+num(w.grossKg/1000,2)+' t</bdi></div>':'')+(w.overload?' <span class="chip sv-crit">'+T('حمولة زائدة','Overload')+'</span>':'')}
+ var g=w.grossKg!=null?'<div class="small muted">'+T('إجمالي ','Gross ')+'<bdi dir="ltr">'+num(w.grossKg/1000,2)+' t</bdi></div>':'';
+ /* An old reading keeps its numbers for reference, greyed, and raises no alert (finding 46). */
+ if(w.status==='old_reading')return '<span class="muted"><bdi dir="ltr">'+num(w.netKg/1000,2)+' t</bdi></span> <span class="chip st-offline" title="'+esc(fDT(Date.parse(w.readAt)||0))+'">'+T('قراءة قديمة','Old reading')+'</span>'+g;
+ /* Far above the calibrated span on a vehicle with a limit is past the limit (finding 45). */
+ if(w.status==='out_of_range')return w.above&&w.overload?'<span class="chip sv-crit">'+T('حمولة زائدة','Overload')+'</span><div class="small muted">'+T('القراءة فوق مدى المعايرة','Reading above the calibrated range')+'</div>':'<span class="chip sv-warn">'+T('قراءة خارج المدى','Reading out of range')+'</span>';
+ return '<bdi dir="ltr">'+num(w.netKg/1000,2)+' t</bdi>'+g+(w.overload?' <span class="chip sv-crit">'+T('حمولة زائدة','Overload')+'</span>':'')}
+
+/* ---------- Weight calibration entry (review findings 42 to 46) ----------
+   A person enters two readings of the vehicle's own io9 sensor (empty, and with a known load from a weighbridge ticket).
+   The server (api/store.js, api/_calibration.js) applies the same rules and keeps every record; a saved one is never
+   changed, only cancelled with a reason. Nothing here works out a weight: the vehicles route does, from the saved record. */
+var CAL_MIN_SPAN=100,CAL_MIN_KG=500,CAL_MAX_KG=200000,CAL_NOISE=5;
+var CALF=[['emptyRaw','القراءة والصندوق فارغ (مللي فولت)','Reading with the body empty (mV)'],['loadedRaw','القراءة مع الحمولة المعروفة (مللي فولت)','Reading with the known load (mV)'],
+ ['knownLoadKg','الحمولة المعروفة من تذكرة الميزان (كجم)','Known load from the weighbridge ticket (kg)'],['tareKg','وزن المركبة فارغة (كجم)','Empty vehicle weight (kg)'],
+ ['maxPayloadKg','أقصى حمولة (كجم)','Maximum payload (kg)'],['maxGrossKg','أقصى وزن إجمالي (كجم)','Maximum gross weight (kg)']];
+function calName(k){var f=CALF.find(function(x){return x[0]===k});return f?T(f[1],f[2]):k}
+/* A typed figure: Arabic digits and thousands separators are read; anything else is an error by the field's name (finding 44). */
+function calNum(v){v=String(v==null?'':v).replace(/[\u0660-\u0669]/g,function(c){return c.charCodeAt(0)-0x660}).replace(/[\u06F0-\u06F9]/g,function(c){return c.charCodeAt(0)-0x6F0}).replace(/[\s,\u066C]/g,'').replace(/\u066B/g,'.');
+ if(v==='')return null;return /^\d+(\.\d+)?$/.test(v)?Number(v):NaN}
+/* The same rules as problemOf in api/_calibration.js, in the person's language. Returns the first problem or ''. */
+function calCheck(c){
+ for(var i=0;i<CALF.length;i++){var k=CALF[i][0];if(c[k]!==c[k])return calName(k)+': '+T('ليس رقمًا','not a number')}
+ if(!c.date)return T('أدخل تاريخ المعايرة','Enter the calibration date');
+ if(Date.parse(c.date)>Date.now()+5*60000)return T('تاريخ المعايرة لا يكون بعد الآن','The calibration date cannot be later than now');
+ if(c.emptyRaw==null||c.loadedRaw==null)return T('أدخل القراءتين','Enter both readings');
+ if(c.emptyRaw>65535||c.loadedRaw>65535)return T('القراءة خارج مدى المدخل التناظري','A reading is outside the analog input range');
+ if(Math.abs(c.loadedRaw-c.emptyRaw)<CAL_MIN_SPAN)return T('الفرق بين القراءتين يجب ألا يقل عن ','The two readings must be at least ')+CAL_MIN_SPAN+T(' مللي فولت',' mV apart');
+ if(c.knownLoadKg==null)return T('أدخل الحمولة المعروفة','Enter the known load');
+ if(c.knownLoadKg<CAL_MIN_KG)return T('الحمولة المعروفة بالكيلوجرام ولا تقل عن ','The known load is in kg and at least ')+CAL_MIN_KG+T(' كجم',' kg');
+ for(var j=2;j<CALF.length;j++){var n=CALF[j][0];if(c[n]!=null&&!(c[n]>0))return calName(n)+': '+T('يجب أن يكون أكبر من صفر','must be above zero');if(c[n]!=null&&c[n]>CAL_MAX_KG)return calName(n)+': '+T('أكبر من الحد المعقول','larger than any road vehicle')}
+ if(c.maxGrossKg!=null&&c.tareKg==null)return T('أقصى وزن إجمالي يحتاج وزن المركبة فارغة','The maximum gross weight needs the empty vehicle weight');
+ if(c.maxGrossKg!=null&&c.maxGrossKg<=c.tareKg)return T('أقصى وزن إجمالي يجب أن يكون أكبر من وزن المركبة فارغة','The maximum gross weight must be above the empty vehicle weight');
+ var cap=c.maxPayloadKg!=null?c.maxPayloadKg:(c.maxGrossKg!=null&&c.tareKg!=null?c.maxGrossKg-c.tareKg:null);
+ if(cap!=null&&c.knownLoadKg<cap/2)return T('الحمولة المعروفة يجب ألا تقل عن نصف أقصى حمولة (','The known load must be at least half the maximum payload (')+num(cap/2)+T(' كجم)',' kg)');
+ return ''}
+/* What 1 mV is worth for the readings being entered (finding 42). */
+function calPrecision(c){if(c.emptyRaw==null||c.loadedRaw==null||!c.knownLoadKg||c.emptyRaw!==c.emptyRaw||c.loadedRaw!==c.loadedRaw)return '';
+ var sp=Math.abs(c.loadedRaw-c.emptyRaw);if(sp<1)return '';var k=c.knownLoadKg/sp;
+ return T('دقة هذه المعايرة: كل 1 مللي فولت ≈ ','This calibration: 1 mV ≈ ')+'<bdi dir="ltr">'+num(k,1)+' kg</bdi>'+T('، ورعشة ',', so sensor noise of ')+CAL_NOISE+T(' مللي فولت ≈ ',' mV ≈ ')+'<bdi dir="ltr">'+num(k*CAL_NOISE)+' kg</bdi>.'}
+function calPost(changes){return fetch('api/store',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({op:'put',changes:changes})})
+ .then(function(r){return r.json().catch(function(){return {}}).then(function(j){if(!r.ok)throw new Error(j.error?calServerMsg(String(j.error)):T('تعذر الحفظ','Could not save')+' ('+r.status+')');return j})})}
+function calServerMsg(e){var m=/^calibration: (\w+) is not a number$/.exec(e);if(m)return calName(m[1])+': '+T('ليس رقمًا','not a number');
+ var k={'calibration: the date is in the future':['تاريخ المعايرة لا يكون بعد الآن','The calibration date cannot be later than now'],'calibration: already cancelled':['هذه المعايرة ملغاة من قبل','This calibration is already cancelled'],
+  'calibration: a saved calibration is not changed; save a new one or cancel this one':['المعايرة المحفوظة لا تُعدّل. احفظ معايرة جديدة أو ألغِ هذه','A saved calibration is not changed. Save a new one or cancel this one'],'calibration: device not found':['الجهاز غير موجود في Traccar','The device is not in Traccar']}[e];
+ return k?T(k[0],k[1]):e}
+function calList(dev){return fetch('api/store?c=calibrations',{credentials:'same-origin',cache:'no-store'}).then(function(r){return r.ok?r.json():{records:[]}}).then(function(j){return (j.records||[]).filter(function(x){return x.deviceId===dev})}).catch(function(){return null})}
+function calHist(u,list){var w=u.live&&u.live.weight,inUse=w&&w.calibrationId,bad=w&&w.status==='calibration_required';
+ if(list==null)return '<div class="small muted">'+T('تعذر تحميل المعايرات السابقة','Could not load earlier calibrations')+'</div>';
+ if(!list.length)return '<div class="small muted">'+T('لا توجد معايرات محفوظة لهذه المركبة.','No calibrations saved for this vehicle.')+'</div>';
+ return '<div class="tw"><table><thead><tr><th>'+T('التاريخ','Date')+'</th><th>'+T('القراءتان','Readings')+'</th><th>'+T('الحمولة المعروفة','Known load')+'</th><th>'+T('الحالة','State')+'</th><th></th></tr></thead><tbody>'+
+  list.map(function(c){var st=c.cancelledAt?'<span class="chip st-offline" title="'+esc(c.cancelReason||'')+'">'+T('ملغاة','Cancelled')+'</span>':c.id===inUse?(bad?'<span class="chip sv-warn" title="'+esc(calProblem(w.problem))+'">'+T('لا يمكن استخدامها','Cannot be used')+'</span>':'<span class="chip st-moving">'+T('المستخدمة الآن','In use')+'</span>'):'<span class="small muted">'+T('سابقة','Earlier')+'</span>';
+   return '<tr><td class="small">'+esc(fD(Date.parse(c.date)||0))+'<div class="muted">'+esc(c.savedBy||'')+(c.ticketNo?' · '+esc(c.ticketNo):'')+'</div></td><td class="small"><bdi dir="ltr">'+num(c.emptyRaw)+' → '+num(c.loadedRaw)+' mV</bdi></td><td class="small"><bdi dir="ltr">'+num(c.knownLoadKg)+' kg</bdi></td><td>'+st+'</td><td>'+(c.cancelledAt?'':'<button class="btn sm" type="button" data-calx="'+esc(c.id)+'">'+T('إلغاء','Cancel')+'</button>')+'</td></tr>'}).join('')+'</tbody></table></div>'}
+function calOpen(id){var u=byId[id];if(!u||!u.live)return;var d=u.live,dev=d.id,cur=d.io9;
+ var today=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+ var inp=function(k,extra){return '<label class="f">'+calName(k)+'<input id="cal_'+k+'" inputmode="decimal" autocomplete="off" dir="ltr">'+(extra||'')+'</label>'};
+ var useCur=function(k){return cur==null?'':'<button class="btn sm" type="button" data-calcur="'+k+'">'+T('استخدم القراءة الحالية','Use the current reading')+' (<bdi dir="ltr">'+num(cur)+' mV</bdi>)</button>'};
+ openModal('<h4>'+T('معايرة الوزن','Weight calibration')+' · '+esc(u.name)+'</h4>'+
+  '<p class="small muted">'+T('سجّل قراءة io9 والصندوق فارغ، ثم بحمولة معروفة من تذكرة ميزان. الحمولة المعروفة يفضّل أن تكون قريبة من أقصى حمولة. المعايرة المحفوظة لا تُعدّل، تُلغى فقط مع ذكر السبب.','Record the io9 reading with the body empty, then with a known load from a weighbridge ticket, ideally close to the maximum payload. A saved calibration is never changed, only cancelled with a reason.')+'</p>'+
+  '<div class="grid g2" style="gap:10px">'+
+  '<label class="f">'+T('تاريخ المعايرة','Calibration date')+'<input id="cal_date" type="date" max="'+today+'" value="'+today+'"></label>'+
+  '<label class="f">'+T('رقم تذكرة الميزان','Weighbridge ticket no.')+'<input id="cal_ticketNo" maxlength="40" autocomplete="off"></label>'+
+  inp('emptyRaw',useCur('emptyRaw'))+inp('loadedRaw',useCur('loadedRaw'))+inp('knownLoadKg')+inp('tareKg')+inp('maxPayloadKg')+inp('maxGrossKg')+
+  '</div><label class="f" style="margin-top:8px">'+T('ملاحظات','Notes')+'<textarea id="cal_notes" rows="2" maxlength="1000"></textarea></label>'+
+  '<div class="small" id="calPv" style="margin-top:8px" aria-live="polite"></div>'+
+  '<div class="small" id="mErr" style="color:var(--crit);margin-top:6px" aria-live="polite"></div>'+
+  '<div class="ft"><button class="btn" type="button" id="mC">'+T('إغلاق','Close')+'</button><button class="btn p" type="button" id="calSave">'+T('حفظ المعايرة','Save calibration')+'</button></div>'+
+  '<h4 style="margin-top:14px">'+T('المعايرات المحفوظة','Saved calibrations')+'</h4><div id="calHist"><div class="small muted">'+T('جارٍ التحميل…','Loading…')+'</div></div>');
+ $('#mC').onclick=closeModal;
+ var read=function(){var c={date:$('#cal_date').value,ticketNo:$('#cal_ticketNo').value.trim(),notes:$('#cal_notes').value.trim()};CALF.forEach(function(f){c[f[0]]=calNum($('#cal_'+f[0]).value)});return c};
+ var preview=function(){var c=read();$('#calPv').innerHTML=calPrecision(c);$('#mErr').textContent=''};
+ $$('#mbox input,#mbox textarea').forEach(function(x){x.addEventListener('input',preview)});
+ $$('[data-calcur]').forEach(function(b){b.onclick=function(){$('#cal_'+b.dataset.calcur).value=cur;preview()}});
+ var load=function(){calList(dev).then(function(list){if(!$('#calHist'))return;$('#calHist').innerHTML=calHist(byId[id]||u,list);
+  $$('[data-calx]').forEach(function(b){b.onclick=function(){var why=window.prompt(T('سبب الإلغاء (يُحفظ في السجل):','Reason for cancelling (kept in the log):'),'');if(why==null)return;
+   calPost([{c:'calibrations',r:{id:b.dataset.calx,deviceId:dev,cancel:true,cancelReason:why.slice(0,300)}}]).then(function(){toast(T('أُلغيت المعايرة','Calibration cancelled'),'ok');Promise.resolve(liveRefresh()).then(load,load)},function(e){$('#mErr').textContent=e.message})}})})};
+ $('#calSave').onclick=function(){var c=read(),e=calCheck(c);if(e){$('#mErr').textContent=e;return}
+  var b=this;b.disabled=true;var r={id:'CAL-'+dev+'-'+Date.now().toString(36),deviceId:dev,sensor:'io9',date:new Date(c.date+'T00:00:00').toISOString()};
+  CALF.forEach(function(f){r[f[0]]=c[f[0]]});if(c.ticketNo)r.ticketNo=c.ticketNo;if(c.notes)r.notes=c.notes;
+  calPost([{c:'calibrations',r:r}]).then(function(){b.disabled=false;toast(T('حُفظت المعايرة','Calibration saved'),'ok');Promise.resolve(liveRefresh()).then(load,load);CALF.forEach(function(f){$('#cal_'+f[0]).value=''});preview()},function(err){b.disabled=false;$('#mErr').textContent=err.message})};
+ load()}
 function liveSensors(){
  var L=units.filter(function(u){return u.live}).sort(function(a,b){return String(a.name).localeCompare(String(b.name))});
  var h='<div class="card"><h3>'+T('قراءات الأجهزة','Device readings')+'<small>'+T('من Traccar كما أرسلها الجهاز','From Traccar, as the device sent them')+'</small></h3>';
@@ -1935,7 +2017,7 @@ function liveSensors(){
    '<td>'+yn(d.ignition,T('مفعّل','On'),T('مطفأ','Off'))+'</td><td>'+yn(d.motion,T('نعم','Yes'),T('لا','No'))+'</td>'+
    '<td>'+(d.power==null?'—':'<bdi dir="ltr">'+num(d.power,2)+' V</bdi>')+'</td><td>'+(d.battery==null?'—':'<bdi dir="ltr">'+num(d.battery,2)+' V</bdi>')+'</td>'+
    '<td>'+(d.io9==null?'—':'<bdi dir="ltr">'+num(d.io9)+' mV</bdi><div class="small muted"><bdi dir="ltr">'+num(d.sensorVoltage,3)+' V</bdi></div>')+'</td>'+
-   '<td>'+liveWeight(d.weight)+'</td>'+
+   '<td>'+liveWeight(d.weight)+(S.via==='session'?'<div><button class="btn sm" type="button" data-cal="'+esc(u.id)+'" style="margin-top:4px">'+T('معايرة','Calibrate')+'</button></div>':'')+'</td>'+
    '<td class="small"><bdi dir="ltr">'+io('in')+'</bdi></td><td class="small"><bdi dir="ltr">'+io('out')+'</bdi></td>'+
    '<td>'+rawList(d.attributes)+'</td></tr>'}).join('')+'</tbody></table></div>';
  h+='<div class="small muted" style="margin-top:8px">'+T('io9 جهد خام بالمللي فولت وليس وزنًا. الإشعال يعني أن مفتاح التشغيل مفعّل، ولا يثبت أن المحرك يعمل.','io9 is a raw voltage in millivolts, not a weight. Ignition means the ignition line is on; it does not prove the engine is running.')+'</div></div>';
@@ -1949,7 +2031,8 @@ function rSens(){
  h+='<div class="card"><h3>'+T('الأبواب والأقفال','Doors and locks')+'</h3>'+(demo&&reef.length?'<div class="tw"><table><thead><tr><th>'+T('الوقت','Time')+'</th><th>'+T('المركبة','Unit')+'</th><th>'+T('الحدث','Event')+'</th><th>'+T('المكان','Place')+'</th></tr></thead><tbody>'+[[2.1,0,'فتح الباب الخلفي','Rear door opened'],[1.9,0,'إغلاق الباب الخلفي','Rear door closed'],[5.4,1,'فتح الباب خارج السياج','Door opened outside geofence']].filter(function(e){return reef[e[1]]}).map(function(e){var u=reef[e[1]];return '<tr><td class="small">'+fDT(now-e[0]*3600000)+'</td><td>'+esc(u.name)+'</td><td'+(e[1]===1?' style="color:var(--crit);font-weight:700"':'')+'>'+T(e[2],e[3])+'</td><td class="small">'+esc(near(u.lat,u.lon))+'</td></tr>'}).join('')+'</tbody></table></div>':'<div class="empty">'+T('تتطلب حساسات أبواب.','Requires door sensors.')+'</div>')+'</div>';
  var vs=units.filter(function(u){return u.volt!=null}).sort(function(a,b){return a.volt/(a.volt>18?2:1)-b.volt/(b.volt>18?2:1)}).slice(0,12);
  h+='<div class="card"><h3>'+T('جهد التغذية الخارجية','External power voltage')+'<small>'+T('الأقل أولًا','Lowest first')+'</small></h3>'+(vs.length?'<div class="tw"><table><thead><tr><th>'+T('المركبة','Unit')+'</th><th>'+T('الجهد','Voltage')+'</th><th>'+T('الإشعال','Ignition')+'</th><th>'+T('الحالة','Status')+'</th></tr></thead><tbody>'+vs.map(function(u){var big=u.volt>18,low=big?u.volt<24:u.volt<12;return '<tr><td><b>'+esc(u.name)+'</b></td><td>'+num(u.volt,1)+' V</td><td>'+(u.ign==null?'—':(u.ign?T('مفعّل','On'):T('مطفأ','Off')))+'</td><td><span class="chip '+(low?'sv-crit':'st-moving')+'">'+(low?T('منخفض','Low'):T('طبيعي','Normal'))+'</span></td></tr>'}).join('')+'</tbody></table></div>':'<div class="empty">'+T('لا توجد قراءات جهد','No voltage readings')+'</div>')+'</div></div>';
- $('#v-sens').innerHTML=(S.source==='live'?lv:'')+h}
+ $('#v-sens').innerHTML=(S.source==='live'?lv:'')+h;
+ $$('[data-cal]').forEach(function(b){b.onclick=function(){calOpen(b.dataset.cal)}})}
 
 /* ---------- Cameras ---------- */
 var CAMT=[['dms','نعاس السائق','Driver drowsiness','crit'],['dms','استخدام الجوال','Phone use','warn'],['dms','بدون حزام أمان','No seat belt','warn'],['dms','تدخين','Smoking','info'],['adas','تحذير اصطدام أمامي','Forward collision warning','crit'],['adas','خروج عن المسار','Lane departure','warn'],['adas','مسافة أمان قصيرة','Short headway','warn']];

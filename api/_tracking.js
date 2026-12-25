@@ -132,6 +132,8 @@ export function positionFrom(p, extra = attributeMap()) {
   const valid = p.valid !== false && num(p.latitude) !== undefined && num(p.longitude) !== undefined && !(p.latitude === 0 && p.longitude === 0);
   return {
     time,
+    // When the device sent this record. A reading such as io9 is as old as this, even when the GPS fix is older.
+    sentAt: p.deviceTime || p.fixTime || null,
     valid,
     latitude: valid ? p.latitude : null,
     longitude: valid ? p.longitude : null,

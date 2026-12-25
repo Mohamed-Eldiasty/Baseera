@@ -92,6 +92,18 @@ async function pgTransaction(actor, fn) {
       }
       return (await c.query(q, p)).rows.map(x => x.data);
     },
+    /* Weight calibrations in use (review finding 46): per vehicle and company, only the newest that is not cancelled and not
+       dated after `now`, with the company it belongs to. Same scope as all(), never wide. */
+    async latestPerDevice(col, scope, now) {
+      let q = 'SELECT DISTINCT ON (device_id, tenant_id) data, tenant_id::int AS "tenantId" FROM business_records WHERE collection=$1';
+      const p = [col];
+      if (scope?.devices && 'within' in scope) { p.push(scope.devices, scope.within); q += ` AND device_id = ANY($${p.length - 1}::bigint[]) AND (tenant_id IS NULL OR tenant_id = $${p.length})`; }
+      else if (scope?.devices) { p.push(scope.devices); q += ` AND device_id = ANY($${p.length}::bigint[])`; }
+      p.push(now);
+      q += ` AND coalesce(data->>'cancelledAt', '') = '' AND (data->>'date') COLLATE "C" <= $${p.length}
+        ORDER BY device_id, tenant_id, (data->>'date') COLLATE "C" DESC, id COLLATE "C" DESC`;
+      return (await c.query(q, p)).rows.map(x => ({ ...x.data, tenantId: x.tenantId }));
+    },
     /* The company a record belongs to (null for none or no such record) */
     async tenantOf(col, id) { return (await c.query('SELECT tenant_id::int AS t FROM business_records WHERE collection=$1 AND id=$2', [col, id])).rows[0]?.t ?? null; },
     async set(col, id, data, { device = null, owner = null, tenant = null } = {}, before = null) {
@@ -236,6 +248,12 @@ function fileTransaction(actor, fn) {
     const out = await fn({
       get: async (c, id) => col(c)[id]?.data ?? null,
       tenantOf: async (c, id) => col(c)[id]?.tenant ?? null,
+      latestPerDevice: async (c, s, now) => { const best = new Map();
+        for (const x of Object.values(col(c))) { const d = x.data;
+          if (!inScope(x, s && 'within' in s ? { ...s, wide: false } : s) || d.cancelledAt || !(d.date <= now)) continue;
+          const k = x.device + '|' + x.tenant, b = best.get(k);
+          if (!b || d.date > b.date || (d.date === b.date && d.id > b.id)) best.set(k, { ...d, tenantId: x.tenant ?? null }); }
+        return [...best.values()]; },
       all: async (c, s, page) => pageOf(Object.values(col(c)).filter(x => inScope(x, s)).map(x => x.data), page),
       set: async (c, id, data, meta, before = null) => put(c, id, data, meta, before ? 'update' : 'create', before),
       add: async (c, id, data, meta, action = 'create') => { if (Object.hasOwn(col(c), id)) return false; put(c, id, data, meta, action, null); return true; },
