@@ -126,3 +126,25 @@ test('the readiness and change log screens read the server as the signed-in acco
   assert.match(doc, /\| Regulatory readiness \(`readiness`\) \| `ready`[^|]*\| Moved \|/);
   assert.match(doc, /\| Change log \(`audit`\) \| `audit` \| Moved \|/);
 });
+
+test('support tickets go to the company store as the signed-in account, and the simulation keeps them in the browser', () => {
+  const r0 = app.indexOf('var TKP='), r = app.slice(r0, app.indexOf('/* ---------- Overrides', r0));
+  assert.match(r, /if\(live&&S\.via!=='session'\)\{\$\('#v-support'\)\.innerHTML=srvGate\(\{\}\);return\}/, 'the key alone shows a note and fetches nothing');
+  assert.doesNotMatch(r, /x-dashboard-key|S\.key/, 'the access key is never sent');
+  assert.match(r, /fetch\('api\/store',\{method:'POST',credentials:'same-origin'/);
+  assert.match(r, /JSON\.stringify\(\{op:'put',changes:changes\}\)/);
+  assert.match(r, /'api\/store\?c=tickets'\+\(more&&TK\.next\?'&before='\+encodeURIComponent\(TK\.next\):''\)/, 'older tickets are paged with the server cursor');
+  assert.match(r, /if\(g!==GEN\)return;TK\.loading=false;/, 'a reply for an account that signed out is dropped');
+  assert.match(r, /if\(!more&&S\.user&&S\.user\.admin\)fetch\('api\/store\?c=leads'/, 'website requests are asked for only by an administrator');
+  assert.match(r, /if\(demo\)\{var D=arr\(ls\(MK\('dtp-tickets'\)\)\)/, 'the simulation keeps tickets in this browser');
+  assert.match(r, /لا تصل لفريق الدعم/, 'the simulation says the ticket reaches nobody');
+  assert.doesNotMatch(r, /userId|createdAt:|respondedAt|closedAt/, 'owner and support times are left to the server');
+  assert.match(app, /<section class="view" id="v-support"><\/section>/);
+  assert.match(app, /case 'support':rSupport\(full\);break;/);
+  assert.match(app, /var still=\['ready','audit','support',/);
+  assert.equal((app.match(/\['support','الدعم الفني','Support'\]/g) || []).length, 2, 'the screen is in both navigation lists');
+  const ctx = { B: { demo: false } }; vm.createContext(ctx);
+  vm.runInContext(legacy.slice(legacy.indexOf('  const MODERN = {'), legacy.indexOf('  function modernNote(')), ctx);
+  assert.equal(ctx.B.modernLink('support'), '/#platform/live/support');
+  assert.match(doc, /\| Support \(`support`\) \| `support` \| Partly moved \|/);
+});
