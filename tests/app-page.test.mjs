@@ -24,9 +24,9 @@ function sensorTable(devices) {
   const fn = name => { const at = app.indexOf('function ' + name + '('); return app.slice(at, app.indexOf('\n', at)); };
   const code = ['gpsLost', 'posAge', 'gpsMark', 'stOf', 'st'].map(fn).join('\n') + '\n' + app.slice(app.indexOf('/* Live device readings'), app.indexOf('function rSens(){'));
   const units = devices.map(d => ({ name: d.name, live: d, last: Date.parse(d.lastUpdate || d.fixTime) || 0, fixAt: Date.parse(d.fixTime) || 0, lat: d.lat ?? null, lon: d.lon ?? null, speed: d.speedKmh || 0, ign: d.ignition, dead: d.status !== 'online' }));
-  const ctx = { units, R: { offline: { v: 30 } }, T: (a, b) => b, Date, JSON, Object, String, isFinite, Number,
+  const ctx = { units, S: { via: devices.via }, R: { offline: { v: 30 } }, T: (a, b) => b, Date, JSON, Object, String, isFinite, Number,
     esc: s => String(s ?? '').replace(/[<>&"]/g, ''), num: (v, d) => v == null ? '—' : Number(v).toFixed(d || 0), fDT: t => t ? 'T' : '—', ago: () => 'ago' };
-  vm.createContext(ctx); vm.runInContext(code + ';this.out=liveSensors();this.state=liveState;this.weight=liveWeight;', ctx);
+  vm.createContext(ctx); vm.runInContext(code + ';this.out=liveSensors();this.state=liveState;this.weight=liveWeight;this.calNum=calNum;this.calCheck=calCheck;this.calPrecision=calPrecision;', ctx);
   return ctx;
 }
 const fresh = new Date().toISOString();
@@ -336,4 +336,39 @@ test("the simulation's bills, rentals, plans, inspections, trips and integration
   assert.match(app, /function genRent\(\)\{if\(RT&&RT\.list\)return;if\(S\.source!=='demo'\)\{RT=\{list:\[\]\};return\}/, 'no generated rentals in live mode');
   assert.match(app, /function genBill\(\)\{if\(BL&&BL\.cust\)return;if\(S\.source!=='demo'\)\{BL=\{cust:\[\],inv:\[\]\};return\}/, 'no generated customers in live mode');
   assert.match(app, /plans=ls\(MK\('dtp-plans'\)\);svcLog=ls\(MK\('dtp-svc'\)\)\|\|\[\];INSP=ls\(MK\('dtp-insp'\)\)\|\|\[\];TR=ls\(MK\('dtp-trips'\)\);RT=ls\(MK\('dtp-rent'\)\);BL=ls\(MK\('dtp-bill'\)\);IN=loadIN\(\);/, 'switching source reloads each list from its own key');
+});
+
+// Weight calibration entry and the weight cell (review findings 42 to 46).
+test('the weight cell says why there is no weight, greys an old reading and alerts far above the span', () => {
+  const { weight } = sensorTable([]);
+  assert.match(weight({ status: 'calibration_required', problem: 'the device IMEI changed: calibrate again' }), /Calibration Required.*IMEI changed/s);
+  const old = weight({ status: 'old_reading', netKg: 20000, grossKg: 35000, overload: null, readAt: '2026-09-25T12:00:00Z' });
+  assert.match(old, /20\.00 t/); assert.match(old, /Old reading/); assert.doesNotMatch(old, /Overload/);
+  assert.match(weight({ status: 'out_of_range', above: true, overload: true }), /Overload.*above the calibrated range/s);
+  const low = weight({ status: 'out_of_range', above: false, overload: null });
+  assert.match(low, /out of range/); assert.doesNotMatch(low, /Overload/);
+});
+
+test('the calibration button shows only when signed in with an account', () => {
+  const d = { id: 1, name: 'A', status: 'online', fixTime: fresh, attributes: {} };
+  assert.doesNotMatch(sensorTable([d]).out, /data-cal=/);
+  const list = [d]; list.via = 'session';
+  assert.match(sensorTable(list).out, /data-cal="/);
+});
+
+test('the calibration form reads Arabic digits and separators, and refuses what the server refuses, by name', () => {
+  const { calNum, calCheck, calPrecision } = sensorTable([]);
+  assert.equal(calNum('25,000'), 25000); assert.equal(calNum('١٥٠٠٠'), 15000); assert.equal(calNum('۲۰٬۰۰۰'), 20000);
+  assert.equal(calNum(''), null); assert.ok(Number.isNaN(calNum('20 t')));
+  const ok = { date: '2026-12-20', emptyRaw: 1000, loadedRaw: 3000, knownLoadKg: 20000, tareKg: 15000, maxPayloadKg: 25000, maxGrossKg: null };
+  assert.equal(calCheck(ok), '');
+  assert.match(calCheck({ ...ok, maxPayloadKg: NaN }), /Maximum payload.*not a number/);
+  assert.match(calCheck({ ...ok, loadedRaw: 1050 }), /at least 100/, 'finding 42');
+  assert.match(calCheck({ ...ok, date: '2099-01-01' }), /later than now/, 'finding 43');
+  assert.match(calCheck({ ...ok, knownLoadKg: 20 }), /at least 500/, 'finding 44: tonnes typed');
+  assert.match(calCheck({ ...ok, tareKg: null, maxPayloadKg: null, maxGrossKg: 40000 }), /needs the empty vehicle weight/, 'finding 44');
+  assert.match(calCheck({ ...ok, maxPayloadKg: 5000000 }), /larger than any road vehicle/, 'finding 44');
+  assert.match(calCheck({ ...ok, knownLoadKg: 5000 }), /half the maximum payload/, 'finding 45');
+  assert.match(calPrecision(ok), /1 mV ≈ .*10\.0 kg.*5 mV ≈ .*50 kg/s, 'finding 42: what the span is worth');
+  assert.equal(calPrecision({ ...ok, loadedRaw: null }), '');
 });
