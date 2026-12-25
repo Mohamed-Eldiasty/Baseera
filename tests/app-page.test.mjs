@@ -10,7 +10,7 @@ const app = readFileSync(new URL('../app.html', import.meta.url), 'utf8');
 test('the site loads the modern platform from app.html, not from a copy kept inside index.html', () => {
   assert.equal(index.includes('id="dtp-src"'), false);
   assert.match(index, /fr\.src="\/app\.html"/);
-  assert.match(app, /window\.DTP=\{setSource:/, 'the frame still offers the calls the site makes (source, theme, language, view)');
+  assert.match(app, /window\.DTP=\{source:function\(\)\{return S\.source\},setSource:/, 'the frame still offers the calls the site makes (source, theme, language, view)');
   assert.match(app, /var API='api\/fleet'/, 'live data still comes from /api/fleet, relative to the site root');
 });
 
@@ -189,7 +189,7 @@ test('a signed-in account reads a route from api/vehicles, and the live screen d
   assert.equal(t.calls.fetch[0], 'api/vehicles?id=7&from=2026-12-24T00%3A00%3A00.000Z&to=2026-12-25T00%3A00%3A00.000Z GET');
   assert.deepEqual(JSON.parse(JSON.stringify(r)), [{ t: Date.parse('2026-12-24T08:00:00Z'), lat: 24.7, lon: 46.7, spd: 40, ign: true }], 'the same shape the replay reads from the staff route');
   assert.match(app, /S\.via==='session'\?vehRoute\(u\.devId,/);
-  assert.match(app, /window\.DTP=\{setSource:function\(s\)\{setSource\(s==='live'\?'live':'demo'\)\},/);
+  assert.match(app, /window\.DTP=\{source:function\(\)\{return S\.source\},setSource:function\(s\)\{setSource\(s==='live'\?'live':'demo'\)\},/);
   const none = signInBlock({ owner: 'none' });
   none.queue(none.reply(401, {}));
   await none.ctx.liveRefresh();
@@ -415,4 +415,93 @@ test('the compliance and Wasl screen invents no link state or document date for 
 test('the sensor screen shows when the device last reported, not when it last had a GPS fix', () => {
   assert.ok(app.includes("fDT(Date.parse(d.lastUpdate||d.fixTime)||0)"));
   assert.ok(!app.includes("fDT(Date.parse(d.fixTime||d.lastUpdate)||0)"));
+});
+
+test('a signed-in customer reads reports from Traccar with their own session; the staff key keeps /api/fleet (review finding 63)', async () => {
+  const at = app.indexOf('function repGet('), code = app.slice(at, app.indexOf('function liveRep(', at));
+  const seen = [];
+  const ctx = { S: { useKey: false }, T: (a, b) => b, URLSearchParams, encodeURIComponent, String, Array, Error, Promise, Object,
+    api: p => { seen.push(['key', p]); return Promise.resolve([]); },
+    fetch: (url, opt) => { seen.push(['session', url, opt.credentials]); return Promise.resolve(ctx.next()); } };
+  vm.createContext(ctx); vm.runInContext(code + ';this.repGet=repGet;', ctx);
+  const ok = body => ({ status: 200, ok: true, json: () => Promise.resolve(body) });
+  ctx.next = () => ok([{ deviceId: 1 }]);
+  const base = { deviceId: '1,2', from: '2026-12-24T00:00:00.000Z', to: '2026-12-25T00:00:00.000Z' };
+  assert.equal(JSON.stringify(await ctx.repGet('summary', base)), '[{"deviceId":1}]');
+  await ctx.repGet('events', Object.assign({ eventType: 'deviceOverspeed' }, base));
+  const [s1, s2] = seen.map(x => x[1]);
+  assert.equal(seen[0][0], 'session'); assert.equal(seen[0][2], 'same-origin');
+  assert.equal(s1, 'api/traccar?p=%2Freports%2Fsummary&deviceId=1&deviceId=2&from=2026-12-24T00%3A00%3A00.000Z&to=2026-12-25T00%3A00%3A00.000Z');
+  assert.match(s2, /^api\/traccar\?p=%2Freports%2Fevents&deviceId=1&deviceId=2&.*&type=deviceOverspeed$/, 'the event type goes as Traccar names it');
+  ctx.next = () => ({ status: 401, ok: false, json: () => Promise.resolve({ error: 'Unauthorized' }) });
+  await assert.rejects(ctx.repGet('trips', base), /session has ended/, 'an ended session says so, never "Invalid access key"');
+  ctx.next = () => ({ status: 403, ok: false, json: () => Promise.resolve({ error: 'suspended' }) });
+  await assert.rejects(ctx.repGet('stops', base), /suspended/, "the server's reason is shown, as for a suspended company");
+  ctx.S.useKey = true; seen.length = 0;
+  await ctx.repGet('stops', base);
+  assert.equal(JSON.stringify(seen), JSON.stringify([['key', { action: 'stops', deviceId: '1,2', from: base.from, to: base.to }]]));
+  assert.doesNotMatch(app.slice(app.indexOf('function liveRep('), app.indexOf('function liveRep(') + 4000), /api\(Object\.assign\(\{action:/, 'every report goes through repGet');
+});
+
+test('demo or live is kept per tab, and the site page checks it after every load it asked for (review finding 64)', () => {
+  assert.match(app, /var S=Object\.assign\(\{\},DEF,ls\('dtp-set'\)\|\|\{\}\);\n[^\n]*\n\(function\(\)\{var m=ss\('dtp-src'\);if\(m==='live'\|\|m==='demo'\)S\.source=m\}\)\(\);/);
+  assert.match(app, /ls\('dtp-set',o\);ss\('dtp-src',S\.source\)\}/, 'switching saves the mode for this tab');
+  assert.doesNotMatch(index, /addEventListener\("load",applySub,\{once:true\}\)/);
+  // The site's platform tab run on its own: the frame reloads itself, and the mode it asked for is checked after each load.
+  const at = index.indexOf('  var pSub="fleet"'), code = index.slice(at, index.indexOf('  window.DTSITE=', at));
+  let frameApp = null, onLoad = null; const asked = [];
+  const fr = { addEventListener: (e, f, o) => { assert.equal(o, undefined); onLoad = f; }, set src(v) {} };
+  const ctx = { $: q => (q === '#p-frame' ? fr : { textContent: '' }), $$: () => [], frameApi: () => frameApp };
+  vm.createContext(ctx); vm.runInContext(code + ';this.setPlatform=setPlatform;', ctx);
+  const page = src => ({ src, source: () => page.cur, setSource: s => { asked.push(s); } });
+  ctx.setPlatform('fleet');          // the frame starts loading
+  ctx.setPlatform('live');           // pressed before it finished: nothing to call yet
+  page.cur = 'demo'; frameApp = page(); onLoad();
+  assert.deepEqual(asked, ['live'], 'the first load gets the mode pressed last');
+  page.cur = 'live'; onLoad();       // the platform reloaded in live mode
+  page.cur = 'demo'; onLoad();       // later the customer picks the simulation inside the platform
+  assert.deepEqual(asked, ['live'], 'once shown, a mode picked inside the platform is left alone');
+  ctx.setPlatform('fleet');
+  assert.deepEqual(asked, ['live'], 'already in the simulation: no reload');
+});
+
+test('a wrong staff key never turns the page to the staff copy, and a refused key takes it off (review finding 65)', async () => {
+  const bad = () => { const e = new Error('Invalid access key'); e.status = 401; return Promise.reject(e); };
+  const t = signInBlock({ key: 'wrong', keymode: '1', owner: 'u2' });
+  t.ctx.api = bad;
+  await t.ctx.liveRefresh();
+  assert.notEqual(t.store.get('dtp-owner'), 'staff', 'the staff copy is not opened');
+  assert.equal(t.store.get('dtp-owner'), 'none'); assert.equal(t.calls.reloads, 1, 'the page leaves the account it showed');
+  const n = signInBlock({ key: 'wrong', keymode: '1', owner: 'none' });
+  n.ctx.api = bad;
+  await n.ctx.liveRefresh();
+  assert.equal(n.calls.reloads, 0); assert.equal(n.store.get('dtp-owner'), 'none'); assert.match(n.ctx.S.connMsg, /Invalid access key/);
+  const s = signInBlock({ key: 'old', keymode: '1', owner: 'staff' });
+  s.ctx.units = [{ id: 'L9' }]; s.ctx.api = bad;
+  await s.ctx.liveRefresh();
+  assert.equal(s.store.get('dtp-owner'), 'none'); assert.equal(s.ctx.units.length, 0, 'a key that stops working takes the page off the staff copy');
+  const g = signInBlock({ key: 'right', keymode: '1', owner: 'none' });
+  await g.ctx.liveRefresh();
+  assert.equal(g.store.get('dtp-owner'), 'staff'); assert.equal(g.calls.reloads, 1, 'a key that is accepted opens the staff copy');
+  const dropped = signInBlock({ key: 'right', keymode: '1', owner: 'none' });
+  dropped.ctx.api = () => Promise.reject(new Error('Server unreachable'));
+  await dropped.ctx.liveRefresh();
+  assert.equal(dropped.store.get('dtp-owner'), 'none', 'a key not yet checked opens nothing');
+});
+
+test('a sign-out the server never got says so and keeps the page as it is (review finding 66)', async () => {
+  const t = signInBlock({ owner: 'u2' });
+  t.ctx.units = [{ id: 'L1' }]; t.ctx.S.via = 'session';
+  await assert.rejects(t.ctx.signOut(), /still signed in/);
+  assert.equal(t.ctx.S.via, 'session'); assert.equal(t.calls.reloads, 0); assert.equal(t.store.get('dtp-owner'), 'u2');
+  t.queue(t.reply(502, { error: 'Traccar server unreachable' }));
+  await assert.rejects(t.ctx.signOut(), /still signed in/);
+  t.queue(t.reply(204, null));
+  await t.ctx.signOut();
+  assert.equal(t.ctx.S.via, null); assert.equal(t.store.get('dtp-owner'), 'none'); assert.equal(t.calls.reloads, 1);
+  const g = signInBlock({ owner: 'u2' });
+  g.queue(g.reply(401, {}));
+  await g.ctx.signOut();
+  assert.equal(g.store.get('dtp-owner'), 'none', 'a session that had already ended counts as signed out');
+  assert.match(app, /signOut\(\)\.then\(function\(\)\{rSettings\(\)\},function\(e\)\{ao\.disabled=false;toast\(e\.message,'warn'\)\}\)/);
 });

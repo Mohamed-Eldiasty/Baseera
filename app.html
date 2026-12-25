@@ -1067,13 +1067,16 @@ var HASL=typeof L!=='undefined';
 /* ---------- Settings ---------- */
 var DEF={source:'demo',refresh:15,simx:15,layer:'auto',labels:true,trails:true,geoLayer:true,sound:false,toasts:true,fuelPrice:2.0,shiftH:10,target:60};
 var S=Object.assign({},DEF,ls('dtp-set')||{});
+/* Demo or live is kept per browser tab (review finding 64): another tab that signs in or switches must not turn this one. dtp-set only gives a new tab its first mode. */
+(function(){var m=ss('dtp-src');if(m==='live'||m==='demo')S.source=m})();
 S.lang=lsRaw('dt-lang')==='en'?'en':'ar';
 S.theme=lsRaw('dt-theme')||'light';
 S.key=ss('dtp-key')||'';
 S.view='dash';S.sel=null;S.follow=false;S.filter='all';S.q='';S.group='all';S.sort='name';S.conn='idle';S.connMsg='';S.lastSync=0;
 var qp=new URLSearchParams(location.search);
 if(qp.get('mode')==='live')S.source='live';else if(qp.get('mode')==='demo')S.source='demo';
-function saveSet(){var o={};Object.keys(DEF).forEach(function(k){o[k]=S[k]});ls('dtp-set',o)}
+ss('dtp-src',S.source);
+function saveSet(){var o={};Object.keys(DEF).forEach(function(k){o[k]=S[k]});ls('dtp-set',o);ss('dtp-src',S.source)}
 var THEMES=['light','navy','green','ocean'];
 
 /* ---------- i18n ---------- */
@@ -1345,7 +1348,7 @@ function nextWo(){return 'WO-'+(wos.reduce(function(a,w){var k=parseInt(String(w
 
 /* ---------- Live (Traccar via proxy) ---------- */
 var API='api/fleet';
-function api(params){var q=new URLSearchParams(params||{}).toString();return fetch(API+(q?'?'+q:''),{headers:{'x-dashboard-key':S.key},cache:'no-store'}).then(function(r){if(r.status===401)throw new Error(T('مفتاح الدخول غير صحيح','Invalid access key'));if(r.status===500)throw new Error(T('الخادم غير مُعد (تحقق من متغيرات البيئة)','Server not configured (check environment variables)'));if(!r.ok)throw new Error(T('تعذر الاتصال بسيرفر التتبع','Cannot reach tracking server')+' ('+r.status+')');return r.json()},function(){throw new Error(T('تعذر الوصول للخادم. افتح الموقع من خلال start-local.bat أو من Vercel.','Server unreachable. Open the site via start-local.bat or Vercel.'))})}
+function api(params){var q=new URLSearchParams(params||{}).toString();return fetch(API+(q?'?'+q:''),{headers:{'x-dashboard-key':S.key},cache:'no-store'}).then(function(r){if(r.status===401){var e=new Error(T('مفتاح الدخول غير صحيح','Invalid access key'));e.status=401;throw e}if(r.status===500)throw new Error(T('الخادم غير مُعد (تحقق من متغيرات البيئة)','Server not configured (check environment variables)'));if(!r.ok)throw new Error(T('تعذر الاتصال بسيرفر التتبع','Cannot reach tracking server')+' ('+r.status+')');return r.json()},function(){throw new Error(T('تعذر الوصول للخادم. افتح الموقع من خلال start-local.bat أو من Vercel.','Server unreachable. Open the site via start-local.bat or Vercel.'))})}
 /* One sign-in. A Baseera account (the same one as the platform) reads its own company's vehicles from api/vehicles, which
    checks the company on the server and carries the weight from saved calibrations. The access key (DASHBOARD_KEY, every
    device on the server) stays for staff until every account signs in. The key is used only after someone presses
@@ -1399,8 +1402,10 @@ function liveRefresh(){
 }
 function keyRefresh(g){if(g==null)g=GEN;
  if(!S.key){S.useKey=false;ss('dtp-keymode',null);return Promise.reject(new Error(T('أدخل مفتاح الدخول','Enter the access key')))}
- if(setOwner('staff'))return Promise.resolve();
- S.via='key';return api({action:'devices'}).then(function(j){if(g===GEN&&S.source==='live')liveDone(j.units||[])});
+ // The key is checked before the page turns to the staff copy (review finding 65): a wrong key never opens what the staff
+ // saved in this browser, and a key that stops working takes the page off it.
+ return api({action:'devices'}).then(function(j){if(g!==GEN||S.source!=='live')return;if(setOwner('staff'))return;S.via='key';liveDone(j.units||[])},
+  function(e){if(e&&e.status===401&&g===GEN&&S.source==='live'){S.via=null;if(units.length)dropLive();if(setOwner('none'))return}throw e});
 }
 function whoAmI(){var g=GEN;return fetch(SESS,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}}).then(function(r){return r.ok?r.json():null}).then(function(u){if(g===GEN&&u&&u.id){S.user={name:u.name||'',email:u.email||''};if(S.view==='settings')rSettings()}}).catch(function(){})}
 function signIn(email,password){
@@ -1411,7 +1416,9 @@ function signIn(email,password){
    if(!r.ok)throw new Error(T('تعذر تسجيل الدخول','Could not sign in')+' ('+r.status+')');
    newGen();S.user={name:j.name||'',email:j.email||email};S.via='session';S.useKey=false;S.key='';ss('dtp-key',null);ss('dtp-keymode',null);dropLive()})});
 }
-function signOut(){newGen();return fetch(SESS,{method:'DELETE',credentials:'same-origin'}).catch(function(){}).then(function(){newGen();ss('dtp-ended',null);S.via=null;S.user=null;S.conn='idle';S.connMsg='';dropLive();badgeSrc();setOwner('none')})}
+// A sign-out the server never got leaves the account signed in, so the page says so and stays as it is (review finding 66).
+function signOut(){var out=T('لم يتم تسجيل الخروج. تحقق من الاتصال وحاول مرة أخرى','You are still signed in. Check the connection and try again');
+ return fetch(SESS,{method:'DELETE',credentials:'same-origin',cache:'no-store'}).then(function(r){if(!r.ok&&r.status!==401)throw new Error(out)},function(){throw new Error(out)}).then(function(){newGen();ss('dtp-ended',null);S.via=null;S.user=null;S.conn='idle';S.connMsg='';dropLive();badgeSrc();setOwner('none')})}
 function mergeLive(list){
  var seen={};
  list.forEach(function(d){var id='L'+d.id;seen[id]=1;var u=byId[id];
@@ -2030,17 +2037,27 @@ function demoRepTrack(type,R0,us){var rows=[],H,tot=null,ids={};us.forEach(funct
  if(type==='fuel'){H=[T('المركبة','Unit'),T('النوع','Type'),T('المسافة (كم)','Distance (km)'),T('ساعات التشغيل','Engine h'),T('الوقود (لتر)','Fuel (L)'),T('لتر/100كم','L/100km'),T('التكلفة (ر.س)','Cost (SAR)')];var tf=0,tc=0;
   us.forEach(function(u){var A=agg[u.id],ty=TYPES[u.type]||TYPES.device,eng=(A.mov+A.idl)/60,f=ty.hv?eng*ty.cons*.8:A.km*ty.cons/100+A.idl/60*2.2;tf+=f;tc+=f*S.fuelPrice;rows.push([u.name,TN(u),num(A.km,1),num(eng,1),num(f),A.km>1&&!ty.hv?num(f/A.km*100,1):'—',num(f*S.fuelPrice)])});tot=[T('الإجمالي','Total'),'','','',num(tf),'',num(tc)]}
  var cap=rows.length>3000;return {H:H,rows:rows.slice(0,3000),tot:tot,cap:cap}}
+/* A Traccar report for these devices (review finding 63). The staff key reads it through /api/fleet; a customer signed in
+   with an account reads it through /api/traccar with their own session, where Traccar answers for their vehicles only and
+   a suspended company is refused, as the old platform does. */
+function repGet(action,base){if(S.useKey)return api(Object.assign({action:action},base));
+ var q=new URLSearchParams();String(base.deviceId).split(',').forEach(function(id){q.append('deviceId',id)});q.set('from',base.from);q.set('to',base.to);if(base.eventType)q.set('type',base.eventType);
+ return fetch('api/traccar?p='+encodeURIComponent('/reports/'+action)+'&'+q.toString(),{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}}).then(function(r){
+  return r.json().catch(function(){return null}).then(function(j){
+   if(r.status===401)throw new Error(T('انتهت جلسة الدخول. سجّل الدخول مرة أخرى من الإعدادات','Your session has ended. Sign in again in Settings'));
+   if(!r.ok||!Array.isArray(j))throw new Error(j&&j.error?String(j.error):T('تعذر تحميل التقرير','Could not load the report')+' ('+r.status+')');return j})},
+  function(){throw new Error(T('تعذر الوصول للخادم. تحقق من الاتصال بالإنترنت','Server unreachable. Check the internet connection'))})}
 function liveRep(type,R0,us){var ids=us.map(function(u){return u.devId}).filter(Boolean).slice(0,50).join(',');if(!ids)return Promise.reject(new Error(T('لا توجد أجهزة','No devices')));
  var base={deviceId:ids,from:new Date(R0.from).toISOString(),to:new Date(Math.min(R0.to,Date.now())).toISOString()},kn=1.852,nm=function(id){var u=byId['L'+id];return u?u.name:'#'+id};
- if(type==='summary'||type==='util'||type==='fuel')return api(Object.assign({action:'summary'},base)).then(function(a){var H,rows=[];
+ if(type==='summary'||type==='util'||type==='fuel')return repGet('summary',base).then(function(a){var H,rows=[];
   if(type==='summary'){H=[T('المركبة','Unit'),T('المسافة (كم)','Distance (km)'),T('ساعات المحرك','Engine h'),T('أقصى سرعة','Max speed'),T('متوسط السرعة','Avg speed'),T('الوقود المستهلك','Spent fuel')];a.forEach(function(r){rows.push([r.deviceName||nm(r.deviceId),num((r.distance||0)/1000,1),num((r.engineHours||0)/3600000,1),num((r.maxSpeed||0)*kn),num((r.averageSpeed||0)*kn),r.spentFuel==null?'—':num(r.spentFuel,1)])})}
   else if(type==='util'){var av=R0.days.length*S.shiftH;H=[T('المركبة','Unit'),T('الساعات المتاحة','Available h'),T('ساعات المحرك','Engine h'),T('الاستغلال %','Utilization %')];a.forEach(function(r){var e=(r.engineHours||0)/3600000;rows.push([r.deviceName||nm(r.deviceId),num(av),num(e,1),num(Math.min(100,e/av*100))])})}
   else{H=[T('المركبة','Unit'),T('المسافة (كم)','Distance (km)'),T('الوقود (لتر)','Fuel (L)'),T('التكلفة (ر.س)','Cost (SAR)')];a.forEach(function(r){var f=r.spentFuel;rows.push([r.deviceName||nm(r.deviceId),num((r.distance||0)/1000,1),f==null?'—':num(f,1),f==null?'—':num(f*S.fuelPrice)])})}
   return {H:H,rows:rows}});
- if(type==='trips')return api(Object.assign({action:'trips'},base)).then(function(a){return {H:[T('المركبة','Unit'),T('البداية','Start'),T('النهاية','End'),T('المدة','Duration'),T('المسافة (كم)','Distance (km)'),T('أقصى سرعة','Max speed'),T('من','From'),T('إلى','To')],rows:a.map(function(r){return [r.deviceName||nm(r.deviceId),fDT(Date.parse(r.startTime)),fDT(Date.parse(r.endTime)),dur((r.duration||0)/60000),num((r.distance||0)/1000,1),num((r.maxSpeed||0)*kn),r.startAddress||(r.startLat!=null?near(r.startLat,r.startLon):'—'),r.endAddress||(r.endLat!=null?near(r.endLat,r.endLon):'—')]})}});
- if(type==='stops')return api(Object.assign({action:'stops'},base)).then(function(a){return {H:[T('المركبة','Unit'),T('البداية','Start'),T('النهاية','End'),T('المدة','Duration'),T('الموقع','Location')],rows:a.map(function(r){return [r.deviceName||nm(r.deviceId),fDT(Date.parse(r.startTime)),fDT(Date.parse(r.endTime)),dur((r.duration||0)/60000),r.address||(r.latitude!=null?near(r.latitude,r.longitude):'—')]})}});
- if(type==='overspeed')return api(Object.assign({action:'events',eventType:'deviceOverspeed'},base)).then(function(a){return {H:[T('المركبة','Unit'),T('الوقت','Time'),T('السرعة','Speed'),T('الحد','Limit')],rows:a.map(function(r){var at=r.attributes||{};return [nm(r.deviceId),fDT(Date.parse(r.eventTime)),at.speed!=null?num(at.speed*kn):'—',at.speedLimit!=null?num(at.speedLimit*kn):'—']})}});
- if(type==='geo')return api(Object.assign({action:'events',eventType:'geofenceEnter'},base)).then(function(a){return {H:[T('المركبة','Unit'),T('الوقت','Time'),T('رقم السياج','Geofence ID')],rows:a.map(function(r){return [nm(r.deviceId),fDT(Date.parse(r.eventTime)),r.geofenceId||'—']})}});
+ if(type==='trips')return repGet('trips',base).then(function(a){return {H:[T('المركبة','Unit'),T('البداية','Start'),T('النهاية','End'),T('المدة','Duration'),T('المسافة (كم)','Distance (km)'),T('أقصى سرعة','Max speed'),T('من','From'),T('إلى','To')],rows:a.map(function(r){return [r.deviceName||nm(r.deviceId),fDT(Date.parse(r.startTime)),fDT(Date.parse(r.endTime)),dur((r.duration||0)/60000),num((r.distance||0)/1000,1),num((r.maxSpeed||0)*kn),r.startAddress||(r.startLat!=null?near(r.startLat,r.startLon):'—'),r.endAddress||(r.endLat!=null?near(r.endLat,r.endLon):'—')]})}});
+ if(type==='stops')return repGet('stops',base).then(function(a){return {H:[T('المركبة','Unit'),T('البداية','Start'),T('النهاية','End'),T('المدة','Duration'),T('الموقع','Location')],rows:a.map(function(r){return [r.deviceName||nm(r.deviceId),fDT(Date.parse(r.startTime)),fDT(Date.parse(r.endTime)),dur((r.duration||0)/60000),r.address||(r.latitude!=null?near(r.latitude,r.longitude):'—')]})}});
+ if(type==='overspeed')return repGet('events',Object.assign({eventType:'deviceOverspeed'},base)).then(function(a){return {H:[T('المركبة','Unit'),T('الوقت','Time'),T('السرعة','Speed'),T('الحد','Limit')],rows:a.map(function(r){var at=r.attributes||{};return [nm(r.deviceId),fDT(Date.parse(r.eventTime)),at.speed!=null?num(at.speed*kn):'—',at.speedLimit!=null?num(at.speedLimit*kn):'—']})}});
+ if(type==='geo')return repGet('events',Object.assign({eventType:'geofenceEnter'},base)).then(function(a){return {H:[T('المركبة','Unit'),T('الوقت','Time'),T('رقم السياج','Geofence ID')],rows:a.map(function(r){return [nm(r.deviceId),fDT(Date.parse(r.eventTime)),r.geofenceId||'—']})}});
  return Promise.resolve({H:[''],rows:[]})}
 function showRepBase(r){var out=$('#rOut');
  out.innerHTML='<div class="card"><h3><span>'+esc(r.title)+' <small>'+esc(r.period)+' · '+(S.source==='demo'?T('بيانات محاكاة','Demo data'):T('بيانات Traccar','Traccar data'))+'</small></span><span class="row no-print" style="gap:6px"><button class="btn sm" type="button" id="rCsv">'+ic('dl')+'CSV / Excel</button><button class="btn sm" type="button" id="rPrint">'+ic('print')+T('طباعة / PDF','Print / PDF')+'</button></span></h3>'+
@@ -2078,7 +2095,7 @@ function rSettings(){
  var sr=$('#sRef');if(sr)sr.onchange=function(){S.refresh=Math.round(clamp(this.value,5,300));this.value=S.refresh;saveSet();restartLive()};
  var fa=$('#sAcct');if(fa)fa.onsubmit=function(e){e.preventDefault();var em=$('#sEmail').value.trim(),pw=$('#sPass').value,m=$('#sAcctMsg');$('#sPass').value='';m.textContent='';
   signIn(em,pw).then(function(){try{history.replaceState(null,'','#live')}catch(e){}restartLive();return liveRefresh()}).then(function(){if(S.conn==='ok'){toast(T('تم تسجيل الدخول','Signed in'),'ok');go('live')}else rSettings()}).catch(function(err){m.textContent=(err&&err.message)||'Error'})};
- var ao=$('#sAcctOut');if(ao)ao.onclick=function(){signOut().then(function(){rSettings()})};
+ var ao=$('#sAcctOut');if(ao)ao.onclick=function(){ao.disabled=true;signOut().then(function(){rSettings()},function(e){ao.disabled=false;toast(e.message,'warn')})};
  var rs=$('#sReset');if(rs)rs.onclick=function(){confirmBox(T('إعادة ضبط المحاكاة','Reset the simulation'),T('سيتم حذف بيانات المحاكاة فقط (الأسوار والخطط وأوامر العمل والفحوصات والعقود والفواتير والرحلات والتكاملات في المحاكاة) وإعادة إنشائها. لا تتأثر بيانات الوضع المباشر.','Only the simulation\'s data is cleared (its geofences, plans, work orders, inspections, contracts, invoices, trips and integrations) and created again. Live data is not touched.'),T('إعادة الضبط','Reset'),function(){['dtp-demo-geo','dtp-demo-plans','dtp-demo-wo','dtp-demo-svc','dtp-demo-insp','dtp-demo-rent','dtp-demo-bill','dtp-demo-trips','dtp-demo-int','dtp-demo-docs'].forEach(function(k){try{localStorage.removeItem(k)}catch(e){}});location.reload()})};
 }
 var liveTimer=null;
@@ -2676,6 +2693,6 @@ function liveSampleNote(){var on=S.source==='live'&&SAMPLE_IN_LIVE[S.view],n=$('
  if(n.nextSibling!==v)v.parentNode.insertBefore(n,v)}
 var baseRender=render;render=function(){var r=baseRender.apply(this,arguments);liveSampleNote();return r};liveSampleNote();
 setInterval(loop,2000);clock();
-window.DTP={setSource:function(s){setSource(s==='live'?'live':'demo')},setTheme:function(t,f){if(t!==S.theme)setTheme(t,f)},setLang:function(l,f){if(l!==S.lang)setLang(l,f)},go:go};
+window.DTP={source:function(){return S.source},setSource:function(s){setSource(s==='live'?'live':'demo')},setTheme:function(t,f){if(t!==S.theme)setTheme(t,f)},setLang:function(l,f){if(l!==S.lang)setLang(l,f)},go:go};
 })();
 </script></body></html>
