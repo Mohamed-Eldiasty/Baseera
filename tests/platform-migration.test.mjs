@@ -367,3 +367,32 @@ test('the install screen is for a signed-in system administrator, keeps the old 
   assert.match(app, /case 'onboard':rOnboard\(full\);break;/); assert.match(app, /id="v-onboard"/);
   assert.match(doc, /\| Install a device \(`onboard`\) \| `onboard` \| Moved \|/);
 });
+
+test('settings: company and server settings for a signed-in system administrator, and the server backup as the signed-in account', () => {
+  const r0 = app.indexOf('var SETF='), r = app.slice(r0, app.indexOf('/* ---------- Backup / restore ---------- */', r0));
+  assert.ok(r0 > 0);
+  assert.match(r, /if\(!g\|\|S\.source!=='live'\|\|S\.via!=='session'\)return;var adm=!!\(S\.user&&S\.user\.admin\)/, 'live, signed in; the access key alone gets nothing');
+  assert.doesNotMatch(r, /x-dashboard-key|S\.key/, 'the access key is never sent');
+  assert.match(r, /if\(adm\)\{var c=document\.createElement/, 'company settings only for a system administrator');
+  assert.match(r, /stPost\(\[\{c:'settings',r:r\}\]\)/);
+  // The same fields as the old screen and the server's settings record
+  const store = readFileSync(new URL('../api/store.js', import.meta.url), 'utf8');
+  const server = store.match(/settings: r => \(\{([\s\S]*?)\}\),/)[1].match(/(\w+):/g).map(x => x.slice(0, -1));
+  const screen = [...r.match(/var SETF=\[([\s\S]*?)\];/)[1].matchAll(/\['(\w+)'/g)].map(m => m[1]).concat(['workHours', 'lowVoltage']);
+  assert.equal(JSON.stringify(screen.slice().sort()), JSON.stringify(server.slice().sort()));
+  const ctx = { T: a => a }; vm.createContext(ctx); vm.runInContext(r.slice(r.indexOf('function setCheck('), r.indexOf('function stGet(')), ctx);
+  assert.equal(ctx.setCheck({ vatNo: '', gpsHost: 'gps.sample.test', workHours: 10, lowVoltage: 11.5 }).length, 0);
+  assert.equal(ctx.setCheck({ vatNo: '123', gpsHost: 'https://gps.sample.test/', workHours: 0, lowVoltage: 40 }).length, 4);
+  assert.match(r, /لا يغيّر أي جهاز ولا إعدادات Traccar/, 'saving changes no device and no Traccar setting');
+  // Backup pages every list the server serves, loads and calibrations included (review finding 30)
+  assert.match(r, /var SETBK=\['workOrders','tickets','invoices','installs','inspections','leads','loads','calibrations'\]/);
+  assert.match(r, /stGet\('\?c='\+c\+\(before\?'&before='\+encodeURIComponent\(before\):''\)\)/);
+  assert.match(r, /x\.more&&x\.next\?page\(c,x\.next,acc,n\+1\):acc/);
+  // Restore and moving old browser records: administrators only, after a confirmation, and only adding (op import)
+  assert.match(r, /\(adm\?'<label class="btn" style="cursor:pointer">'/);
+  assert.equal([...r.matchAll(/JSON\.stringify\(\{op:'import',data:/g)].length, 2);
+  assert.equal([...r.matchAll(/confirmBox\(/g)].length, 2);
+  assert.match(r, /localStorage\.getItem\('bsr_data_v1'\)/); assert.match(r, /localStorage\.setItem\('bsr_data_v1_moved'/);
+  assert.match(app, /\$\('#v-settings'\)\.innerHTML=h;addBackup\(\);addServer\(\);addPhone\(\);/);
+  assert.match(doc, /\| Settings \(`settings`\) \| `settings` \| Moved \|/);
+});
