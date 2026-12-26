@@ -1427,7 +1427,8 @@ function fromVehicle(v){
   power:nOr(io.externalPowerV),battery:nOr(io.internalBatteryV),io9:ain?ain.raw:null,sensorVoltage:ain?ain.volts:null,
   fuelLevel:nOr(a.fuelLevel),fuelLitres:nOr(a.fuel),rssi:nOr(a.rssi),driver:null,
   odometerKm:nOr(a.odometer)!=null?Math.round(a.odometer/1000):nOr(a.totalDistance)!=null?Math.round(a.totalDistance/1000):null,
-  hours:nOr(a.hours)!=null?Math.round(a.hours/3600000):null,attributes:a,weight:v.weight||null};
+  hours:nOr(a.hours)!=null?Math.round(a.hours/3600000):null,attributes:a,weight:v.weight||null,
+  signals:p.signals||null,faults:Array.isArray(p.faults)?p.faults:null,connection:v.connection||null};
  [1,2,3].forEach(function(i){d['in'+i]=typeof ins['in'+i]==='boolean'?ins['in'+i]:null;d['out'+i]=typeof outs['out'+i]==='boolean'?outs['out'+i]:null});
  return d}
 // A signed-in account reads a route from api/vehicles, which checks the company (review finding 50). Points are
@@ -2226,7 +2227,7 @@ function eqCat(u){var c=u.live&&u.live.category;if(c&&TYPES[c])return TN(u);var 
 function eqLv(){if(S.via!=='session'||EQ.gen===GEN)return;EQ.gen=GEN;var g=GEN;stGet('?days=1').then(function(j){if(g!==GEN)return;var v=j&&j.settings&&+j.settings.lowVoltage;EQ.lv=v>=5&&v<=30?v:11.5;if(S.view==='equip')rEquip()},function(){})}
 function eqUnits(){return units.filter(function(u){return u.live&&u.devId!=null&&cuvHas(u.devId)&&eqHeavy(u)})}
 function eqFuel(d){var p=d.fuelLevel,l=d.fuelLitres;return p!=null?num(p)+'%'+(l!=null?' · '+num(l)+T(' لتر',' L'):''):l!=null?num(l)+T(' لتر',' L'):'—'}
-function eqDtc(d){var a=d.attributes||{},v=a.dtcs;return v==null||String(v).trim()===''?'':String(v).trim().slice(0,200)}
+function eqDtc(d){if(d.faults&&d.faults.length)return d.faults.map(snFault).join(' ');var a=d.attributes||{},v=a.dtcs;return v==null||String(v).trim()===''?'':String(v).trim().slice(0,200)}
 function eqSheet(L){return {H:[T('المعدة','Asset'),T('النوع','Type'),T('الحالة','Status'),T('ساعات المحرك','Engine hours'),T('العداد (كم)','Odometer (km)'),T('الوقود','Fuel'),T('جهد التغذية (فولت)','Supply voltage (V)'),T('أكواد الأعطال','Fault codes'),T('آخر تحديث','Last update')],
  rows:L.map(function(u){var d=u.live;return [u.name,eqCat(u),stName(stOf(u)),d.hours==null?'':d.hours,d.odometerKm==null?'':d.odometerKm,eqFuel(d)==='—'?'':eqFuel(d),d.power==null?'':d.power,eqDtc(d),d.lastUpdate?fDT(Date.parse(d.lastUpdate)):'']})}}
 function eqKey(){return S.lang+'|'+cuvSel()+'|'+EQ.lv+'|'+eqUnits().map(function(u){return u.id+':'+(u.live.lastUpdate||'')+':'+stOf(u)}).join(',')}
@@ -2383,11 +2384,25 @@ function calOpen(id){var u=byId[id];if(!u||!u.live)return;var d=u.live,dev=d.id,
   CALF.forEach(function(f){r[f[0]]=c[f[0]]});if(c.ticketNo)r.ticketNo=c.ticketNo;if(c.notes)r.notes=c.notes;
   calPost([{c:'calibrations',r:r}]).then(function(){b.disabled=false;toast(T('حُفظت المعايرة','Calibration saved'),'ok');Promise.resolve(liveRefresh()).then(load,load);CALF.forEach(function(f){$('#cal_'+f[0]).value=''});preview()},function(err){b.disabled=false;$('#mErr').textContent=err.message})};
  load()}
+/* The old vehicles screen's parts on the sensor screen: connection counts, the engine signals the server read from each device
+   (a value outside its physical range in red, never hidden or corrected), and the fault codes it sent (OBD codes, or J1939
+   SPN and FMI). A signal the device did not send is not listed. */
+var SNSIG={engineRpm:['دورات المحرك','Engine speed'],engineHours:['ساعات المحرك','Engine hours'],engineLoad:['حمل المحرك','Engine load'],engineTorque:['عزم المحرك','Engine torque'],coolantTemp:['حرارة سائل التبريد','Coolant temperature'],
+ oilPressure:['ضغط الزيت','Oil pressure'],fuelRate:['معدل استهلاك الوقود','Fuel rate'],fuelLevel:['مستوى الوقود','Fuel level'],fuelVolume:['الوقود في الخزان','Fuel in tank'],fuelUsed:['الوقود المستهلك','Fuel used'],
+ vehicleDistance:['عداد المسافة','Odometer'],wheelSpeed:['سرعة العجلات','Wheel speed'],batteryVoltage:['جهد التغذية الخارجية','External power']};
+function snFault(f){return f.code?String(f.code):'SPN '+f.spn+' FMI '+f.fmi}
+function snSig(d){var s=d.signals||{};return Object.keys(s).map(function(k){var x=s[k],n=SNSIG[k],bad=x.quality!=='ok';
+ return '<span class="chip'+(bad?' sv-crit':'')+'"'+(bad?' title="'+esc(T('خارج النطاق المعقول: راجع إعداد الجهاز','Outside the physical range: check the device setup'))+'"':'')+'>'+esc(n?T(n[0],n[1]):k)+': <bdi dir="ltr">'+num(x.value,1)+' '+esc(x.unit||'')+'</bdi></span>'}).join(' ')}
+function snConn(d){if(d.connection)return d.connection;if(!d.lastUpdate)return 'never';return d.status==='online'?'online':'offline'}
+function snKpis(L){var c={online:0,stale:0,offline:0,never:0},eng=0,fl=0,oor=0;L.forEach(function(u){var d=u.live,k=snConn(d);c[k]=(c[k]||0)+1;var s=Object.keys(d.signals||{});if(s.length)eng++;if(d.faults&&d.faults.length)fl++;if(s.some(function(x){return d.signals[x].quality!=='ok'}))oor++});
+ return '<div class="kpis">'+kpi('live',c.online,T('متصل','Online'),'#16a34a')+kpi('clock',c.stale,T('متأخر','Late'),'#d97706')+kpi('off',c.offline+c.never,T('غير متصل أو لم يتصل','Offline or never connected'),'#64748b')+
+  kpi('equip',eng,T('يرسل بيانات محرك','Sending engine data'))+kpi('alerts',fl,T('عليها أكواد أعطال','With fault codes'),'#dc2626')+(oor?kpi('alerts',oor,T('قراءة خارج النطاق','Reading out of range'),'#dc2626'):'')+'</div>'}
 function liveSensors(){
  var L=units.filter(function(u){return u.live}).sort(function(a,b){return String(a.name).localeCompare(String(b.name))});
  var h='<div class="card"><h3>'+T('قراءات الأجهزة','Device readings')+'<small>'+T('من Traccar كما أرسلها الجهاز','From Traccar, as the device sent them')+'</small></h3>';
  if(!L.length)return h+'<div class="empty">'+T('لا توجد أجهزة في البيانات المباشرة بعد.','No devices in the live data yet.')+'</div></div>';
- h+='<div class="tw"><table id="liveSens"><thead><tr><th>'+T('الجهاز','Device')+'</th><th>'+T('الحالة','State')+'</th><th>'+T('آخر تحديث','Last update')+'</th><th>GPS</th><th>'+T('الإشعال','Ignition')+'</th><th>'+T('الحركة','Motion')+'</th><th>'+T('التغذية الخارجية','External power')+'</th><th>'+T('البطارية الداخلية','Internal battery')+'</th><th>'+T('المدخل التناظري 1 (io9)','Analog input 1 (io9)')+'</th><th>'+T('الوزن','Weight')+'</th><th>'+T('المداخل','Inputs')+'</th><th>'+T('المخارج','Outputs')+'</th><th>'+T('الخام','Raw')+'</th></tr></thead><tbody>'+
+ h=snKpis(L)+h;
+ h+='<div class="tw"><table id="liveSens"><thead><tr><th>'+T('الجهاز','Device')+'</th><th>'+T('الحالة','State')+'</th><th>'+T('آخر تحديث','Last update')+'</th><th>GPS</th><th>'+T('الإشعال','Ignition')+'</th><th>'+T('الحركة','Motion')+'</th><th>'+T('التغذية الخارجية','External power')+'</th><th>'+T('البطارية الداخلية','Internal battery')+'</th><th>'+T('المدخل التناظري 1 (io9)','Analog input 1 (io9)')+'</th><th>'+T('الوزن','Weight')+'</th><th>'+T('المداخل','Inputs')+'</th><th>'+T('المخارج','Outputs')+'</th><th>'+T('إشارات المحرك','Engine signals')+'</th><th>'+T('أكواد الأعطال','Fault codes')+'</th><th>'+T('الخام','Raw')+'</th></tr></thead><tbody>'+
   L.map(function(u){var d=u.live,s=liveState(u),io=function(p){return [1,2,3].map(function(i){var v=d[p+i];return p.toUpperCase().slice(0,1)+i+':'+(v==null?'—':(v?'1':'0'))}).join(' ')};
    return '<tr data-dev="'+esc(d.id)+'"><td><b>'+esc(u.name)+'</b><div class="small muted">ID '+esc(d.id)+' · IMEI '+esc(d.imei||'—')+(d.model?' · '+esc(d.model):'')+'</div></td>'+
    '<td><span class="chip '+LSN[s][2]+'">'+T(LSN[s][0],LSN[s][1])+'</span>'+gpsMark(u)+'</td>'+
@@ -2398,8 +2413,9 @@ function liveSensors(){
    '<td>'+(d.io9==null?'—':'<bdi dir="ltr">'+num(d.io9)+' mV</bdi><div class="small muted"><bdi dir="ltr">'+num(d.sensorVoltage,3)+' V</bdi></div>')+'</td>'+
    '<td>'+liveWeight(d.weight)+(S.via==='session'?'<div><button class="btn sm" type="button" data-cal="'+esc(u.id)+'" style="margin-top:4px">'+T('معايرة','Calibrate')+'</button></div>':'')+'</td>'+
    '<td class="small"><bdi dir="ltr">'+io('in')+'</bdi></td><td class="small"><bdi dir="ltr">'+io('out')+'</bdi></td>'+
+   '<td class="small">'+(snSig(d)||'—')+'</td><td class="small">'+(d.faults&&d.faults.length?'<b class="sv-crit"><bdi dir="ltr">'+esc(d.faults.map(snFault).join(', '))+'</bdi></b>':'—')+'</td>'+
    '<td>'+rawList(d.attributes)+'</td></tr>'}).join('')+'</tbody></table></div>';
- h+='<div class="small muted" style="margin-top:8px">'+T('io9 جهد خام بالمللي فولت وليس وزنًا. الإشعال يعني أن مفتاح التشغيل مفعّل، ولا يثبت أن المحرك يعمل.','io9 is a raw voltage in millivolts, not a weight. Ignition means the ignition line is on; it does not prove the engine is running.')+'</div></div>';
+ h+='<div class="small muted" style="margin-top:8px">'+T('القراءات كما أرسلها الجهاز. القراءة غير الموجودة تظهر فارغة ولا تُقدَّر، والأحمر قيمة خارج النطاق المعقول. ','Readings as the device sent them. A reading that is missing stays empty and is not estimated; red is a value outside the physical range. ')+T('io9 جهد خام بالمللي فولت وليس وزنًا. الإشعال يعني أن مفتاح التشغيل مفعّل، ولا يثبت أن المحرك يعمل.','io9 is a raw voltage in millivolts, not a weight. Ignition means the ignition line is on; it does not prove the engine is running.')+'</div></div>';
  return h}
 function rSens(){
  if(S.source==='live'){var lv=liveSensors();}

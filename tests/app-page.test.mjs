@@ -22,10 +22,10 @@ test('every script in the site parses (the same check CI runs)', async () => {
 import vm from 'node:vm';
 function sensorTable(devices) {
   const fn = name => { const at = app.indexOf('function ' + name + '('); return app.slice(at, app.indexOf('\n', at)); };
-  const code = ['gpsLost', 'posAge', 'gpsMark', 'stOf', 'st'].map(fn).join('\n') + '\n' + app.slice(app.indexOf('/* Live device readings'), app.indexOf('function rSens(){'));
+  const code = ['gpsLost', 'posAge', 'gpsMark', 'stOf', 'st', 'kpi'].map(fn).join('\n') + '\n' + app.slice(app.indexOf('/* Live device readings'), app.indexOf('function rSens(){'));
   const units = devices.map(d => ({ name: d.name, live: d, last: Date.parse(d.lastUpdate || d.fixTime) || 0, fixAt: Date.parse(d.fixTime) || 0, lat: d.lat ?? null, lon: d.lon ?? null, speed: d.speedKmh || 0, ign: d.ignition, dead: d.status !== 'online' }));
   const ctx = { units, S: { via: devices.via }, R: { offline: { v: 30 } }, T: (a, b) => b, Date, JSON, Object, String, isFinite, Number,
-    esc: s => String(s ?? '').replace(/[<>&"]/g, ''), num: (v, d) => v == null ? '—' : Number(v).toFixed(d || 0), fDT: t => t ? 'T' : '—', ago: () => 'ago' };
+    esc: s => String(s ?? '').replace(/[<>&"]/g, ''), num: (v, d) => v == null ? '—' : Number(v).toFixed(d || 0), fDT: t => t ? 'T' : '—', ago: () => 'ago', ic: () => '' };
   vm.createContext(ctx); vm.runInContext(code + ';this.out=liveSensors();this.state=liveState;this.weight=liveWeight;this.calNum=calNum;this.calCheck=calCheck;this.calPrecision=calPrecision;', ctx);
   return ctx;
 }
