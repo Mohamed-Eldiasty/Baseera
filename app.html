@@ -2895,14 +2895,18 @@ function simRows(){return units.map(function(u,i){var s=u.live?(u.live.sim||{}):
 function rSims(){var L=simRows(),by={},exp=0,soon=0,none=T('غير محدد','Not set');
  L.forEach(function(x){var k=x.op||none;by[k]=(by[k]||0)+1;if(x.days!=null){if(x.days<0)exp++;else if(x.days<=30)soon++}});
  var h='<div class="kpis">'+Object.keys(by).sort().map(function(k){return kpi('sims',by[k],esc(k))}).join('')+kpi('x',exp,T('منتهية','Expired'),'#dc2626')+kpi('clock',soon,T('تنتهي خلال 30 يومًا','Ending within 30 days'),'#f59e0b')+'</div>';
- h+='<div class="card"><h3>'+T('شرائح SIM','SIM cards')+'<small>'+(S.source==='live'?T('كما سُجّلت على كل جهاز في Traccar','As recorded on each device in Traccar'):T('بيانات محاكاة','Simulated data'))+'</small><span><button class="btn sm" type="button" id="simCsv">'+ic('dl')+T('تصدير CSV','Export CSV')+'</button></span></h3>';
+ h+='<div class="card"><h3>'+T('شرائح SIM','SIM cards')+'<small>'+(S.source==='live'?T('كما سُجّلت على كل جهاز في Traccar','As recorded on each device in Traccar'):T('بيانات محاكاة','Simulated data'))+'</small><span><button class="btn sm" type="button" id="simCsv">'+ic('dl')+T('تصدير CSV','Export CSV')+'</button> <button class="btn sm" type="button" id="simXl">'+ic('dl')+T('تصدير Excel','Export Excel')+'</button></span></h3>';
  if(!L.length)h+='<div class="empty">'+(S.source==='live'?T('لا توجد أجهزة في البيانات المباشرة بعد.','No devices in the live data yet.'):T('لا توجد وحدات.','No units.'))+'</div>';
  else h+='<div class="tw"><table id="simTbl"><thead><tr><th>'+T('الوحدة','Unit')+'</th><th>'+T('رقم الشريحة','SIM number')+'</th><th>'+T('المشغّل','Operator')+'</th><th>ICCID</th><th>'+T('التجديد','Renewal')+'</th><th>'+T('المتبقي','Remaining')+'</th><th>'+T('آخر اتصال','Last contact')+'</th></tr></thead><tbody>'+
   L.map(function(x){return '<tr><td><b>'+esc(x.u.name)+'</b></td><td class="mono" dir="ltr">'+esc(x.phone||'—')+'</td><td>'+esc(x.op||'—')+'</td><td class="mono" dir="ltr">'+esc(x.iccid||'—')+'</td><td>'+esc(x.ren||'—')+'</td><td>'+
    (x.days==null?'—':x.days<0?chipH('sv-crit',T('منتهية','Expired')):x.days<=30?chipH('sv-warn',x.days+T(' يوم',' d')):chipH('st-moving',x.days+T(' يوم',' d')))+'</td><td>'+(x.u.last?ago(x.u.last):'—')+'</td></tr>'}).join('')+'</tbody></table></div>';
  if(S.source==='live'&&L.length&&!L.some(function(x){return x.op||x.iccid||x.ren}))h+='<div class="note">'+T('لم يُسجَّل المشغّل أو ICCID أو تاريخ التجديد على أي جهاز بعد. تُضاف من بيانات الجهاز في Traccar.','No operator, ICCID or renewal date is recorded on any device yet. They are added in the device details in Traccar.')+'</div>';
  $('#v-sims').innerHTML=h+'</div>';
- var b=$('#simCsv');if(b)b.onclick=function(){csv('sims',[T('الوحدة','Unit'),T('رقم الشريحة','SIM number'),T('المشغّل','Operator'),'ICCID',T('التجديد','Renewal'),T('المتبقي (يوم)','Remaining (days)')],L.map(function(x){return [x.u.name,x.phone||'',x.op||'',x.iccid||'',x.ren||'',x.days==null?'':x.days]}))}}
+ // CSV and Excel hold the same columns; Excel keeps every cell as text so an ICCID is never rounded
+ var smH=function(){return [T('الوحدة','Unit'),T('رقم الشريحة','SIM number'),T('المشغّل','Operator'),'ICCID',T('التجديد','Renewal'),T('المتبقي (يوم)','Remaining (days)')]};
+ var smR=function(){return L.map(function(x){return [x.u.name,x.phone||'',x.op||'',x.iccid||'',x.ren||'',x.days==null?'':x.days]})};
+ var b=$('#simCsv');if(b)b.onclick=function(){csv('sims',smH(),smR())};
+ var xb=$('#simXl');if(xb)xb.onclick=function(){xlsxOut('sims',smH(),smR())}}
 
 // Device health, moved from the old platform's devices screen. Each check reads only what the device last sent
 // (or the simulation in demo mode): no data, no data for 24 hours, not connected, low supply voltage (below 11.5 V
@@ -3021,6 +3025,11 @@ function obDevice(r){var c=DVCATS.find(function(x){return x[0]===String(r.catego
  return {name:r.name,uniqueId:r.imei,model:String(r.model||'').trim(),category:c[0],contact:String(r.driver||'').trim(),phone:String(r.sim||'').trim(),
   attributes:{customer:String(r.customer||'').trim(),simOperator:String(r.operator||'').trim(),simIccid:r.iccid||'',simRenewal:String(r.simRenewal||'').trim(),installer:String(r.installer||'').trim(),installDate:new Date().toISOString().slice(0,10),assetType:c[1]}}}
 function obTemplate(){var row=['أ ب ج 1234','350000000000001','FMC130','truck','اسم العميل','اسم السائق','0570000000','STC','','2027-12-31',''];
+ // Excel first, with the example row as text; the screen still asks to make the iccid column text before filling it. The CSV template if the library can't load
+ obXlsx().then(function(X){var ws=X.utils.aoa_to_sheet([OBCOLS,row]),wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,'devices');
+  Object.keys(ws).forEach(function(k){if(k.charAt(0)!=='!'){ws[k].t='s';ws[k].z='@'}});
+  X.writeFile(wb,'baseera-devices-template.xlsx')},function(){obTemplateCsv(row)})}
+function obTemplateCsv(row){
  var csv='\ufeff'+OBCOLS.join(',')+'\n'+row.map(function(v){return '"'+v+'"'}).join(',')+'\n',a=document.createElement('a');
  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='baseera-devices-template.csv';document.body.appendChild(a);a.click();a.remove()}
 function rOnboard(full){var el=$('#v-onboard');
