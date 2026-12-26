@@ -418,6 +418,28 @@ test('one customer view: an administrator signed in narrows the vehicles and rec
   assert.match(doc, /customer picker/);
 });
 
+test('equipment: each machine with the readings its device sent, and a work order from its fault codes', () => {
+  const e0 = app.indexOf('var EQHV='), e = app.slice(e0, app.indexOf('function rEquip(', e0));
+  assert.ok(e0 > 0);
+  assert.match(e, /var EQHV=\['truck','tractor','crane','excavator','trailer','loader','dumper','tanker'\]/, 'the old screen\'s heavy types and more');
+  assert.match(e, /return units\.filter\(function\(u\)\{return u\.live&&u\.devId!=null&&cuvHas\(u\.devId\)&&eqHeavy\(u\)\}\)/, 'follows the customer picker');
+  assert.match(e, /\(d\.hours==null\?'—':num\(d\.hours\)\)/, 'a reading not sent stays empty');
+  assert.match(e, /d\.power<lv\?'sv-crit'/);
+  assert.match(e, /EQ\.lv=v>=5&&v<=30\?v:11\.5/, 'the company\'s low voltage limit, as the settings form shows it');
+  assert.match(e, /mlWoForm\(\{deviceId:id,type:'CM',desc:T\('أكواد أعطال: ','Fault codes: '\)\+eqDtc\(u\.live\)\}/);
+  assert.match(e, /var wo=S\.via==='session'|wo=S\.via==='session'/, 'work orders need an account signed in');
+  assert.match(app, /function mlWoForm\(w,after\)/);
+  assert.match(app, /var l=c==='workOrders'\?MTL\.wo:MTL\.ins;if\(l\)\{/, 'saving before the maintenance screen was opened');
+  assert.match(app, /S\.view==='equip'&&S\.source==='live'&&\$\('#eqLive'\)&&EQ\.k!==eqKey\(\)/);
+  const ctx = { T: (a) => a, num: (v) => String(v) }; vm.createContext(ctx);
+  vm.runInContext(e.slice(e.indexOf('function eqFuel('), e.indexOf('function eqSheet(')), ctx);
+  assert.equal(vm.runInContext("eqFuel({fuelLevel:45,fuelLitres:null})", ctx), '45%');
+  assert.equal(vm.runInContext("eqFuel({fuelLevel:null,fuelLitres:120})", ctx), '120 لتر');
+  assert.equal(vm.runInContext("eqFuel({fuelLevel:null,fuelLitres:null})", ctx), '—');
+  assert.equal(vm.runInContext("eqDtc({attributes:{dtcs:' P0217 '}})+'|'+eqDtc({attributes:{}})", ctx), 'P0217|');
+  assert.match(doc, /\| Heavy equipment \(`equipment`\) \| `equip` \| Moved \|/);
+});
+
 test('reports: the old fleet report as Driver behaviour, the live alert log from Traccar, the vehicle list follows the picker', () => {
   assert.match(app, /driver:\['سلوك القيادة \(تقرير الأسطول\)','Driver behaviour \(fleet report\)'\]/);
   assert.match(app, /var p=S\.source==='demo'\|\|type==='maint'\|\|type==='insp'\?Promise\.resolve\(demoRep/, 'live alerts are no longer this browser\'s own list');
@@ -596,7 +618,7 @@ test('old links: every screen the migration map marks Moved opens in the unified
   const moved = [...doc.matchAll(/^\| [^|]*\(`(\w+)`\) \| [^|]* \| Moved \|/gm)].map(m => m[1]).sort();
   const list = legacy.match(/const MOVED = \[([^\]]*)\]/)[1].match(/'(\w+)'/g).map(x => x.slice(1, -1)).sort();
   assert.equal(JSON.stringify(list), JSON.stringify(moved));
-  assert.equal(moved.length, 17);
+  assert.equal(moved.length, 18);
   assert.match(legacy, /if \(MOVED\.includes\(k\) && B\.modernLink\(k\)\) \{ location\.replace\(B\.modernLink\(k\)\); return; \}/, 'replace, so Back does not loop');
   const ctx = { B: {} }; vm.createContext(ctx); vm.runInContext(legacy.slice(legacy.indexOf('  const MODERN = {'), legacy.indexOf('  function modernNote(')), ctx);
   for (const k of moved) assert.ok(ctx.B.modernLink(k), k + ' has a place in the unified platform');
