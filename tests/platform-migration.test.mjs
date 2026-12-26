@@ -418,6 +418,26 @@ test('one customer view: an administrator signed in narrows the vehicles and rec
   assert.match(doc, /customer picker/);
 });
 
+test('reports: the old fleet report as Driver behaviour, the live alert log from Traccar, the vehicle list follows the picker', () => {
+  assert.match(app, /driver:\['سلوك القيادة \(تقرير الأسطول\)','Driver behaviour \(fleet report\)'\]/);
+  assert.match(app, /var p=S\.source==='demo'\|\|type==='maint'\|\|type==='insp'\?Promise\.resolve\(demoRep/, 'live alerts are no longer this browser\'s own list');
+  assert.match(app, /if\(type==='alerts'\)return repGet\('events',base\)/);
+  assert.match(app, /repGet\('events',Object\.assign\(\{eventType:'deviceOverspeed'\},base\)\)\.then\(function\(a\)\{return a\},function\(\)\{return null\}\)/);
+  assert.match(app, /else if\(S\.view==='reports'\)repSync\(\);/, 'the vehicle list follows the picker');
+  const s0 = app.indexOf('function drvScore('), src = app.slice(s0, app.indexOf('return {H:H,rows:rows,tot:tot,note:note}}', s0) + 41);
+  const ctx = { T: (a) => a, S: { shiftH: 10 }, num: (v, d) => String(d ? Math.round(v * 10) / 10 : Math.round(v)) }; vm.createContext(ctx);
+  vm.runInContext(src, ctx);
+  assert.equal(vm.runInContext('drvScore(1,1)', ctx), 92);
+  assert.equal(vm.runInContext('drvScore(30,0)', ctx), 0, 'never below zero');
+  const R = "({days:['a','b']})", V = "[{name:'A',km:100,eng:4,mx:54,avg:27,fuel:null,ov:2,ha:1},{name:'B',km:50,eng:2,mx:40,avg:null,fuel:5,ov:0,ha:0}]";
+  assert.equal(vm.runInContext('JSON.stringify(drvRows(' + R + ',' + V + ').rows)', ctx), JSON.stringify([['A', '100', '4', '20', '54', '27', '—', 2, 1, 87], ['B', '50', '2', '10', '40', '—', '5', 0, 0, 100]]));
+  assert.equal(vm.runInContext('JSON.stringify(drvRows(' + R + ',' + V + ').tot)', ctx), JSON.stringify(['الإجمالي', '150', '6', '15', '', '', '5', 2, 1, '94']));
+  const noEv = vm.runInContext('drvRows(' + R + ',' + V + ',true)', ctx);
+  assert.deepEqual([noEv.rows[0][7], noEv.rows[0][8], noEv.rows[0][9], noEv.tot[9]], ['—', '—', '—', '—'], 'no events read, no score, not a perfect one');
+  assert.match(noEv.note, /فلا تظهر الدرجة/);
+  assert.match(doc, /\| Reports \(`reports`\) \| `reports` \| Moved \|/);
+});
+
 test('analytics and loads: productivity, reliability and loads from the server for a signed-in account, as the old screen', () => {
   const r0 = app.indexOf('var AN2={'), r = app.slice(r0, app.indexOf('function rMaint(', r0));
   assert.ok(r0 > 0);
@@ -576,7 +596,7 @@ test('old links: every screen the migration map marks Moved opens in the unified
   const moved = [...doc.matchAll(/^\| [^|]*\(`(\w+)`\) \| [^|]* \| Moved \|/gm)].map(m => m[1]).sort();
   const list = legacy.match(/const MOVED = \[([^\]]*)\]/)[1].match(/'(\w+)'/g).map(x => x.slice(1, -1)).sort();
   assert.equal(JSON.stringify(list), JSON.stringify(moved));
-  assert.equal(moved.length, 16);
+  assert.equal(moved.length, 17);
   assert.match(legacy, /if \(MOVED\.includes\(k\) && B\.modernLink\(k\)\) \{ location\.replace\(B\.modernLink\(k\)\); return; \}/, 'replace, so Back does not loop');
   const ctx = { B: {} }; vm.createContext(ctx); vm.runInContext(legacy.slice(legacy.indexOf('  const MODERN = {'), legacy.indexOf('  function modernNote(')), ctx);
   for (const k of moved) assert.ok(ctx.B.modernLink(k), k + ' has a place in the unified platform');
