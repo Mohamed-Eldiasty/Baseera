@@ -172,18 +172,35 @@ test('companies and users read and save /api/tenants as the signed-in account on
   assert.match(doc, /\| Companies and users \(`companies`\) \| `companies` \| Moved \|/);
 });
 
-test('the registry reads and saves as the signed-in account only, keeps SIM cards for administrators, and leaves device moves in the old screen', () => {
+test('the registry reads and saves as the signed-in account only, keeps SIM cards for administrators, and has the old screen\'s device actions', () => {
   const r0 = app.indexOf('var RGS='), r = app.slice(r0, app.indexOf('/* ---------- Overrides', r0));
   assert.match(r, /srvLoad\('registry','api\/registry',full\)/);
   assert.match(r, /fetch\('api\/registry',\{method:'POST',credentials:'same-origin'/);
   assert.doesNotMatch(r, /x-dashboard-key|S\.key/, 'the access key is never sent');
   assert.match(r, /rgPost\(\{op:'saveAsset',asset:asset\}\)/);
-  assert.doesNotMatch(r, /op:'(move|replace|attachSim|import|link|saveDevice|saveSim)'/, 'device moves, import and Traccar linking are not in the new screen yet');
+  for (const op of ['move', 'replace', 'attachSim', 'import', 'link']) assert.match(r, new RegExp(`\\{op:'${op}'`), op + ' is in the new screen');
+  assert.doesNotMatch(r, /op:'(saveDevice|saveSim)'/, 'devices and SIM cards are still added by import only, as before');
+  assert.match(r, /act=admin&&!demo&&RG\.tab==='devices'/, 'device actions only for system administrators on live data');
+  assert.match(r, /if\(act\)rgWire\(r,tenants,tName\)/);
+  // Review finding 22: leaving a company archives the Traccar record, so it needs the same tick as in the old screen
+  assert.match(r, /if\(rgLeaving\(d,to,tn\)&&!\$\('#rgAkC'\)\.checked\)return Promise\.reject/);
+  assert.match(r, /var ak=\$\('#rgAkC'\);if\(ak&&!ak\.checked\)return Promise\.reject/, 'a swap out of a company asks for the same tick');
+  const rv = { T: (a) => a, esc: String }; vm.createContext(rv);
+  vm.runInContext(r.slice(r.indexOf('var RGON='), r.indexOf('function rgWire(')), rv);
+  const dev = { tenantId: 5, traccarId: 7 };
+  assert.equal(rv.rgLeaving(dev, 'in_stock', null), true); assert.equal(rv.rgLeaving(dev, 'retired', null), true);
+  assert.equal(rv.rgLeaving(dev, 'assigned', 6), true); assert.equal(rv.rgLeaving(dev, 'assigned', 5), false);
+  assert.equal(rv.rgLeaving(dev, 'faulty', null), false); assert.equal(rv.rgLeaving({ tenantId: 5, traccarId: null }, 'in_stock', null), false);
+  assert.equal(rv.rgLeaving({ tenantId: null, traccarId: 7 }, 'in_stock', null), false);
+  assert.equal(JSON.stringify(rv.rgRows([{ ' IMEI ': ' 356307042441013 ', Model: 'FMC130', SN: 'S1', ICCID: '8996600000000000001', SIM: '0550', 'المشغل': 'STC', APN: 'a', Holder: 'h' }, { Model: 'x' }])),
+    JSON.stringify([{ imei: '356307042441013', model: 'FMC130', serial: 'S1', iccid: '8996600000000000001', msisdn: '0550', operator: 'STC', apn: 'a', holder: 'h' }]), 'the same columns as the old import; rows with no IMEI are left out');
+  assert.equal(JSON.stringify(rv.RGON), JSON.stringify(['installed', 'active', 'faulty']), 'swap only for devices in a vehicle, as the server');
+  assert.match(r, /xlsxOut\('registry',rgH\(\),rgR\(\)\)/, 'Excel export');
   assert.match(r, /concat\(admin\?\[\['sims'/, 'SIM cards only for system administrators');
   assert.match(r, /\['super_admin','tenant_admin','fleet_manager'\]\.indexOf\(r\.role\)>=0/, 'the same vehicle editors as the server');
   assert.match(r, /if\(S\.source==='demo'\)\{var d=rgDemo\(\)/, 'the simulation never calls the server');
   assert.match(r, /بيانات محاكاة: السجل هنا مبني من الأسطول التجريبي/);
-  assert.match(r, /<a href="\/platform\.html#registry" target="_top"/, 'the new screen links to the old one for what is left');
+  assert.doesNotMatch(r, /platform\.html#registry/, 'nothing is left in the old screen');
   const reg = readFileSync(new URL('../api/_registry.js', import.meta.url), 'utf8');
   const server = reg.match(/export const STATUS_AR = \{([^}]*)\}/)[1].match(/[a-z_]+(?=:)/g);
   assert.deepEqual(Object.keys(JSON.parse('{' + r.match(/var RGS=\{([^;]*)\};/)[1].replace(/([a-z_]+):\[/g, '"$1":[').replace(/'/g, '"') + '}')), server, 'the same device statuses as the server');
@@ -194,7 +211,8 @@ test('the registry reads and saves as the signed-in account only, keeps SIM card
   const ctx = { B: { demo: false } }; vm.createContext(ctx);
   vm.runInContext(legacy.slice(legacy.indexOf('  const MODERN = {'), legacy.indexOf('  function modernNote(')), ctx);
   assert.equal(ctx.B.modernLink('registry'), '/#platform/live/registry');
-  assert.match(doc, /\| Device and vehicle registry \(`registry`\) \| `registry` \| Partly moved \|/);
+  assert.equal(JSON.stringify(rv.RGON), reg.match(/export const ON_ASSET = (\[[^\]]*\])/)[1].replace(/'/g, '"').replace(/\s/g, ''), 'the same in-vehicle statuses as the server');
+  assert.match(doc, /\| Device and vehicle registry \(`registry`\) \| `registry` \| Moved \|/);
 });
 
 test('company accounts read and save as the signed-in account only, use the server\'s subscription values, and run the monthly billing', () => {
