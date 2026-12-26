@@ -418,6 +418,33 @@ test('one customer view: an administrator signed in narrows the vehicles and rec
   assert.match(doc, /customer picker/);
 });
 
+test('analytics and loads: productivity, reliability and loads from the server for a signed-in account, as the old screen', () => {
+  const r0 = app.indexOf('var AN2={'), r = app.slice(r0, app.indexOf('function rMaint(', r0));
+  assert.ok(r0 > 0);
+  assert.match(r, /function anOn\(\)\{return S\.source==='live'&&S\.via==='session'\}/);
+  assert.match(r, /fetch\('api\/analytics\?from='\+encodeURIComponent\(p\.fromD\.toISOString\(\)\)\+'&to='\+encodeURIComponent\(p\.endD\.toISOString\(\)\)/, 'the period to the day after the last one picked');
+  assert.match(r, /stGet\('\?c=loads'\+\(at\?'&before='\+encodeURIComponent\(at\):''\)\)/, 'loads are paged, newest first');
+  assert.match(r, /stPost\(\[\{c:'loads',r:r\}\]\)/);
+  assert.match(r, /return \(\(AN2\.r&&AN2\.r\.vehicles\)\|\|\[\]\)\.filter\(function\(v\)\{return cuvHas\(v\.deviceId\)\}\)/, 'rows follow the customer picker');
+  assert.match(r, /\(AN2\.loads\|\|\[\]\)\.filter\(function\(l\)\{return cuvHas\(l\.deviceId\)\}\)/);
+  assert.match(r, /never worked out from GPS/, 'loads are entered, not inferred');
+  assert.match(app, /h\+=relBlock\(r,T\('من أوامر العمل المفتوحة في الفترة/, 'reliability is the maintenance table, for the period');
+  assert.match(app, /else h\+=relBlock\(L\.r,T\('من أوامر العمل المفتوحة في آخر 30 يوم\.'/);
+  assert.match(app, /h:200\}\)\+'<\/div><\/div><div id="anSrv"><\/div>';anRender\(\);return\}/, 'the live snapshot stays and the server part follows it');
+  assert.match(app, /S\.view==='analytics'&&S\.source==='live'&&\$\('#anSrv'\)&&AN2\.uk!==atKey\(\)\)rAnalytics\(\)/, 'redrawn when the vehicles in view change');
+  // Dates as the user's own calendar: both picked days counted, 30 days with today by default
+  const ctx = { AN2: { from: '2026-12-01', to: '2026-12-10' } }; vm.createContext(ctx);
+  vm.runInContext(r.slice(r.indexOf('function anDay('), r.indexOf('var ANNOTE=')), ctx);
+  assert.equal(vm.runInContext('JSON.stringify([anRange().from,anRange().to,anRange().end])', ctx), '["2026-12-01","2026-12-10","2026-12-11"]');
+  vm.runInContext("AN2.from='';AN2.to=''", ctx);
+  assert.equal(vm.runInContext('Math.round((anRange().endD-anRange().fromD)/864e5)', ctx), 30);
+  const t1 = { T: (a) => a }; vm.createContext(t1);
+  vm.runInContext(r.slice(r.indexOf('var ANNOTE='), r.indexOf('function anOn(')), t1);
+  assert.equal(vm.runInContext("anReason('tonnage missing on 3 loads')", t1), '3 حمولة بدون وزن');
+  assert.equal(vm.runInContext("anNote('utilization only for periods up to 31 days')", t1), 'نسبة الاستغلال تُحسب لفترات حتى 31 يومًا فقط');
+  assert.match(doc, /\| Analytics and loads \(`analytics`\) \| `analytics` \| Moved \|/);
+});
+
 test('alerts: the Traccar event history, server rules, speed limit and customer WhatsApp numbers, as the old screen', () => {
   const r0 = app.indexOf('var AT={'), r = app.slice(r0, app.indexOf('function rAlerts(', r0));
   assert.ok(r0 > 0);
@@ -549,7 +576,7 @@ test('old links: every screen the migration map marks Moved opens in the unified
   const moved = [...doc.matchAll(/^\| [^|]*\(`(\w+)`\) \| [^|]* \| Moved \|/gm)].map(m => m[1]).sort();
   const list = legacy.match(/const MOVED = \[([^\]]*)\]/)[1].match(/'(\w+)'/g).map(x => x.slice(1, -1)).sort();
   assert.equal(JSON.stringify(list), JSON.stringify(moved));
-  assert.equal(moved.length, 15);
+  assert.equal(moved.length, 16);
   assert.match(legacy, /if \(MOVED\.includes\(k\) && B\.modernLink\(k\)\) \{ location\.replace\(B\.modernLink\(k\)\); return; \}/, 'replace, so Back does not loop');
   const ctx = { B: {} }; vm.createContext(ctx); vm.runInContext(legacy.slice(legacy.indexOf('  const MODERN = {'), legacy.indexOf('  function modernNote(')), ctx);
   for (const k of moved) assert.ok(ctx.B.modernLink(k), k + ' has a place in the unified platform');
