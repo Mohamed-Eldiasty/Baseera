@@ -418,6 +418,33 @@ test('one customer view: an administrator signed in narrows the vehicles and rec
   assert.match(doc, /customer picker/);
 });
 
+test('alerts: the Traccar event history, server rules, speed limit and customer WhatsApp numbers, as the old screen', () => {
+  const r0 = app.indexOf('var AT={'), r = app.slice(r0, app.indexOf('function rAlerts(', r0));
+  assert.ok(r0 > 0);
+  assert.match(r, /function atOn\(\)\{return S\.source==='live'&&S\.via==='session'\}/, 'only for an account signed in');
+  assert.match(r, /function atUnits\(\)\{return units\.filter\(function\(u\)\{return u\.devId!=null&&cuvHas\(u\.devId\)\}\)\}/, 'the vehicles in view, by their Traccar id');
+  assert.match(r, /repGet\('events',\{deviceId:ids\.join\(','\),from:from\.toISOString\(\),to:to\.toISOString\(\)\}\)/);
+  assert.match(r, /\.filter\(function\(e\)\{return cuvHas\(e\.deviceId\)\}\)/, 'rows follow the customer picker');
+  assert.match(r, /body:\{type:k,always:true,notificators:'web',attributes:k==='alarm'\?\{alarms:'powerCut,tampering,sos,hardBraking,hardAcceleration,lowBattery'\}:\{\}\}/, 'the same rule bodies as the old screen');
+  assert.match(r, /adm\?'<hr><h3>'/, 'speed limit and WhatsApp for a system administrator only');
+  assert.match(r, /trJson\('\/devices',\{q:'id='\+id\}\)\.then\(function\(l\)\{var d=Array\.isArray\(l\)\?l\[0\]:null;if\(!d\|\|d\.id!==id\)throw/, 'the device is read just before it is written');
+  assert.match(r, /trJson\('\/devices\/'\+id,\{method:'PUT',body:Object\.assign\(\{\},d,\{attributes:a\}\)\}\)/);
+  assert.match(r, /a\.speedLimit=kmh\/1\.852/, 'Traccar keeps the limit in knots');
+  assert.match(r, /a\.alertWhatsapp=ns\.join\(','\)/, 'the attribute the alert hook on the server reads');
+  assert.match(readFileSync(new URL('../api/events-hook.js', import.meta.url), 'utf8'), /dev\.attributes\?\.alertWhatsapp/);
+  // The event text, as the old screen
+  const ctx = { T: (a) => a, num: n => String(Math.round(n)), geos: [{ tid: 30, name: 'Yard' }] }; vm.createContext(ctx);
+  vm.runInContext(r.slice(r.indexOf('var ATEV='), r.indexOf('function atOn(')) + r.slice(r.indexOf('function atText('), r.indexOf('function atUnits(')), ctx);
+  assert.equal(vm.runInContext("atText({type:'deviceOverspeed',attributes:{speed:70}})", ctx), 'تجاوز السرعة (130 كم/س)');
+  assert.equal(vm.runInContext("atText({type:'alarm',attributes:{alarm:'powerCut'}})", ctx), 'إنذار: فصل الكهرباء');
+  assert.equal(vm.runInContext("atText({type:'geofenceEnter',geofenceId:30,attributes:{}})", ctx), 'دخول منطقة — Yard');
+  assert.equal(vm.runInContext("atText({type:'somethingNew',attributes:{}})", ctx), 'somethingNew', 'an unknown type is shown as it came');
+  const a0 = app.indexOf('function rAlerts(full){'), a = app.slice(a0, a0 + 600);
+  assert.match(a, /if\(!full&&\$\('#alTr'\)&&!AT\.loading&&\(AT\.gen!==GEN\|\|AT\.key!==atKey\(\)/, 'reloads when the vehicles in view change');
+  assert.match(app, /'\+T\('قواعد هذه الصفحة تعمل وهي مفتوحة فقط\./, 'the page rules say they work only while it is open');
+  assert.match(doc, /\| Alerts \(`alerts`\) \| `alerts` \| Moved \|/);
+});
+
 test('geofences: read from and saved in Traccar for a signed-in account, as the old screen; the browser list for the key alone', () => {
   const r0 = app.indexOf('var GTR='), r = app.slice(r0, app.indexOf('function initGeo(', r0));
   assert.ok(r0 > 0);
@@ -522,7 +549,7 @@ test('old links: every screen the migration map marks Moved opens in the unified
   const moved = [...doc.matchAll(/^\| [^|]*\(`(\w+)`\) \| [^|]* \| Moved \|/gm)].map(m => m[1]).sort();
   const list = legacy.match(/const MOVED = \[([^\]]*)\]/)[1].match(/'(\w+)'/g).map(x => x.slice(1, -1)).sort();
   assert.equal(JSON.stringify(list), JSON.stringify(moved));
-  assert.equal(moved.length, 14);
+  assert.equal(moved.length, 15);
   assert.match(legacy, /if \(MOVED\.includes\(k\) && B\.modernLink\(k\)\) \{ location\.replace\(B\.modernLink\(k\)\); return; \}/, 'replace, so Back does not loop');
   const ctx = { B: {} }; vm.createContext(ctx); vm.runInContext(legacy.slice(legacy.indexOf('  const MODERN = {'), legacy.indexOf('  function modernNote(')), ctx);
   for (const k of moved) assert.ok(ctx.B.modernLink(k), k + ' has a place in the unified platform');
