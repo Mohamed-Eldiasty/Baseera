@@ -440,6 +440,22 @@ test('equipment: each machine with the readings its device sent, and a work orde
   assert.match(doc, /\| Heavy equipment \(`equipment`\) \| `equip` \| Moved \|/);
 });
 
+test('dashboard: the old dashboard\'s live cards, from Traccar and the server, never the simulation\'s', () => {
+  const d0 = app.indexOf('var DSH='), d = app.slice(d0, app.indexOf('function rDash(full){', d0));
+  assert.ok(d0 > 0);
+  assert.match(app, /dTop\(\);dWeek\(\);dMid\(\);if\(S\.source==='live'\)dLive\(\);else dRest\(\);updMini\(\);/, 'live mode no longer shows the local alerts, plans and driver scores');
+  assert.match(d, /repGet\('events',\{deviceId:k,from:from\.toISOString\(\),to:to\.toISOString\(\)\}\)/, 'alerts from Traccar, 24 hours');
+  assert.match(d, /new Date\(to-864e5\)/);
+  assert.match(d, /filter\(function\(e\)\{return cuvHas\(e\.deviceId\)\}\)/, 'follows the customer picker');
+  assert.match(d, /devHealth\(u\)/, 'the same checks as the device health screen');
+  assert.match(d, /r\.days!=null&&r\.days<=30/);
+  assert.match(d, /cuvRecs\(MTL\.wo,'device'\)\.filter\(function\(w\)\{return w\.status!=='closed'\}\)/);
+  assert.match(d, /cuvRecs\(TK\.list,'user'\)\.filter\(function\(t\)\{return t\.status!=='closed'\}\)/);
+  assert.match(d, /if\(!ses\)wk=/, 'the access key does not read work orders or tickets');
+  assert.doesNotMatch(d, /events\.slice|plans|drvStats/, 'nothing from the simulation');
+  assert.match(doc, /\| Dashboard \(`dash`\) \| `dash` \| Moved \|/);
+});
+
 test('vehicles: the old vehicles screen\'s counts, engine signals and fault codes on the sensor screen, for both ways in', () => {
   const s0 = app.indexOf('var SNSIG='), s = app.slice(s0, app.indexOf('function liveSensors(', s0));
   assert.ok(s0 > 0);
@@ -639,7 +655,7 @@ test('old links: every screen the migration map marks Moved opens in the unified
   const moved = [...doc.matchAll(/^\| [^|]*\(`(\w+)`\) \| [^|]* \| Moved \|/gm)].map(m => m[1]).sort();
   const list = legacy.match(/const MOVED = \[([^\]]*)\]/)[1].match(/'(\w+)'/g).map(x => x.slice(1, -1)).sort();
   assert.equal(JSON.stringify(list), JSON.stringify(moved));
-  assert.equal(moved.length, 19);
+  assert.equal(moved.length, 20);
   assert.match(legacy, /if \(MOVED\.includes\(k\) && B\.modernLink\(k\)\) \{ location\.replace\(B\.modernLink\(k\)\); return; \}/, 'replace, so Back does not loop');
   const ctx = { B: {} }; vm.createContext(ctx); vm.runInContext(legacy.slice(legacy.indexOf('  const MODERN = {'), legacy.indexOf('  function modernNote(')), ctx);
   for (const k of moved) assert.ok(ctx.B.modernLink(k), k + ' has a place in the unified platform');
