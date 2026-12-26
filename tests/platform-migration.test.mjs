@@ -418,6 +418,36 @@ test('one customer view: an administrator signed in narrows the vehicles and rec
   assert.match(doc, /customer picker/);
 });
 
+test('maintenance: work orders, inspections, Traccar plans and reliability for a signed-in account, as the old screen', () => {
+  const r0 = app.indexOf('var MTL='), r = app.slice(r0, app.indexOf('function rMaint(full){', r0));
+  assert.ok(r0 > 0);
+  assert.match(app, /function rMaint\(full\)\{if\(S\.source==='live'\)\{rMaintLive\(full\);return\}/, 'live mode never shows the sample records');
+  assert.match(r, /if\(S\.via!=='session'\)\{el\.innerHTML=/, 'the access key alone gets nothing');
+  assert.doesNotMatch(r, /x-dashboard-key|S\.key/, 'the access key is never sent');
+  assert.doesNotMatch(app.match(/var SAMPLE_IN_LIVE=\{[^}]*\}/)[0], /maint:/);
+  // The store's own lists, every page, saved one record at a time as the server takes them
+  assert.match(r, /Promise\.all\(\[stAll\('workOrders'\),stAll\('inspections'\)\]\)/);
+  assert.match(r, /stPost\(\[\{c:c,r:r\}\]\)/);
+  assert.match(r, /deviceId:\+f\.get\('d'\)/); assert.match(r, /value="'\+u\.devId\+'"/, 'the Traccar device id, never the page id');
+  // Preventive plans: read and saved in Traccar as the account, linked by permission
+  assert.match(r, /trJson\('\/maintenance',\{q:'deviceId='\+u\.devId\}\)/);
+  assert.match(r, /trJson\('\/maintenance',\{method:'POST'/);
+  assert.match(r, /trJson\('\/permissions',\{method:'POST',body:\{deviceId:id,maintenanceId:m\.id\}\}\)/);
+  // Next due as the old screen: 1180 h with a 250 h plan from 0 is due at 1250 h, 70 h left
+  const f = r.match(/var next=(cur<m\.start\?m\.start:m\.start\+m\.period\*\(Math\.floor\(\(cur-m\.start\)\/m\.period\)\+1\)),left=next-cur/);
+  assert.ok(f); const ctx = {}; vm.createContext(ctx);
+  assert.equal(vm.runInContext('var cur=1180,m={start:0,period:250};' + f[1], ctx), 1250);
+  assert.equal(vm.runInContext('var cur=10,m={start:100,period:250};' + f[1], ctx), 100);
+  // Reliability from the server; a missing value is shown as missing, never zero; narrowed by the customer picker
+  assert.match(r, /fetch\('api\/analytics\?from='/);
+  assert.match(r, /cuvHas\(v\.deviceId\)/); assert.match(r, /cuvRecs\(/);
+  assert.match(r, /function mlUnits\(\)\{return units\.filter\(function\(u\)\{return u\.devId!=null&&cuvHas\(u\.devId\)\}\)\}/);
+  // A failed inspection offers a corrective work order and asks first
+  assert.match(r, /if\(fails\.length\)confirmBox\(/);
+  // A live refresh does not wipe an inspection being filled in or an open form
+  assert.match(app, /!\(S\.view==='maint'&&S\.source==='live'&&\(mlTab==='ins'\|\|\$\('#modal'\)\.classList\.contains\('on'\)\)\)/);
+});
+
 test('billing: invoices and plans from the company store for a signed-in account, as the old screen', () => {
   const r0 = app.indexOf('var BLV='), r = app.slice(r0, app.indexOf('function rBilling(full){', r0));
   assert.ok(r0 > 0);
@@ -466,7 +496,7 @@ test('old links: every screen the migration map marks Moved opens in the unified
   const moved = [...doc.matchAll(/^\| [^|]*\(`(\w+)`\) \| [^|]* \| Moved \|/gm)].map(m => m[1]).sort();
   const list = legacy.match(/const MOVED = \[([^\]]*)\]/)[1].match(/'(\w+)'/g).map(x => x.slice(1, -1)).sort();
   assert.equal(JSON.stringify(list), JSON.stringify(moved));
-  assert.equal(moved.length, 12);
+  assert.equal(moved.length, 13);
   assert.match(legacy, /if \(MOVED\.includes\(k\) && B\.modernLink\(k\)\) \{ location\.replace\(B\.modernLink\(k\)\); return; \}/, 'replace, so Back does not loop');
   const ctx = { B: {} }; vm.createContext(ctx); vm.runInContext(legacy.slice(legacy.indexOf('  const MODERN = {'), legacy.indexOf('  function modernNote(')), ctx);
   for (const k of moved) assert.ok(ctx.B.modernLink(k), k + ' has a place in the unified platform');
