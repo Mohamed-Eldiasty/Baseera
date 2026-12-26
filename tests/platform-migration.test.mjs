@@ -140,7 +140,17 @@ test('support tickets go to the company store as the signed-in account, and the 
   assert.match(r, /if\(!more&&S\.user&&S\.user\.admin\)fetch\('api\/store\?c=leads'/, 'website requests are asked for only by an administrator');
   assert.match(r, /if\(demo\)\{var D=arr\(ls\(MK\('dtp-tickets'\)\)\)/, 'the simulation keeps tickets in this browser');
   assert.match(r, /لا تصل لفريق الدعم/, 'the simulation says the ticket reaches nobody');
-  assert.doesNotMatch(r, /userId|createdAt:|respondedAt|closedAt/, 'owner and support times are left to the server');
+  assert.doesNotMatch(r, /createdAt:|respondedAt|closedAt/, 'support times are left to the server');
+  // Only a system administrator, signed in, may name the customer the ticket is for; the server takes userId only from one
+  assert.equal([...r.matchAll(/userId/g)].length, 2, 'userId appears only in the customer-devices lookup and the administrator\'s record');
+  assert.match(r, /function tkAdmin\(\)\{return S\.source==='live'&&S\.via==='session'&&!!\(S\.user&&S\.user\.admin\)\}/);
+  assert.match(r, /cu=adm&&fd\.get\('cu'\)\?\+fd\.get\('cu'\):null/);
+  assert.match(r, /rec=cu\?Object\.assign\(\{\},t,\{userId:cu\}\):t/);
+  assert.match(r, /filter\(function\(u\)\{return !u\.administrator&&!u\.disabled\}\)/, 'only customer accounts are offered');
+  // The old screen's fallback when the company store is not set up
+  assert.match(r, /if\(err\.message!=='store-not-configured'\)\{/);
+  assert.match(r, /fetch\('api\/lead',\{method:'POST'/); assert.match(r, /type:'support'/);
+  assert.match(r, /لكنها لن تظهر في القائمة لأن قاعدة بيانات الشركات غير مُعدّة/, 'the fallback says the ticket will not show in the list');
   assert.match(app, /<section class="view" id="v-support"><\/section>/);
   assert.match(app, /case 'support':rSupport\(full\);break;/);
   assert.match(app, /var still=\['ready','audit','support',/);
@@ -148,7 +158,7 @@ test('support tickets go to the company store as the signed-in account, and the 
   const ctx = { B: { demo: false } }; vm.createContext(ctx);
   vm.runInContext(legacy.slice(legacy.indexOf('  const MODERN = {'), legacy.indexOf('  function modernNote(')), ctx);
   assert.equal(ctx.B.modernLink('support'), '/#platform/live/support');
-  assert.match(doc, /\| Support \(`support`\) \| `support` \| Partly moved \|/);
+  assert.match(doc, /\| Support \(`support`\) \| `support` \| Moved \|/);
 });
 
 test('companies and users read and save /api/tenants as the signed-in account only, and the simulation stays on the page', () => {
