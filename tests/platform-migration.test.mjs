@@ -74,7 +74,7 @@ test('the migration map lists every old screen and redirects none before it is m
   const nav = [...legacy.matchAll(/\['([a-z]+)', '[^']+', '[^']+'\]/g)].map(x => x[1]);
   assert.equal(nav.length, 22);
   for (const k of nav) assert.match(doc, new RegExp('\\(`' + k + '`\\)'), k);
-  assert.match(doc, /each one is redirected only once it is Moved/);
+  assert.match(doc, /Every old screen is now Moved, so\n  every old link, and `\/platform\.html` with no screen, opens the unified platform/);
   assert.equal([...legacy.matchAll(/location\.(replace|href\s*=)/g)].length, 1, 'the old platform sends away only from a Moved screen (see the old links test)');
 });
 
@@ -440,6 +440,20 @@ test('equipment: each machine with the readings its device sent, and a work orde
   assert.match(doc, /\| Heavy equipment \(`equipment`\) \| `equip` \| Moved \|/);
 });
 
+test('route history: a period of up to seven days, says when the route was thinned, and old links name the vehicle', () => {
+  assert.match(app, /<input type="date" id="rpD2">/);
+  const r = app.slice(app.indexOf('function rpLoad(){'), app.indexOf('function rpBuild(){'));
+  assert.match(r, /if\(nd>7\)\{msg\.textContent=T\('الحد الأقصى 7 أيام','Seven days at most'\);return\}/);
+  assert.match(r, /if\(dayStart\(ds2\)<dayStart\(ds\)\)/);
+  assert.match(r, /to=Math\.min\(dayStart\(ds2\)\+864e5,Date\.now\(\)\)/);
+  assert.match(r, /T\(' \(المسار فيه ',' \(the route has '\)/);
+  assert.match(app, /if\(j\.thinned\)a\.thin=\{total:j\.total,count:j\.count\}/, 'the signed-in route says when it was thinned');
+  assert.match(app, /sessionStorage\.getItem\('bsr_replay'\)/);
+  assert.match(legacy, /if \(k === 'history' && MOVED\.includes\(k\)\) \{ const d = new URLSearchParams\(qs \|\| ''\)\.get\('d'\); if \(d && \/\^\\d\{1,10\}\$\/\.test\(d\)\) try \{ sessionStorage\.setItem\('bsr_replay', d\); \} catch \{\} \}/);
+  assert.match(doc, /\| Route history \(`history`\) \| `replay` \| Moved \|/);
+  assert.match(doc, /\| Live map \(`map`\) \| `map` \| Moved \|/);
+});
+
 test('dashboard: the old dashboard\'s live cards, from Traccar and the server, never the simulation\'s', () => {
   const d0 = app.indexOf('var DSH='), d = app.slice(d0, app.indexOf('function rDash(full){', d0));
   assert.ok(d0 > 0);
@@ -655,9 +669,9 @@ test('old links: every screen the migration map marks Moved opens in the unified
   const moved = [...doc.matchAll(/^\| [^|]*\(`(\w+)`\) \| [^|]* \| Moved \|/gm)].map(m => m[1]).sort();
   const list = legacy.match(/const MOVED = \[([^\]]*)\]/)[1].match(/'(\w+)'/g).map(x => x.slice(1, -1)).sort();
   assert.equal(JSON.stringify(list), JSON.stringify(moved));
-  assert.equal(moved.length, 20);
+  assert.equal(moved.length, 22);
   assert.match(legacy, /if \(MOVED\.includes\(k\) && B\.modernLink\(k\)\) \{ location\.replace\(B\.modernLink\(k\)\); return; \}/, 'replace, so Back does not loop');
   const ctx = { B: {} }; vm.createContext(ctx); vm.runInContext(legacy.slice(legacy.indexOf('  const MODERN = {'), legacy.indexOf('  function modernNote(')), ctx);
   for (const k of moved) assert.ok(ctx.B.modernLink(k), k + ' has a place in the unified platform');
-  assert.equal(ctx.B.moved('map'), false, 'a screen still here is not redirected');
+  assert.equal(ctx.B.moved('nosuch'), false, 'only the screens listed are redirected');
 });

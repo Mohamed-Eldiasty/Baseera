@@ -556,8 +556,11 @@ export default async function handler(req, res) {
         });
       }
 
+      // Thinned evenly to MAX_ROUTE_POINTS, first and last kept, and the reply says so (it used to stop at the first
+      // MAX_ROUTE_POINTS without saying, which cut off the end of a busy period)
+      const step = Math.max(1, Math.ceil(data.length / MAX_ROUTE_POINTS));
       const points = data
-        .slice(0, MAX_ROUTE_POINTS)
+        .filter((position, i) => i % step === 0 || i === data.length - 1)
         .map(position => {
           const attributes = getAttributes(position);
 
@@ -580,6 +583,8 @@ export default async function handler(req, res) {
 
       return res.status(200).json({
         count: points.length,
+        total: data.length,
+        thinned: step > 1,
         points
       });
     }
