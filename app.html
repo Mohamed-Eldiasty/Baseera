@@ -1406,9 +1406,9 @@ function cuvScope(list){var c=cuvSel();if(c===null||S.via!=='session')return lis
  if(CUV.gen!==GEN||!CUV.ids){if(CUV.wait!==GEN){CUV.wait=GEN;cuvLoad().then(function(){CUV.wait=-1;liveRefresh()})}return null}
  if(c!=='none'&&!CUV.ids[c]){ss('dtp-cust',null);cuvFill();return list}
  return list.filter(function(d){return cuvHas(d.id,c)})}
-// Records owned by a customer account (tickets) or tied to a vehicle (installs), narrowed the same way
+// Records owned by a customer account (tickets, invoices) or tied to a vehicle (installs), narrowed the same way
 function cuvRecs(l,by){var c=cuvSel();if(!cuvOn()||c===null||!CUV.ids)return l;
- return l.filter(function(r){if(by==='user'){var u=r.userId;return c==='none'?!(u!=null&&CUV.ids[u]):u===c}return r.deviceId!=null&&cuvHas(r.deviceId,c)})}
+ return l.filter(function(r){if(by!=='device'){var u=by==='inv'?r.customerUserId:r.userId;return c==='none'?!(u!=null&&CUV.ids[u]):u===c}return r.deviceId!=null&&cuvHas(r.deviceId,c)})}
 function cuvName(c){if(c==='none')return T('مركبات بلا عميل','Vehicles with no customer');var u=(CUV.users||[]).find(function(x){return x.id===c});return u?(u.name||u.email||('#'+u.id)):''}
 function cuvFill(){var s=$('#cuvSel');if(!s)return;var on=cuvOn(),c=cuvSel();if(on&&CUV.gen!==GEN&&!CUV.loading)cuvLoad();
  var key=[on,GEN,CUV.users?CUV.users.length:-1,c,S.lang].join('|');if(key===CUV.key)return;CUV.key=key;
@@ -2142,7 +2142,7 @@ function addServer(){var g=$('#v-settings .grid');if(!g||S.source!=='live'||S.vi
     '<div class="small" id="setErr" style="color:var(--crit);margin:6px 0" aria-live="polite"></div><button class="btn p" type="submit" id="setSave">'+T('حفظ','Save')+'</button></form>';
    $('#setF').onsubmit=function(e){e.preventDefault();var fd=new FormData(this),r={},b=$('#setSave');SETF.forEach(function(f){r[f[0]]=String(fd.get(f[0])||'').trim()});r.vatNo=r.vatNo.replace(/\s/g,'');r.workHours=+fd.get('workHours');r.lowVoltage=+fd.get('lowVoltage');
     var er=setCheck(r);$('#setErr').textContent=er.join(' · ');if(er.length)return;b.disabled=true;
-    stPost([{c:'settings',r:r}]).then(function(){if(gen!==GEN)return;b.disabled=false;SRV.onboard=null;SRV.devedit=null;toast(T('تم الحفظ','Saved'),'ok')},function(err){b.disabled=false;$('#setErr').textContent=err.message})}},
+    stPost([{c:'settings',r:r}]).then(function(){if(gen!==GEN)return;b.disabled=false;SRV.onboard=null;SRV.devedit=null;BLV.gen=-1;toast(T('تم الحفظ','Saved'),'ok')},function(err){b.disabled=false;$('#setErr').textContent=err.message})}},
    function(err){if(gen===GEN&&$('#setCo'))c.innerHTML='<h3>'+T('إعدادات الشركة والخادم','Company and server settings')+'</h3><div class="note">'+esc(err.message)+'</div>'})}
  var d=document.createElement('div');d.className='card';d.id='setBk';
  d.innerHTML='<h3>'+T('نسخة احتياطية من الخادم','Server backup')+'</h3><p class="small muted" style="margin-bottom:10px">'+T('أوامر العمل والفحوصات والتركيبات والتذاكر والفواتير والحمولات والمعايرات المحفوظة على الخادم، كما يراها حسابك.','Work orders, inspections, installs, tickets, invoices, loads and calibrations kept on the server, as your account sees them.')+
@@ -2157,7 +2157,7 @@ function addServer(){var g=$('#v-settings .grid');if(!g||S.source!=='live'||S.vi
    fetch('api/store',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({op:'import',data:old})})
     .then(function(r){return r.json().catch(function(){return {}}).then(function(j){if(!r.ok)throw new Error(j.error?String(j.error).slice(0,160):T('لم يتم النقل','Not moved')+' ('+r.status+')');return j})})
     .then(function(j){try{localStorage.setItem('bsr_data_v1_moved',JSON.stringify(old));localStorage.removeItem('bsr_data_v1')}catch(e){} // the old copy stays under another name, as in the old screen
-     msg.style.color='var(--mv)';msg.textContent=T('أُضيف ','Added ')+num(j.added||0)+T('، موجود مسبقًا ',', already there ')+num(j.skipped||0)+(j.invalid?T('، غير صالح ',', invalid ')+num(j.invalid):'');p.remove();SRV.onboard=null;SRV.devedit=null;TK.gen=-1},
+     msg.style.color='var(--mv)';msg.textContent=T('أُضيف ','Added ')+num(j.added||0)+T('، موجود مسبقًا ',', already there ')+num(j.skipped||0)+(j.invalid?T('، غير صالح ',', invalid ')+num(j.invalid):'');p.remove();SRV.onboard=null;SRV.devedit=null;BLV.gen=-1;TK.gen=-1},
      function(err){b.disabled=false;msg.style.color='var(--crit)';msg.textContent=T('لم يتم النقل: ','Not moved: ')+err.message})})}}
  $('#setDl').onclick=function(){var b=this;b.disabled=true;msg.style.color='';msg.textContent=T('جارٍ تحميل كل السجلات…','Loading every record…');
   stGet('?days=1').then(function(j){var out={app:'baseera',from:'server',t:new Date().toISOString(),settings:j.settings||null,plans:j.plans||null,customerPlans:j.customerPlans||null};
@@ -2173,7 +2173,7 @@ function addServer(){var g=$('#v-settings .grid');if(!g||S.source!=='live'||S.vi
    confirmBox(T('استعادة نسخة على الخادم','Restore a backup on the server'),T('ستُضاف السجلات الناقصة من النسخة (','Missing records from the backup (')+n+T(' سجل) إلى الخادم، ولن يتغيّر الموجود. تأكد أنها بيانات حقيقية وليست من وضع المحاكاة.',' records) will be added to the server, and existing ones stay as they are. Make sure it is real data, not from the simulation.'),T('استعادة','Restore'),function(){
     msg.textContent=T('جارٍ الاستعادة…','Restoring…');fetch('api/store',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({op:'import',data:o})})
      .then(function(r){return r.json().catch(function(){return {}}).then(function(j){if(!r.ok)throw new Error(j.error?String(j.error).slice(0,160):T('تعذرت الاستعادة','Could not restore')+' ('+r.status+')');return j})})
-     .then(function(j){if(gen!==GEN)return;msg.style.color='var(--mv)';msg.textContent=T('أُضيف ','Added ')+num(j.added||0)+T('، موجود مسبقًا ',', already there ')+num(j.skipped||0)+(j.invalid?T('، غير صالح ',', invalid ')+num(j.invalid):'');SRV.onboard=null;SRV.devedit=null;TK.gen=-1},
+     .then(function(j){if(gen!==GEN)return;msg.style.color='var(--mv)';msg.textContent=T('أُضيف ','Added ')+num(j.added||0)+T('، موجود مسبقًا ',', already there ')+num(j.skipped||0)+(j.invalid?T('، غير صالح ',', invalid ')+num(j.invalid):'');SRV.onboard=null;SRV.devedit=null;BLV.gen=-1;TK.gen=-1},
       function(err){msg.style.color='var(--crit)';msg.textContent=err.message})})})
   .catch(function(err){msg.style.color='var(--crit)';msg.textContent=err.message}).then(function(){inp.value=''})}}
 
@@ -2353,7 +2353,7 @@ $('#bell').addEventListener('click',function(){var d=$('#dd'),on=!d.classList.co
  d.innerHTML='<div class="hd">'+T('الإشعارات','Notifications')+'<button class="btn sm" type="button" id="ddAll">'+T('تعليم الكل كمقروء','Mark all read')+'</button></div>'+(l.length?l.map(function(e){var u=byId[e.unit];return '<div class="li" data-ev="'+e.id+'"><span class="chip sv-'+e.sev+'">'+evName(e.type)+'</span><div style="flex:1;min-width:0"><b>'+esc(u?u.name:'')+'</b><div class="small muted">'+evText(e)+' · '+ago(e.t)+'</div></div></div>'}).join(''):'<div class="empty">'+T('لا توجد إشعارات جديدة','No new notifications')+'</div>')+'<div style="padding:8px"><button class="btn sm" type="button" data-go="alerts" style="width:100%;justify-content:center">'+T('كل التنبيهات','All alerts')+'</button></div>';
  $('#ddAll').onclick=function(ev){ev.stopPropagation();events.forEach(function(x){x.ack=true});badges();d.classList.remove('on')}}});
 $('#cuvSel').addEventListener('change',function(){var v=this.value;ss('dtp-cust',v===''?null:v);CUV.key='';dropLive();cuvFill();liveRefresh();
- if(S.view==='support'||S.view==='onboard')render(S.view,true);toast(v===''?T('تُعرض كل المركبات','Every vehicle is shown'):T('العرض الآن: ','Showing now: ')+cuvName(v==='none'?'none':+v))});
+ if(S.view==='support'||S.view==='onboard'||S.view==='billing')render(S.view,true);toast(v===''?T('تُعرض كل المركبات','Every vehicle is shown'):T('العرض الآن: ','Showing now: ')+cuvName(v==='none'?'none':+v))});
 $('#miniBtn').addEventListener('click',function(){$('#app').classList.toggle('mini');setTimeout(function(){Object.keys(maps).forEach(function(k){maps[k].invalidateSize()})},80)});
 $('#fsBtn').addEventListener('click',function(){try{if(!document.fullscreenElement)document.documentElement.requestFullscreen();else document.exitFullscreen()}catch(e){}});
 $('#themeBtn').addEventListener('click',function(){setTheme(THEMES[(THEMES.indexOf(S.theme)+1)%THEMES.length])});
@@ -2776,7 +2776,77 @@ function genBill(){if(BL&&BL.cust)return;if(S.source!=='demo'){BL={cust:[],inv:[
  cs.forEach(function(c){for(var m=5;m>=0;m--){var d=new Date(now.getFullYear(),now.getMonth()-m,1),p=PLANS.filter(function(x){return x[0]===c.plan})[0],sub=c.units*p[3],stt=m>1?'paid':m===1?(r()<.75?'paid':'overdue'):'open';inv.push({no:'INV-'+d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+'-'+c.id.slice(2),cust:c.id,date:d.getTime(),due:d.getTime()+30*86400000,sub:sub,vat:sub*VAT,tot:sub*(1+VAT),status:stt})}});BL={cust:cs,inv:inv};ls(MK('dtp-bill'),BL)}
 function custName(id){var c=BL.cust.filter(function(x){return x.id===id})[0];return c?T(c.ar,c.en):id}
 var ISN={paid:['مدفوعة','Paid','st-moving'],open:['مستحقة','Open','sv-info'],overdue:['متأخرة','Overdue','sv-crit']};
-function rBilling(){genBill();var mrr=BL.cust.reduce(function(a,c){var p=PLANS.filter(function(x){return x[0]===c.plan})[0];return a+c.units*p[3]},0),out=BL.inv.filter(function(i){return i.status!=='paid'}).reduce(function(a,i){return a+i.tot},0),od=BL.inv.filter(function(i){return i.status==='overdue'}).length,un=BL.cust.reduce(function(a,c){return a+c.units},0);
+/* ---------- Subscriptions and invoices, live (the old billing screen) ---------- */
+// Invoices kept in the company store, as the old screen kept them. A system administrator edits the plans, issues an
+// invoice for one customer and one month and records payment; any other signed-in account sees the invoices the server
+// lets it see. The server numbers each invoice and works out its amounts. These are simplified tax invoices with the
+// phase-one QR code, not ZATCA e-invoices: there is no FATOORA integration.
+var BLV={gen:-1,loading:false,data:null,err:null},BLPLANS=[{id:'basic',name:'أساسي — تتبع',price:45},{id:'pro',name:'احترافي — تتبع + تقارير + تنبيهات',price:75},{id:'heavy',name:'معدات ثقيلة — CAN + صيانة',price:120}];
+// Every record of one list, page by page (as the server backup reads them)
+function stAll(c){var page=function(before,acc,n){if(n>200)throw new Error(T('سجلات كثيرة جدًا','Too many records'));return stGet('?c='+c+(before?'&before='+encodeURIComponent(before):'')).then(function(x){acc=acc.concat(x.records||[]);return x.more&&x.next?page(x.next,acc,n+1):acc})};return page(null,[],0)}
+function blvLoad(full){var c=BLV,g=GEN;if(c.gen===g&&(c.loading||(c.data||c.err)&&!full))return;BLV={gen:g,loading:true,data:c.gen===g?c.data:null,err:null};var adm=tkAdmin();
+ Promise.all([stGet('?days=1'),stAll('invoices'),adm?cuvLoad():null,adm?trJson('/devices',{q:'all=true'}):null]).then(function(x){if(g!==GEN)return;
+  BLV.data={settings:x[0].settings||{},plans:Array.isArray(x[0].plans)&&x[0].plans.length?x[0].plans:BLPLANS.slice(),customerPlans:x[0].customerPlans||{},invoices:x[1],devices:Array.isArray(x[3])?x[3]:[]};BLV.loading=false;if(S.view==='billing')rBilling(false)},
+  function(e){if(g!==GEN)return;BLV.loading=false;BLV.err=e&&e.message||'Error';if(S.view==='billing')rBilling(false)})}
+// The customers an invoice can be issued for: each customer account with the vehicles it sees, then customer names on
+// vehicles with no such account, as in the old screen. A vehicle's count leaves out disabled devices.
+function blvCusts(d){var on={},names={};d.devices.forEach(function(v){on[v.id]=!v.disabled});
+ var cc=cuvSel();(CUV.users||[]).forEach(function(u){names[u.name]=1});var a=(CUV.users||[]).filter(function(u){return cc===null||cc===u.id}).map(function(u){var m=CUV.ids&&CUV.ids[u.id]||{};return {key:'u'+u.id,id:u.id,name:u.name||u.email||('#'+u.id),qty:Object.keys(m).filter(function(k){return on[k]}).length,plan:d.customerPlans[u.id]}});
+ if(cc===null||cc==='none'){var seen={};d.devices.forEach(function(v){var n=String(v.attributes&&v.attributes.customer||'').trim();if(n&&!names[n]&&!seen[n]){seen[n]=1;a.push({key:'n'+a.length,id:null,name:n,qty:d.devices.filter(function(x){return !x.disabled&&String(x.attributes&&x.attributes.customer||'').trim()===n}).length})}})}
+ return a}
+// Invoice amounts in riyals and halalas, never rounded to whole riyals
+function sar2(v){return Number(v||0).toFixed(2)+T(' ر.س',' SAR')}
+function blvTlv(arr){var bytes=[];arr.forEach(function(v,i){var b=new TextEncoder().encode(String(v));bytes.push(i+1,b.length);for(var k=0;k<b.length;k++)bytes.push(b[k])});var s='';bytes.forEach(function(x){s+=String.fromCharCode(x)});return btoa(s)}
+function blvView(v,st){var qr=blvTlv([st.sellerName||'',st.vatNo||'000000000000000',v.date,Number(v.total).toFixed(2),Number(v.vat).toFixed(2)]),w=window.open('','_blank');if(!w){toast(T('اسمح بالنوافذ المنبثقة','Allow pop-ups'),'warn');return}
+ var f2=function(n){return Number(n||0).toFixed(2)};
+ w.document.write('<html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>'+esc(v.no)+'</title><style>body{font-family:Tahoma,Arial;padding:30px;color:#111;max-width:800px;margin:auto}.h{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #C9A227;padding-bottom:12px}h1{color:#0B3D2E;margin:0}table{width:100%;border-collapse:collapse;margin-top:18px}td,th{border:1px solid #ccc;padding:8px;text-align:right}th{background:#0B3D2E;color:#fff}.t td{font-weight:bold}#qr{margin-top:10px}.n{font-size:12px;color:#555;margin-top:18px}</style></head><body>'+
+  '<div class="h"><div><h1>فاتورة ضريبية مبسطة</h1><p>Simplified Tax Invoice</p><p>رقم: <b>'+esc(v.no)+'</b><br>التاريخ: '+esc(new Date(v.date).toLocaleString('ar-SA-u-ca-gregory-nu-latn',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}))+'</p></div>'+
+  '<div><b>'+esc(st.sellerName||'')+'</b><br>الرقم الضريبي: '+esc(st.vatNo||'—')+'<br>السجل التجاري: '+esc(st.crNo||'—')+'<div id="qr"></div></div></div>'+
+  '<p>العميل: <b>'+esc(v.customer||'')+'</b>'+(v.customerVat?' — الرقم الضريبي: '+esc(v.customerVat):'')+'</p>'+
+  '<table><tr><th>البيان</th><th>الكمية</th><th>سعر الوحدة</th><th>المبلغ</th></tr><tr><td>اشتراك تتبع — '+esc(v.plan||'')+' — شهر '+esc(v.month||'')+'</td><td>'+esc(String(v.qty))+'</td><td>'+f2(v.unit)+'</td><td>'+f2(v.sub)+'</td></tr>'+
+  '<tr><td colspan="3">الإجمالي قبل الضريبة</td><td>'+f2(v.sub)+'</td></tr><tr><td colspan="3">ضريبة القيمة المضافة 15%</td><td>'+f2(v.vat)+'</td></tr><tr class="t"><td colspan="3">الإجمالي شامل الضريبة (ر.س)</td><td>'+f2(v.total)+'</td></tr></table>'+
+  '<p class="n">فاتورة مبسطة برمز QR للمرحلة الأولى. ليست فاتورة إلكترونية مرتبطة بمنصة فاتورة (ZATCA).</p>'+
+  '<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"><\/script><script>try{new QRCode(document.getElementById("qr"),{text:'+JSON.stringify(qr)+',width:120,height:120})}catch(e){document.getElementById("qr").textContent="QR: "+'+JSON.stringify(qr)+'};setTimeout(print,600)<\/script></body></html>');
+ w.document.close()}
+function rBillingLive(full){var el=$('#v-billing');
+ if(S.via!=='session'){el.innerHTML='<div class="note">'+T('الفواتير تُقرأ من بيانات الشركة على الخادم، وتحتاج تسجيل الدخول بحساب بصيرة من الإعدادات. مفتاح الدخول وحده لا يكفي.','Invoices are read from the company data on the server and need a Baseera sign-in in Settings. The access key alone is not enough.')+'</div>';return}
+ blvLoad(full);var c=BLV;if(c.err&&!c.data){el.innerHTML='<div class="note">'+esc(c.err)+'</div>';return}if(!c.data){el.innerHTML='<div class="empty">'+T('جارٍ التحميل…','Loading…')+'</div>';return}
+ var d=c.data,adm=tkAdmin(),L=cuvRecs(d.invoices,'inv').slice().sort(function(a,b){return String(b.no).localeCompare(String(a.no))}),unpaid=L.filter(function(v){return !v.paid}),gen=GEN;
+ var h=navHelp(T('فواتير ضريبية مبسطة برمز QR للمرحلة الأولى، محفوظة على الخادم. ليست فواتير إلكترونية مرتبطة بمنصة فاتورة (ZATCA).','Simplified tax invoices with the phase-one QR code, kept on the server. They are not e-invoices linked to the FATOORA platform (ZATCA).'));
+ h+='<div class="kpis">'+kpi('billing',num(L.length),T('فواتير','Invoices'))+kpi('clock',num(unpaid.length),T('غير مدفوعة','Unpaid'))+kpi('money',sar2(unpaid.reduce(function(a,v){return a+Number(v.total||0)},0)),T('المستحق شامل الضريبة','Due incl. VAT'))+'</div>';
+ if(adm){var cs=blvCusts(d);
+  h+='<div class="grid g2" style="margin-bottom:14px"><div class="card"><h3>'+T('الباقات','Plans')+'<small>'+T('سعر الجهاز شهريًا قبل الضريبة','Price per device a month before VAT')+'</small></h3><form id="blP">'+d.plans.map(function(p,i){return '<div class="fgrid"><label class="f">'+T('الباقة','Plan')+'<input type="text" name="n'+i+'" maxlength="160" required value="'+esc(p.name||'')+'"></label><label class="f">'+T('السعر (ر.س)','Price (SAR)')+'<input type="number" name="p'+i+'" min="0" max="1000000" step="0.01" value="'+esc(String(p.price))+'"></label></div>'}).join('')+
+   '<button class="btn" type="submit" id="blPs">'+T('حفظ الباقات','Save the plans')+'</button></form></div>'+
+   '<div class="card"><h3>'+T('إصدار فاتورة','Issue an invoice')+'</h3>'+(cs.length?'<form id="blI"><div class="fgrid"><label class="f">'+T('العميل','Customer')+'<select name="c" required>'+cs.map(function(x){return '<option value="'+x.key+'">'+esc(x.name)+(x.id?'':esc(T(' (بدون حساب)',' (no account)')))+' · '+num(x.qty)+'</option>'}).join('')+'</select></label>'+
+   '<label class="f">'+T('الباقة','Plan')+'<select name="p">'+d.plans.map(function(p){return '<option value="'+esc(p.id)+'">'+esc(p.name)+' · '+sar2(p.price)+'</option>'}).join('')+'</select></label>'+
+   '<label class="f">'+T('عن شهر','For month')+'<input type="month" name="m" required value="'+new Date().toISOString().slice(0,7)+'"></label><label class="f">'+T('الرقم الضريبي للعميل','Customer VAT number')+'<input type="text" name="vat" maxlength="20" dir="ltr"></label></div>'+
+   '<p class="small muted" id="blQ"></p>'+(d.settings.vatNo?'':'<p class="note">'+T('أضف الرقم الضريبي للمنشأة من الإعدادات قبل إصدار فواتير حقيقية.','Add the business VAT number in Settings before issuing real invoices.')+'</p>')+
+   '<div class="small" id="blErr" style="color:var(--crit);margin:6px 0" aria-live="polite"></div><button class="btn p" type="submit" id="blIs">'+T('إنشاء الفاتورة','Create the invoice')+'</button></form>':'<div class="empty">'+T('لا يوجد عملاء لهم أجهزة.','No customers with devices.')+'</div>')+'</div></div>'}
+ h+='<div class="card"><h3>'+(adm?T('الفواتير','Invoices'):T('فواتيري','My invoices'))+'<span><button class="btn sm" type="button" id="blCsv">'+ic('dl')+'CSV</button></span></h3>'+
+  '<div class="tw"><table><thead><tr><th>#</th>'+(adm?'<th>'+T('العميل','Customer')+'</th>':'')+'<th>'+T('الشهر','Month')+'</th><th>'+T('الأجهزة','Devices')+'</th><th>'+T('الإجمالي','Total')+'</th><th>'+T('الحالة','Status')+'</th><th></th></tr></thead><tbody>'+
+  (L.length?L.map(function(v){return '<tr><td class="mono" dir="ltr">'+esc(v.no)+'</td>'+(adm?'<td>'+esc(v.customer||'')+'</td>':'')+'<td>'+esc(v.month||'')+'</td><td>'+num(v.qty)+'</td><td>'+sar2(v.total)+'</td><td>'+chipH(v.paid?'st-moving':'sv-info',v.paid?T('مدفوعة','Paid'):T('غير مدفوعة','Unpaid'))+'</td>'+
+   '<td><button class="btn sm" type="button" data-blv="'+esc(v.no)+'">'+T('عرض','View')+'</button>'+(adm?' <button class="btn sm" type="button" data-blp="'+esc(v.no)+'">'+(v.paid?T('إلغاء الدفع','Undo payment'):T('تم الدفع','Mark paid'))+'</button>':'')+'</td></tr>'}).join(''):'<tr><td colspan="'+(adm?7:6)+'" class="empty">'+T('لا توجد فواتير.','No invoices.')+'</td></tr>')+'</tbody></table></div></div>';
+ el.innerHTML=h;
+ $$('[data-blv]').forEach(function(b){b.onclick=function(){var v=L.find(function(x){return x.no===b.dataset.blv});if(v)blvView(v,d.settings)}});
+ $('#blCsv').onclick=function(){csv('invoices',['#',T('العميل','Customer'),T('الشهر','Month'),T('الأجهزة','Devices'),T('قبل الضريبة','Subtotal'),T('الضريبة','VAT'),T('الإجمالي','Total'),T('الحالة','Status')],L.map(function(v){return [v.no,v.customer||'',v.month||'',v.qty,v.sub,v.vat,v.total,v.paid?T('مدفوعة','Paid'):T('غير مدفوعة','Unpaid')]}))};
+ if(!adm)return;
+ $$('[data-blp]').forEach(function(b){b.onclick=function(){var v=d.invoices.find(function(x){return x.no===b.dataset.blp});if(!v)return;b.disabled=true;
+  stPost([{c:'invoices',r:{no:v.no,paid:!v.paid}}]).then(function(){if(gen!==GEN)return;v.paid=!v.paid;toast(v.paid?T('تم تسجيل الدفع','Payment recorded'):T('أُلغي تسجيل الدفع','Payment undone'),'ok');rBilling(false)},function(e){b.disabled=false;toast(e.message,'err')})}});
+ $('#blP').onsubmit=function(e){e.preventDefault();var fd=new FormData(this),b=$('#blPs'),pl=d.plans.map(function(p,i){return {id:p.id,name:String(fd.get('n'+i)||'').trim(),price:Math.max(0,+fd.get('p'+i)||0)}});b.disabled=true;
+  stPost([{c:'plans',r:pl}]).then(function(){if(gen!==GEN)return;d.plans=pl;toast(T('تم الحفظ','Saved'),'ok');rBilling(false)},function(err){b.disabled=false;toast(err.message,'err')})};
+ var f=$('#blI');if(!f)return;var cs2=blvCusts(d),cur=function(){return cs2.find(function(x){return x.key===f.c.value})},
+  quote=function(){var cu=cur(),p=d.plans.find(function(x){return x.id===f.p.value});if(!cu||!p){$('#blQ').textContent='';return}
+   // In whole halalas, as the server works it out (review finding 16): VAT rounded half up to the halala
+   var subH=Math.round(p.price*100)*cu.qty,vatH=Math.floor((subH*15+50)/100);$('#blQ').textContent=num(cu.qty)+T(' جهاز × ',' devices × ')+sar2(p.price)+' = '+sar2(subH/100)+T('، والضريبة ',', VAT ')+sar2(vatH/100)+T('، والإجمالي ',', total ')+sar2((subH+vatH)/100)};
+ f.c.onchange=function(){var cu=cur();if(cu&&cu.plan&&d.plans.some(function(p){return p.id===cu.plan}))f.p.value=cu.plan;quote()};f.p.onchange=quote;f.c.onchange();
+ f.onsubmit=function(e){e.preventDefault();var cu=cur(),p=d.plans.find(function(x){return x.id===f.p.value}),b=$('#blIs');$('#blErr').textContent='';
+  if(!cu||!p)return;if(!cu.qty){$('#blErr').textContent=T('لا توجد أجهزة لهذا العميل','This customer has no devices');return}
+  var v={date:new Date().toISOString(),customer:cu.name,customerUserId:cu.id,customerVat:String(f.vat.value||'').trim(),month:f.m.value,plan:p.name,unit:p.price,qty:cu.qty};
+  confirmBox(T('إصدار فاتورة','Issue an invoice'),esc(T('فاتورة لـ ','An invoice for ')+cu.name+T(' عن شهر ',' for ')+v.month+': '+$('#blQ').textContent+T('. رقم الفاتورة يُحجز عند الإصدار ولا تُحذف بعده.','. The invoice number is taken when it is issued, and an issued invoice cannot be deleted.')),T('إصدار','Issue'),function(){b.disabled=true;
+   fetch('api/store',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({op:'invoice',invoice:v})})
+    .then(function(r){return r.json().catch(function(){return {}}).then(function(j){if(!r.ok||!j.invoice)throw new Error(j.error?String(j.error).slice(0,160):T('لم تصدر الفاتورة','Not issued')+' ('+r.status+')');return j.invoice})})
+    .then(function(inv){if(gen!==GEN)return;d.invoices.push(inv);toast(T('صدرت الفاتورة ','Issued invoice ')+inv.no,'ok');rBilling(false);blvView(inv,d.settings)},function(err){b.disabled=false;$('#blErr').textContent=err.message})})}}
+function rBilling(full){if(S.source==='live'){rBillingLive(full);return}genBill();var mrr=BL.cust.reduce(function(a,c){var p=PLANS.filter(function(x){return x[0]===c.plan})[0];return a+c.units*p[3]},0),out=BL.inv.filter(function(i){return i.status!=='paid'}).reduce(function(a,i){return a+i.tot},0),od=BL.inv.filter(function(i){return i.status==='overdue'}).length,un=BL.cust.reduce(function(a,c){return a+c.units},0);
  var months={};BL.inv.forEach(function(i){var k=new Date(i.date).toLocaleDateString(LOC(),{month:'short'});months[k]=(months[k]||0)+i.tot});
  var h=navHelp(T('الفواتير هنا نموذج تشغيلي. إصدار فواتير إلكترونية رسمية متوافقة مع "فاتورة" (هيئة الزكاة والضريبة والجمارك) يتطلب الربط مع منصة فاتورة — قريبًا.','Invoices here are an operational model. Official ZATCA FATOORA e-invoices require integration with the FATOORA platform — coming soon.'));
  h+='<div class="kpis">'+kpi('billing',BL.cust.length,T('عملاء مشتركون','Subscribed customers'))+kpi('assets',num(un),T('وحدات مفوترة','Billed units'))+kpi('money',sar(mrr),T('الإيراد الشهري المتكرر MRR','Monthly recurring revenue'),'#16a34a')+kpi('money',sar(mrr*12),T('الإيراد السنوي ARR','Annual run rate'),'#2563eb')+kpi('clock',sar(out),T('مستحقات غير محصلة','Outstanding'),'#d97706')+kpi('alerts',od,T('فواتير متأخرة','Overdue invoices'),'#dc2626')+'</div>';
@@ -3569,7 +3639,7 @@ function rAccounts(full){var demo=S.source==='demo',c=demo?{data:acDemo()}:srvLo
 
 /* ---------- Overrides ---------- */
 var _render=render;
-render=function(v,full){switch(v){case 'trips':rTrips();break;case 'cold':rCold();break;case 'wasl':rWasl();break;case 'rental':rRental();break;case 'billing':rBilling();break;case 'integ':rInteg();break;case 'tco':rTco();break;case 'driverapp':rDriverApp();break;case 'insights':rInsights();break;case 'sims':rSims();break;case 'devices':rDevices(full);break;case 'ready':rReady(full);break;case 'audit':rAudit(full);break;case 'support':rSupport(full);break;case 'companies':rCompanies(full);break;case 'registry':rRegistry(full);break;case 'accounts':rAccounts(full);break;case 'customers':rCustomers(full);break;case 'onboard':rOnboard(full);break;default:_render(v,full)}};
+render=function(v,full){switch(v){case 'trips':rTrips();break;case 'cold':rCold();break;case 'wasl':rWasl();break;case 'rental':rRental();break;case 'billing':rBilling(full);break;case 'integ':rInteg();break;case 'tco':rTco();break;case 'driverapp':rDriverApp();break;case 'insights':rInsights();break;case 'sims':rSims();break;case 'devices':rDevices(full);break;case 'ready':rReady(full);break;case 'audit':rAudit(full);break;case 'support':rSupport(full);break;case 'companies':rCompanies(full);break;case 'registry':rRegistry(full);break;case 'accounts':rAccounts(full);break;case 'customers':rCustomers(full);break;case 'onboard':rOnboard(full);break;default:_render(v,full)}};
 refreshAll=function(){badges();badgeSrc();var still=['ready','audit','support','companies','registry','accounts','customers','onboard','reports','settings','replay','insp','cam','equip','assets','analytics','wasl','rental','billing','integ','tco','driverapp','insights','cold'];if(still.indexOf(S.view)<0)render(S.view,false);else if(S.view==='assets'&&!$('#modal').classList.contains('on')&&document.activeElement&&document.activeElement.id!=='aQq'&&document.activeElement.tagName!=='SELECT')rAssets()};
 var _tripsTick=0;
 document.addEventListener('click',function(e){var tr=e.target.closest('[data-trip]');if(tr&&TR){var t=TR.list.find(function(x){return x.id===tr.dataset.trip});if(t)tripModal(t);return}var wc=e.target.closest('[data-wchk]');if(wc&&byId[wc.dataset.wchk]){waslCheck(byId[wc.dataset.wchk])}});
@@ -3587,7 +3657,7 @@ setLang(S.lang,true);
 var startV=location.hash.slice(1);show($('#v-'+startV)?startV:'dash');
 if(S.source==='live'){restartLive();liveRefresh()}
 /* Live mode: some screens still show sample records kept in this page. Say so clearly. */
-var SAMPLE_IN_LIVE={maint:1,geo:1,billing:1,rental:1,wasl:1,integ:1,cold:1,trips:1,insp:1,tco:1};
+var SAMPLE_IN_LIVE={maint:1,geo:1,rental:1,wasl:1,integ:1,cold:1,trips:1,insp:1,tco:1};
 function liveSampleNote(){var on=S.source==='live'&&SAMPLE_IN_LIVE[S.view],n=$('#liveSample'),v=$('#v-'+S.view);
  if(!on||!v){if(n)n.remove();return}
  if(!n){n=document.createElement('div');n.id='liveSample';n.setAttribute('role','status');n.style.cssText='background:#fff3cd;color:#5c4400;border:2px solid #C9A227;border-radius:10px;padding:10px 14px;margin:12px;font-weight:700'}

@@ -418,6 +418,33 @@ test('one customer view: an administrator signed in narrows the vehicles and rec
   assert.match(doc, /customer picker/);
 });
 
+test('billing: invoices and plans from the company store for a signed-in account, as the old screen', () => {
+  const r0 = app.indexOf('var BLV='), r = app.slice(r0, app.indexOf('function rBilling(full){', r0));
+  assert.ok(r0 > 0);
+  assert.match(app, /function rBilling\(full\)\{if\(S\.source==='live'\)\{rBillingLive\(full\);return\}genBill\(\);/, 'live mode never shows the sample records');
+  assert.match(r, /if\(S\.via!=='session'\)\{el\.innerHTML=/, 'the access key alone gets nothing');
+  assert.doesNotMatch(r, /x-dashboard-key|S\.key/, 'the access key is never sent');
+  // Writes are for a system administrator only, and only the ones the server takes: plans, payment status, op invoice
+  assert.match(r, /if\(!adm\)return;/);
+  assert.match(r, /stPost\(\[\{c:'invoices',r:\{no:v\.no,paid:!v\.paid\}\}\]\)/);
+  assert.match(r, /stPost\(\[\{c:'plans',r:pl\}\]\)/);
+  assert.match(r, /JSON\.stringify\(\{op:'invoice',invoice:v\}\)/);
+  assert.match(r, /customerUserId:cu\.id/, 'the customer account decides the name on the server');
+  assert.equal([...r.matchAll(/confirmBox\(/g)].length, 1, 'issuing asks first');
+  // Every invoice the server keeps, page by page; narrowed by the customer picker on the account id, never the name
+  assert.match(r, /stAll\('invoices'\)/); assert.match(r, /x\.more&&x\.next\?page\(x\.next,acc,n\+1\):acc/);
+  assert.match(r, /cuvRecs\(d\.invoices,'inv'\)/); assert.match(app, /var u=by==='inv'\?r\.customerUserId:r\.userId;/);
+  // The quote works in halalas as the server does: 2 devices at 45.50 is 91.00 + 13.65 VAT
+  const ctx = {}; vm.createContext(ctx);
+  const q = r.match(/var subH=(Math\.round\(p\.price\*100\)\*cu\.qty),vatH=(Math\.floor\(\(subH\*15\+50\)\/100\))/);
+  assert.ok(q); vm.runInContext('var p={price:45.5},cu={qty:2};var subH=' + q[1] + ';var vatH=' + q[2], ctx);
+  assert.deepEqual([ctx.subH, ctx.vatH], [9100, 1365]);
+  // No ZATCA e-invoice claim: the screen and the printout both say so
+  assert.match(r, /ليست فواتير إلكترونية مرتبطة بمنصة فاتورة \(ZATCA\)/); assert.match(r, /ليست فاتورة إلكترونية مرتبطة بمنصة فاتورة \(ZATCA\)/);
+  assert.match(r, /'ar-SA-u-ca-gregory-nu-latn'/, 'the invoice date is Gregorian');
+  assert.doesNotMatch(app.match(/var SAMPLE_IN_LIVE=\{[^}]*\}/)[0], /billing/, 'no sample-records notice over real invoices');
+});
+
 test('devices: Excel export with the same columns as the CSV, every cell as text', () => {
   const r0 = app.indexOf('function rDevices(full){'), r = app.slice(r0, app.indexOf('\n}', app.indexOf("xlsxOut('devices'", r0)) + 2);
   assert.match(r, /id="dvXl"/);
@@ -439,7 +466,7 @@ test('old links: every screen the migration map marks Moved opens in the unified
   const moved = [...doc.matchAll(/^\| [^|]*\(`(\w+)`\) \| [^|]* \| Moved \|/gm)].map(m => m[1]).sort();
   const list = legacy.match(/const MOVED = \[([^\]]*)\]/)[1].match(/'(\w+)'/g).map(x => x.slice(1, -1)).sort();
   assert.equal(JSON.stringify(list), JSON.stringify(moved));
-  assert.equal(moved.length, 11);
+  assert.equal(moved.length, 12);
   assert.match(legacy, /if \(MOVED\.includes\(k\) && B\.modernLink\(k\)\) \{ location\.replace\(B\.modernLink\(k\)\); return; \}/, 'replace, so Back does not loop');
   const ctx = { B: {} }; vm.createContext(ctx); vm.runInContext(legacy.slice(legacy.indexOf('  const MODERN = {'), legacy.indexOf('  function modernNote(')), ctx);
   for (const k of moved) assert.ok(ctx.B.modernLink(k), k + ' has a place in the unified platform');
