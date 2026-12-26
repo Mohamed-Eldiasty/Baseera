@@ -3070,6 +3070,19 @@ var TKP={normal:['عادية','Normal',''],high:['عالية','High','sv-warn'],
 var TK={gen:-1,list:[],next:null,more:false,loading:false,err:'',leads:null};
 function stPost(changes){return fetch('api/store',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({op:'put',changes:changes})})
  .then(function(r){return r.json().catch(function(){return {}}).then(function(j){if(!r.ok)throw new Error(r.status===401?T('انتهت جلسة الدخول. سجّل الدخول مرة أخرى من الإعدادات','Your session has ended. Sign in again in Settings'):j.error?String(j.error).slice(0,160):T('تعذر الحفظ','Could not save')+' ('+r.status+')');return j})})}
+// A system administrator can file a ticket for a customer, as in the old screen with a customer picked: the server
+// keeps the ticket under that customer's account and company (it takes the customer's account id only from an administrator).
+var TKU={gen:-1,list:null,loading:false,dev:{}};
+function tkAdmin(){return S.source==='live'&&S.via==='session'&&!!(S.user&&S.user.admin)}
+function tkUsers(){if(TKU.gen===GEN&&(TKU.list||TKU.loading))return;var g=GEN;TKU={gen:g,list:null,loading:true,dev:{}};
+ trJson('/users').then(function(l){if(g!==GEN)return;TKU.loading=false;TKU.list=(Array.isArray(l)?l:[]).filter(function(u){return !u.administrator&&!u.disabled}).sort(function(a,b){return String(a.name||'').localeCompare(String(b.name||''))});if(S.view==='support')rSupport(false)},
+  function(){if(g!==GEN)return;TKU.loading=false;TKU.list=[];if(S.view==='support')rSupport(false)})}
+function tkCustDevices(id){if(TKU.dev[id])return TKU.dev[id];var g=GEN;
+ TKU.dev[id]=trJson('/devices',{q:'userId='+encodeURIComponent(id)}).then(function(l){return Array.isArray(l)?l:[]},function(e){delete TKU.dev[id];if(g===GEN)toast(e.message,'warn');return []});return TKU.dev[id]}
+// The old screen sent a ticket through /api/lead when the company store was not set up; same here, so the team still gets it.
+function tkLead(t){return fetch('api/lead',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json',Accept:'application/json'},
+ body:JSON.stringify({type:'support',name:t.name,phone:t.phone,subject:t.subject,priority:t.priority,message:(t.device?'['+t.device+'] ':'')+t.message})})
+ .then(function(r){return r.json().catch(function(){return {}}).then(function(j){if(!r.ok||!j.ok)throw new Error(r.status===400?T('اكتب رقم الجوال حتى يصل طلبك لفريق الدعم','Enter a phone number so the support team gets your request'):T('لم تصل التذكرة لفريق الدعم','The ticket did not reach the support team')+' ('+r.status+')');return j})})}
 function tkId(){return 'T-'+Date.now().toString(36).toUpperCase()+Math.random().toString(36).slice(2,5).toUpperCase()}
 function tkLoad(more){var g=GEN;if(!more){TK={gen:g,list:[],next:null,more:false,loading:true,err:'',leads:TK.gen===g?TK.leads:null}}else TK.loading=true;
  var q='api/store?c=tickets'+(more&&TK.next?'&before='+encodeURIComponent(TK.next):'');
@@ -3079,11 +3092,13 @@ function tkLoad(more){var g=GEN;if(!more){TK={gen:g,list:[],next:null,more:false
   else TK.err=x.st===401?T('انتهت جلسة الدخول. سجّل الدخول مرة أخرى من الإعدادات','Your session has ended. Sign in again in Settings'):x.st===503?T('قاعدة بيانات الشركات غير مُعدّة على الخادم بعد.','The company database is not set up on the server yet.'):x.st===0?T('تعذّر الاتصال بالخادم.','Could not reach the server.'):T('تعذّر التحميل','Could not load')+' ('+x.st+(x.j.error?': '+String(x.j.error).slice(0,80):'')+')';
   if(S.view==='support')rSupport(false)});
  if(!more&&S.user&&S.user.admin)fetch('api/store?c=leads',{credentials:'same-origin',cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(j){if(g===GEN&&j){TK.leads=j.records||[];if(S.view==='support')rSupport(false)}}).catch(function(){})}
-function rSupport(full){var demo=S.source==='demo',live=!demo;
+function rSupport(full){var demo=S.source==='demo',live=!demo,adm=tkAdmin();
  if(live&&S.via!=='session'){$('#v-support').innerHTML=srvGate({});return}
+ if(adm)tkUsers();
  if(live&&(full||TK.gen!==GEN)&&!(TK.loading&&TK.gen===GEN))tkLoad(false);
  var L=demo?(arr(ls(MK('dtp-tickets')))||[]).slice().reverse():TK.list,f=$('#tkF'),keep=f&&!full?new FormData(f):null;
  var h='<div class="grid" style="gap:16px"><div class="card"><h3>'+T('تذكرة دعم جديدة','New support ticket')+(demo?'<small>'+T('وضع المحاكاة: تُحفظ في هذا المتصفح فقط ولا تصل لفريق الدعم','Simulation: kept in this browser only, not sent to the support team')+'</small>':'')+'</h3><form id="tkF" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px">'+
+  (adm?'<label class="f" style="grid-column:1/-1">'+T('العميل','Customer')+'<select name="cu" id="tkCu"><option value="">'+esc(T('حسابي أنا','My own account'))+'</option>'+(TKU.list||[]).map(function(u){return '<option value="'+esc(u.id)+'">'+esc(u.name||u.email||('#'+u.id))+'</option>'}).join('')+'</select>'+(TKU.loading?'<small class="muted">'+T('جارٍ تحميل العملاء…','Loading customers…')+'</small>':'<small class="muted">'+T('التذكرة تُحفظ في حساب العميل وشركته، ويراها هو وفريق الدعم.','The ticket is kept under the customer\'s account and company, and both they and the support team see it.')+'</small>')+'</label>':'')+
   '<label class="f">'+T('الاسم','Name')+'<input type="text" name="name" required maxlength="120" value="'+esc(S.user&&S.user.name||'')+'"></label><label class="f">'+T('الجوال','Phone')+'<input type="text" name="phone" maxlength="60" dir="ltr"></label>'+
   '<label class="f">'+T('المركبة','Vehicle')+'<select name="d"><option value="">—</option>'+units.map(function(u){return '<option value="'+esc(u.id)+'">'+esc(u.name)+'</option>'}).join('')+'</select></label>'+
   '<label class="f">'+T('الأولوية','Priority')+'<select name="priority">'+Object.keys(TKP).map(function(k){return '<option value="'+k+'">'+T(TKP[k][0],TKP[k][1])+'</option>'}).join('')+'</select></label>'+
@@ -3100,11 +3115,21 @@ function rSupport(full){var demo=S.source==='demo',live=!demo;
   (TK.leads.length?TK.leads.map(function(l){return '<tr><td class="mono" dir="ltr">'+esc(l.id||'')+'</td><td>'+esc(l.name||'')+'</td><td class="mono" dir="ltr">'+esc(l.phone||l.email||'')+'</td><td>'+esc(l.company||'')+'</td><td>'+esc(l.units==null?'':String(l.units))+'</td><td>'+esc([l.fleetType,l.package,l.preferredDate,l.message].filter(Boolean).join(' · '))+'</td><td>'+(l.delivered?chipH('st-moving',T('وصل','Delivered')):chipH('sv-warn',T('محفوظ فقط','Saved only')))+'</td><td>'+(l.createdAt?fDT(l.createdAt):'—')+'</td></tr>'}).join('')
    :'<tr><td colspan="8" class="muted">'+T('لا توجد طلبات.','No requests.')+'</td></tr>')+'</tbody></table></div></div>';
  $('#v-support').innerHTML=h;
- if(keep){var nf=$('#tkF');keep.forEach(function(v,k){var el=nf.elements[k];if(el)el.value=v})}
- $('#tkF').onsubmit=function(e){e.preventDefault();var fd=new FormData(this),b=$('#tkSend'),u=byId[fd.get('d')];
-  var t={id:tkId(),name:String(fd.get('name')||'').trim(),phone:String(fd.get('phone')||'').trim(),device:u?u.name:'',priority:fd.get('priority'),subject:String(fd.get('subject')||'').trim(),message:String(fd.get('message')||'').trim(),status:'open',date:new Date().toISOString()};
+ var cuSync=function(keepD){var sel=$('#tkCu');if(!sel)return;var id=sel.value,ds=$('#tkF').elements.d,nm=$('#tkF').elements.name,ph=$('#tkF').elements.phone;
+  var u=(TKU.list||[]).find(function(x){return String(x.id)===id}),auto=sel.dataset.auto||'';
+  if(!keepD){if(!nm.value.trim()||nm.value===auto||nm.value===(S.user&&S.user.name||'')){nm.value=u?u.name||'':S.user&&S.user.name||''}sel.dataset.auto=nm.value;if(u&&!ph.value.trim()&&u.phone)ph.value=u.phone}
+  var fill=function(list){ds.innerHTML='<option value="">—</option>'+list.map(function(x){return '<option value="'+esc(x[0])+'">'+esc(x[1])+'</option>'}).join('');if(keepD)ds.value=keepD};
+  if(!id){fill(units.map(function(x){return [x.id,x.name]}));return}
+  fill([]);tkCustDevices(id).then(function(l){if($('#tkCu')!==sel||sel.value!==id)return;fill(l.map(function(d){return ['c'+d.id,d.name||d.uniqueId]}))})};
+ if(keep){var nf=$('#tkF');keep.forEach(function(v,k){var el=nf.elements[k];if(el)el.value=v});if(keep.get('cu'))cuSync(String(keep.get('d')||''))}
+ var cuS=$('#tkCu');if(cuS)cuS.onchange=function(){cuSync('')};
+ $('#tkF').onsubmit=function(e){e.preventDefault();var fd=new FormData(this),b=$('#tkSend'),dv=String(fd.get('d')||''),u=byId[dv],cu=adm&&fd.get('cu')?+fd.get('cu'):null,ds=this.elements.d;
+  var dn=u?u.name:dv.charAt(0)==='c'&&ds.selectedIndex>0?ds.options[ds.selectedIndex].textContent:'';
+  var t={id:tkId(),name:String(fd.get('name')||'').trim(),phone:String(fd.get('phone')||'').trim(),device:dn,priority:fd.get('priority'),subject:String(fd.get('subject')||'').trim(),message:String(fd.get('message')||'').trim(),status:'open',date:new Date().toISOString()};
   if(demo){var D=arr(ls(MK('dtp-tickets')))||[];D.push(t);ls(MK('dtp-tickets'),D);toast(T('حُفظت التذكرة في هذا المتصفح فقط (محاكاة)','Ticket kept in this browser only (simulation)'),'ok');rSupport(true);return}
-  b.disabled=true;var g=GEN;stPost([{c:'tickets',r:t}]).then(function(){if(g!==GEN)return;toast(T('تم إرسال التذكرة ','Ticket sent ')+t.id,'ok');rSupport(true)},function(err){b.disabled=false;toast(err.message,'warn')})};
+  b.disabled=true;var g=GEN,rec=cu?Object.assign({},t,{userId:cu}):t;stPost([{c:'tickets',r:rec}]).then(function(){if(g!==GEN)return;toast(T('تم إرسال التذكرة ','Ticket sent ')+t.id,'ok');rSupport(true)},function(err){
+   if(err.message!=='store-not-configured'){b.disabled=false;toast(err.message,'warn');return}
+   tkLead(t).then(function(j){if(g!==GEN)return;toast(T('وصلت التذكرة لفريق الدعم ','The support team got the ticket ')+(j.id||'')+T('، لكنها لن تظهر في القائمة لأن قاعدة بيانات الشركات غير مُعدّة.',', but it will not show in the list because the company database is not set up.'),'ok');$('#tkF').reset();b.disabled=false},function(e2){b.disabled=false;toast(e2.message,'warn')})})};
  var m=$('#tkMore');if(m)m.onclick=function(){m.disabled=true;tkLoad(true)};
  $$('[data-tk]').forEach(function(sel){sel.onchange=function(){var id=sel.dataset.tk;
   if(demo){var D=arr(ls(MK('dtp-tickets')))||[],x=D.find(function(r){return r.id===id});if(x){x.status=sel.value;ls(MK('dtp-tickets'),D);toast(T('تم التحديث','Updated'),'ok')}return}
