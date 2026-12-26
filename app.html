@@ -1016,6 +1016,7 @@ html[dir="rtl"] .it.sel{box-shadow:inset -3px 0 0 var(--acc)}
               <label class="f" id="gRadW"><span class="ar">نصف القطر (متر)</span><span class="en">Radius (m)</span><input type="number" id="gRad" min="50" max="50000" value="800"></label>
               <div class="row"><label class="row small"><span class="sw"><input type="checkbox" id="gIn" checked><span></span></span><span class="ar">تنبيه الدخول</span><span class="en">Alert on enter</span></label>
               <label class="row small"><span class="sw"><input type="checkbox" id="gOut" checked><span></span></span><span class="ar">تنبيه الخروج</span><span class="en">Alert on exit</span></label></div>
+              <label class="row small" id="gLinkW" style="display:none"><span class="sw"><input type="checkbox" id="gLink" checked><span></span></span><span class="ar">ربطه بكل المركبات المعروضة ليُصدر Traccar تنبيه الدخول والخروج</span><span class="en">Link it to every vehicle shown, so Traccar raises entry and exit alerts</span></label>
               <div class="small muted" id="gFormMsg" aria-live="polite"></div>
               <div class="row"><button class="btn p sm" type="button" id="gSave"><span class="ar">حفظ</span><span class="en">Save</span></button><button class="btn sm" type="button" id="gUndo"><span class="ar">تراجع نقطة</span><span class="en">Undo point</span></button><button class="btn sm" type="button" id="gCancel"><span class="ar">إلغاء</span><span class="en">Cancel</span></button></div>
             </div>
@@ -1434,7 +1435,7 @@ function fromVehicle(v){
 function vehRoute(id,from,to){var g=GEN;return fetch(VEH+'?id='+encodeURIComponent(id)+'&from='+encodeURIComponent(new Date(from).toISOString())+'&to='+encodeURIComponent(new Date(to).toISOString()),{credentials:'same-origin',cache:'no-store'}).then(function(r){
  return r.json().catch(function(){return {}}).then(function(j){if(g!==GEN)throw new Error(T('تغير الحساب','The account changed'));if(r.status===401)throw new Error(T('انتهت جلسة الدخول. سجّل الدخول مرة أخرى من الإعدادات','Your session has ended. Sign in again in Settings'));if(!r.ok)throw new Error(j.error?String(j.error):T('تعذر تحميل المسار','Could not load the route')+' ('+r.status+')');
   return (j.points||[]).map(function(x){return {t:Date.parse(x[0]),lat:x[1],lon:x[2],spd:x[3]||0,ign:x[5]}})})})}
-function liveDone(list){mergeLive(list);S.conn='ok';S.connMsg='';S.lastSync=Date.now();geoCheck();refreshAll()}
+function liveDone(list){mergeLive(list);S.conn='ok';S.connMsg='';S.lastSync=Date.now();gtrSync();geoCheck();refreshAll()}
 function liveRefresh(){
  if(S.source!=='live')return Promise.resolve();
  var fail=function(e){S.conn='err';S.connMsg=(e&&e.message)||'Error';badgeSrc()};
@@ -1571,7 +1572,7 @@ function show(v){
  setTimeout(function(){Object.keys(maps).forEach(function(k){maps[k].invalidateSize()})},60);
 }
 function render(v,full){
- switch(v){case 'dash':rDash();break;case 'map':rList();rDrawer();updMarkers();break;case 'assets':rAssets();break;case 'replay':if(full)rpUnits();break;case 'geo':rGeoList();break;
+ switch(v){case 'dash':rDash();break;case 'map':rList();rDrawer();updMarkers();break;case 'assets':rAssets();break;case 'replay':if(full)rpUnits();break;case 'geo':gtrSync();rGeoList();break;
  case 'alerts':rAlerts(full);break;case 'drivers':rDrivers();break;case 'fuel':rFuel();break;case 'maint':rMaint(full);break;case 'reports':if(full)rReports();break;case 'settings':if(full)rSettings();break;
  case 'equip':rEquip();break;case 'insp':rInsp();break;case 'sens':rSens();break;case 'cam':rCam();break}
 }
@@ -1747,6 +1748,35 @@ function rpPlay(){if(!rp.pts.length)return;if(rp.i>=rp.pts.length-1)rp.i=0;rp.ti
 function rpStop(){if(rp.timer){clearInterval(rp.timer);rp.timer=null}rpBtn()}
 
 /* ---------- Geofences editor ---------- */
+// Geofences for an account signed in live: read from and saved in Traccar as the account, as the old screen did, so Traccar
+// raises the entry and exit events for the vehicles linked to them. The access key alone keeps the browser list.
+var GTR={on:false,gen:-1,loading:false,err:null,skipped:0,busy:false};
+function geoLive(){return S.source==='live'&&S.via==='session'}
+function gtrParse(x){if(!x||x.id==null)return null;var a=String(x.area||''),m,at=x.attributes||{},
+  g={id:'t'+x.id,tid:x.id,name:String(x.name||('#'+x.id)).slice(0,60),ain:at.alertEnter!==false,aout:at.alertExit!==false,raw:x};
+ if((m=a.match(/^\s*CIRCLE\s*\(\s*([-\d.]+)\s+([-\d.]+)\s*,\s*([\d.]+)\s*\)\s*$/i))){g.kind='c';g.lat=+m[1];g.lon=+m[2];g.r=+m[3]}
+ else if((m=a.match(/^\s*POLYGON\s*\(\s*\((.+)\)\s*\)\s*$/i))){g.kind='p';g.pts=m[1].split(',').map(function(p){return p.trim().split(/\s+/).map(Number)});
+  var f=g.pts[0],l=g.pts[g.pts.length-1];if(g.pts.length>3&&f&&l&&f[0]===l[0]&&f[1]===l[1])g.pts.pop()}
+ else return null;
+ return okGeo(g)?g:null}
+// Traccar's own form: latitude first, the polygon ring closed
+function gtrWkt(g){var c=function(v){return Number(v).toFixed(6)};return g.kind==='c'?'CIRCLE ('+c(g.lat)+' '+c(g.lon)+', '+Math.round(g.r)+')':
+ 'POLYGON(('+g.pts.concat([g.pts[0]]).map(function(p){return c(p[0])+' '+c(p[1])}).join(', ')+'))'}
+function gtrLocal(){return (arr(ls('dtp-geo'))||[]).filter(okGeo)}
+function gtrSync(force){if(!geoLive()){if(GTR.on){GTR={on:false,gen:-1,loading:false,err:null,skipped:0,busy:false};geos=loadGeo();units.forEach(function(u){u.inG={}});drawGeoEd();rGeoList()}return}
+ if(!GTR.on){GTR.on=true;GTR.gen=-1;geos=[]}
+ if(GTR.gen===GEN&&!force)return;var g=GEN;GTR.gen=g;GTR.loading=true;GTR.err=null;rGeoList();
+ trJson('/geofences').then(function(l){if(g!==GEN)return;l=Array.isArray(l)?l:[];var out=l.map(gtrParse).filter(Boolean);GTR.skipped=l.length-out.length;GTR.loading=false;
+  geos=out;units.forEach(function(u){u.inG={}});drawGeoEd();rGeoList();var m=maps.geo;if(m&&gEd.layer&&geos.length)try{m.fitBounds(gEd.layer.getBounds(),{padding:[30,30]})}catch(e){}},
+  function(e){if(g!==GEN)return;GTR.loading=false;GTR.err=e&&e.message||'Error';rGeoList()})}
+// Traccar checks a geofence only for the vehicles linked to it, so a new one is linked to every vehicle in view by default
+function gtrLink(tid){var ids=units.filter(function(u){return u.devId!=null&&cuvHas(u.devId)}).map(function(u){return u.devId}),bad=0;
+ return cuEach(ids,function(id){return trJson('/permissions',{method:'POST',body:{deviceId:id,geofenceId:tid}}).catch(function(){bad++})}).then(function(){return {n:ids.length,bad:bad}})}
+function gtrLinked(r){return r.bad?T('مركبات لم تُربط: ','Vehicles not linked: ')+num(r.bad)+T(' من ',' of ')+num(r.n):T('المركبات المربوطة: ','Vehicles linked: ')+num(r.n)}
+function gtrBody(g,raw){var at=Object.assign({},raw&&raw.attributes||{},{alertEnter:!!g.ain,alertExit:!!g.aout});
+ return Object.assign({},raw||{},{name:g.name,area:gtrWkt(g),attributes:at})}
+function gtrCreate(g,link){return trJson('/geofences',{method:'POST',body:gtrBody(g,null)}).then(function(x){var n=gtrParse(x);if(!n)throw new Error(T('ردّ Traccar غير متوقع','Unexpected reply from Traccar'));
+ return (link?gtrLink(n.tid):Promise.resolve(null)).then(function(r){return {g:n,link:r}})})}
 var gEd={mode:null,pts:[],center:null,prev:null,layer:null};
 function initGeo(){if(maps.geo||!HASL)return;var m=maps.geo=newMap('mapGeo');gEd.layer=L.featureGroup().addTo(m);drawGeoEd();
  $('#gNewC').onclick=function(){gStart('c')};$('#gNewP').onclick=function(){gStart('p')};$('#gCancel').onclick=gCancel;$('#gSave').onclick=gSave;$('#gUndo').onclick=function(){gEd.pts.pop();gPrev()};
@@ -1754,7 +1784,7 @@ function initGeo(){if(maps.geo||!HASL)return;var m=maps.geo=newMap('mapGeo');gEd
  m.on('click',function(e){if(!gEd.mode)return;if(gEd.mode==='c'){gEd.center=[e.latlng.lat,e.latlng.lng]}else{gEd.pts.push([e.latlng.lat,e.latlng.lng])}gPrev()});
  setTimeout(function(){try{if(geos.length)m.fitBounds(gEd.layer.getBounds(),{padding:[30,30]})}catch(e){}},80)}
 function drawGeoEd(){if(!gEd.layer)return;gEd.layer.clearLayers();geos.forEach(function(g){var o={color:'#7c3aed',weight:2,fillOpacity:.12},s=g.kind==='c'?L.circle([g.lat,g.lon],Object.assign({radius:g.r},o)):L.polygon(g.pts,o);s.bindTooltip(esc(g.name));s.addTo(gEd.layer)});if(geoLayerLive)drawGeos(geoLayerLive)}
-function gStart(k){gCancel();gEd.mode=k;gEd.pts=[];gEd.center=null;$('#gForm').classList.add('on');$('#gRadW').style.display=k==='c'?'':'none';$('#gUndo').style.display=k==='p'?'':'none';$('#gName').value='';$('#gFormMsg').textContent='';
+function gStart(k){gCancel();gEd.mode=k;gEd.pts=[];gEd.center=null;$('#gForm').classList.add('on');$('#gRadW').style.display=k==='c'?'':'none';$('#gLinkW').style.display=GTR.on?'':'none';$('#gUndo').style.display=k==='p'?'':'none';$('#gName').value='';$('#gFormMsg').textContent='';
  $('#gHint').textContent=k==='c'?T('انقر على الخريطة لتحديد مركز الدائرة','Click the map to set the circle center'):T('انقر لإضافة نقاط المضلع (3 نقاط على الأقل)','Click to add polygon points (min. 3)');$('#gHint').classList.add('on');$('#gName').focus()}
 function gPrev(){var m=maps.geo;if(gEd.prev){m.removeLayer(gEd.prev);gEd.prev=null}var o={color:'var(--acc)',weight:2,dashArray:'5 5',fillOpacity:.15};
  if(gEd.mode==='c'&&gEd.center){gEd.prev=L.circle(gEd.center,Object.assign({radius:clamp($('#gRad').value,50,50000)},o)).addTo(m)}
@@ -1764,9 +1794,17 @@ function gSave(){var n=$('#gName').value.trim(),msg=$('#gFormMsg');if(!n){msg.te
  var g={id:'g'+Date.now(),name:n.slice(0,40),ain:$('#gIn').checked,aout:$('#gOut').checked};
  if(gEd.mode==='c'){if(!gEd.center){msg.textContent=T('حدد المركز على الخريطة','Set the center on the map');return}g.kind='c';g.lat=gEd.center[0];g.lon=gEd.center[1];g.r=Math.round(clamp($('#gRad').value,50,50000))}
  else{if(gEd.pts.length<3){msg.textContent=T('أضف 3 نقاط على الأقل','Add at least 3 points');return}g.kind='p';g.pts=gEd.pts.slice()}
+ if(GTR.on){var b=$('#gSave'),gn=GEN;b.disabled=true;msg.textContent=T('جارٍ الحفظ في Traccar…','Saving in Traccar…');gtrCreate(g,$('#gLink').checked).then(function(x){b.disabled=false;if(gn!==GEN)return;
+  x.g.ain=g.ain;x.g.aout=g.aout;geos.push(x.g);units.forEach(function(u){u.inG[x.g.id]=inGeo(x.g,u.lat,u.lon)});gCancel();drawGeoEd();rGeoList();toast(T('تم حفظ السياج في Traccar: ','Geofence saved in Traccar: ')+x.g.name+(x.link?' · '+gtrLinked(x.link):''),x.link&&x.link.bad?'err':'ok')},
+  function(e){b.disabled=false;msg.textContent=e.message});return}
  geos.push(g);saveGeo();units.forEach(function(u){u.inG[g.id]=inGeo(g,u.lat,u.lon)});gCancel();drawGeoEd();rGeoList();toast(T('تم حفظ السياج: ','Geofence saved: ')+g.name,'ok')}
 function rGeoList(){var el=$('#gList');if(!el)return;
- el.innerHTML=geos.length?geos.map(function(g){var inside=units.filter(function(u){return inGeo(g,u.lat,u.lon)}).length;return '<div class="gfi"><div class="row"><b>'+esc(g.name)+'</b><span class="chip sv-info">'+inside+T(' داخل',' inside')+'</span></div><div class="small muted" style="margin:4px 0 8px">'+(g.kind==='c'?T('دائرة · نصف قطر ','Circle · radius ')+num(g.r)+T(' م',' m'):T('مضلع · ','Polygon · ')+g.pts.length+T(' نقاط',' points'))+'</div><div class="row" style="gap:12px"><label class="row small" style="gap:6px"><span class="sw"><input type="checkbox" data-gi="'+g.id+'" '+(g.ain?'checked':'')+'><span></span></span>'+T('دخول','Enter')+'</label><label class="row small" style="gap:6px"><span class="sw"><input type="checkbox" data-go2="'+g.id+'" '+(g.aout?'checked':'')+'><span></span></span>'+T('خروج','Exit')+'</label><span style="flex:1"></span><button class="btn sm" type="button" data-gz="'+g.id+'" aria-label="Zoom">'+ic('target')+'</button><button class="btn sm d" type="button" data-gd="'+g.id+'" aria-label="Delete">'+ic('trash')+'</button></div></div>'}).join(''):'<div class="empty">'+T('لا توجد أسوار جغرافية','No geofences')+'</div>'}
+ el.innerHTML=gtrHead()+(geos.length?geos.map(function(g){var inside=units.filter(function(u){return inGeo(g,u.lat,u.lon)}).length;return '<div class="gfi"><div class="row"><b>'+esc(g.name)+'</b><span class="chip sv-info">'+inside+T(' داخل',' inside')+'</span></div><div class="small muted" style="margin:4px 0 8px">'+(g.kind==='c'?T('دائرة · نصف قطر ','Circle · radius ')+num(g.r)+T(' م',' m'):T('مضلع · ','Polygon · ')+g.pts.length+T(' نقاط',' points'))+'</div><div class="row" style="gap:12px"><label class="row small" style="gap:6px"><span class="sw"><input type="checkbox" data-gi="'+g.id+'" '+(g.ain?'checked':'')+'><span></span></span>'+T('دخول','Enter')+'</label><label class="row small" style="gap:6px"><span class="sw"><input type="checkbox" data-go2="'+g.id+'" '+(g.aout?'checked':'')+'><span></span></span>'+T('خروج','Exit')+'</label><span style="flex:1"></span><button class="btn sm" type="button" data-gz="'+g.id+'" aria-label="Zoom">'+ic('target')+'</button>'+(g.tid!=null?'<button class="btn sm" type="button" data-gl="'+g.id+'">'+T('ربط بكل المركبات','Link to every vehicle')+'</button>':'')+'<button class="btn sm d" type="button" data-gd="'+g.id+'" aria-label="Delete">'+ic('trash')+'</button></div></div>'}).join(''):GTR.on&&GTR.loading?'':'<div class="empty">'+T('لا توجد أسوار جغرافية','No geofences')+'</div>')}
+function gtrHead(){if(!GTR.on)return '';var loc=gtrLocal().length;
+ return '<div class="note small" style="margin-bottom:8px">'+T('الأسوار محفوظة في Traccar لحسابك، ويُصدر Traccar تنبيه الدخول والخروج للمركبات المربوطة بكل سور.','Geofences are saved in Traccar for your account, and Traccar raises the entry and exit alerts for the vehicles linked to each one.')+'</div>'+
+  (GTR.loading?'<div class="empty">'+T('جارٍ القراءة من Traccar…','Reading Traccar…')+'</div>':'')+(GTR.err?'<div class="note" style="color:var(--crit)">'+esc(GTR.err)+'</div>':'')+
+  (GTR.skipped?'<div class="small muted">'+num(GTR.skipped)+T(' سور بشكل غير الدائرة والمضلع (مثل الخط) موجود في Traccar ولا يظهر هنا.',' geofences of another shape (such as a line) are in Traccar and not shown here.')+'</div>':'')+
+  (loc?'<div class="note small" style="margin:8px 0">'+num(loc)+T(' سور محفوظ في هذا المتصفح فقط. ',' geofences are kept in this browser only. ')+'<button class="btn sm" type="button" id="gMove"'+(GTR.busy?' disabled':'')+'>'+T('نقلها إلى Traccar','Move them to Traccar')+'</button></div>':'')}
 
 /* ---------- Alerts ---------- */
 var aF={sev:'all',type:'all',unit:'all',un:false};
@@ -2442,13 +2480,18 @@ document.addEventListener('click',function(e){var t=e.target;
  var it=t.closest('#uitems .it');if(it){select(it.dataset.u,true);return}
  var fc=t.closest('#ufil .fchip');if(fc){S.filter=fc.dataset.f;rList();updMarkers();return}
  var gz=t.closest('[data-gz]');if(gz){var gg=geos.find(function(z){return z.id===gz.dataset.gz});if(gg&&maps.geo){if(gg.kind==='c')maps.geo.fitBounds(L.latLng(gg.lat,gg.lon).toBounds(gg.r*2.4));else maps.geo.fitBounds(gg.pts)}return}
- var gd=t.closest('[data-gd]');if(gd){var id=gd.dataset.gd;confirmBox(T('حذف السياج','Delete geofence'),T('هل تريد حذف هذا السياج؟','Delete this geofence?'),T('حذف','Delete'),function(){geos=geos.filter(function(z){return z.id!==id});saveGeo();drawGeoEd();rGeoList()});return}
+ var gd=t.closest('[data-gd]');if(gd){var id=gd.dataset.gd;confirmBox(T('حذف السياج','Delete geofence'),T('هل تريد حذف هذا السياج؟','Delete this geofence?'),T('حذف','Delete'),function(){var z=geos.find(function(x){return x.id===id});if(GTR.on&&z&&z.tid!=null){var gn=GEN;trJson('/geofences/'+z.tid,{method:'DELETE'}).then(function(){if(gn!==GEN)return;geos=geos.filter(function(x){return x.id!==id});drawGeoEd();rGeoList();toast(T('حُذف السياج من Traccar','Geofence deleted from Traccar'),'ok')},function(e){toast(e.message,'err')});return}
+  geos=geos.filter(function(z){return z.id!==id});saveGeo();drawGeoEd();rGeoList()});return}
+ var gl=t.closest('[data-gl]');if(gl){var lg=geos.find(function(x){return x.id===gl.dataset.gl});if(lg&&lg.tid!=null){gl.disabled=true;gtrLink(lg.tid).then(function(r){gl.disabled=false;toast(lg.name+': '+gtrLinked(r),r.bad?'err':'ok')})}return}
+ if(t.id==='gMove'&&GTR.on&&!GTR.busy){var lst=gtrLocal();if(lst.length)confirmBox(T('نقل الأسوار إلى Traccar','Move geofences to Traccar'),esc(num(lst.length))+T(' سور محفوظ في هذا المتصفح فقط سيُحفظ في Traccar لحسابك ويُربط بكل المركبات المعروضة، ثم يُحذف من المتصفح.',' geofences kept in this browser only will be saved in Traccar for your account and linked to every vehicle shown, then removed from this browser.'),T('نقل','Move'),function(){
+  GTR.busy=true;rGeoList();var left=lst.slice(),gn=GEN,done=0,bad=null;cuEach(lst,function(g){return gtrCreate(g,true).then(function(x){done++;x.g.ain=g.ain;x.g.aout=g.aout;if(gn===GEN)geos.push(x.g);left=left.filter(function(y){return y!==g})},function(e){bad=e.message})}).then(function(){
+   ls('dtp-geo',left);GTR.busy=false;if(gn!==GEN)return;drawGeoEd();rGeoList();toast(T('نُقل ','Moved ')+num(done)+T(' من ',' of ')+num(lst.length)+(bad?' · '+bad:''),bad?'err':'ok')})});return}
  var ri=t.closest('[data-rpi]');if(ri){rpStop();rp.i=+ri.dataset.rpi;rpDraw();if(maps.replay){var p=rp.pts[rp.i];maps.replay.setView([p.lat,p.lon],15)}return}
  if(!t.closest('#bell')&&!t.closest('#dd'))$('#dd').classList.remove('on');
  if(!t.closest('#srch'))$('#gres').classList.remove('on');
 });
 document.addEventListener('change',function(e){var t=e.target;
- if(t.dataset&&(t.dataset.gi||t.dataset.go2)){var g=geos.find(function(z){return z.id===(t.dataset.gi||t.dataset.go2)});if(g){if(t.dataset.gi)g.ain=t.checked;else g.aout=t.checked;saveGeo()}}
+ if(t.dataset&&(t.dataset.gi||t.dataset.go2)){var g=geos.find(function(z){return z.id===(t.dataset.gi||t.dataset.go2)});if(g){if(t.dataset.gi)g.ain=t.checked;else g.aout=t.checked;if(GTR.on&&g.tid!=null){var cb=t,was=!t.checked;trJson('/geofences/'+g.tid,{method:'PUT',body:gtrBody(g,g.raw)}).then(function(x){if(x)g.raw=x},function(e){cb.checked=was;if(cb.dataset.gi)g.ain=was;else g.aout=was;toast(e.message,'err')})}else saveGeo()}}
  if(t.id==='ug'){S.group=t.value;rList();updMarkers()}if(t.id==='usort'){S.sort=t.value;rList()}});
 $('#uitems').addEventListener('keydown',function(e){if(e.key==='Enter'){var it=e.target.closest('.it');if(it)select(it.dataset.u,true)}});
 $('#uq').addEventListener('input',function(){S.q=this.value;rList();updMarkers()});
@@ -2678,7 +2721,7 @@ function toolState(){$('#tLbl').classList.toggle('on',!!S.labels);$('#tGeo').cla
 
 /* ---------- Overrides: render, refresh, reports (consistent with analytics) ---------- */
 function render(v,full){
- switch(v){case 'dash':rDash(full);break;case 'analytics':rAnalytics();break;case 'map':rList();rDrawer();updMarkers();break;case 'assets':rAssets();break;case 'replay':if(full)rpUnits();break;case 'geo':rGeoList();break;
+ switch(v){case 'dash':rDash(full);break;case 'analytics':rAnalytics();break;case 'map':rList();rDrawer();updMarkers();break;case 'assets':rAssets();break;case 'replay':if(full)rpUnits();break;case 'geo':gtrSync();rGeoList();break;
  case 'alerts':rAlerts(full);break;case 'drivers':rDrivers();break;case 'fuel':rFuel();break;case 'maint':rMaint(full);break;case 'reports':if(full)rReports();break;case 'settings':if(full)rSettings();break;
  case 'equip':rEquip();break;case 'insp':rInsp();break;case 'sens':rSens();break;case 'cam':rCam();break}
 }
@@ -3764,7 +3807,7 @@ var startV=location.hash.slice(1);show($('#v-'+startV)?startV:'dash');
 if(S.source==='live'){restartLive();liveRefresh()}
 /* Live mode: some screens still show sample records kept in this page. Say so clearly. */
 var SAMPLE_IN_LIVE={geo:1,rental:1,wasl:1,integ:1,cold:1,trips:1,insp:1,tco:1};
-function liveSampleNote(){var on=S.source==='live'&&SAMPLE_IN_LIVE[S.view],n=$('#liveSample'),v=$('#v-'+S.view);
+function liveSampleNote(){var on=S.source==='live'&&SAMPLE_IN_LIVE[S.view]&&!(S.view==='geo'&&geoLive()),n=$('#liveSample'),v=$('#v-'+S.view);
  if(!on||!v){if(n)n.remove();return}
  if(!n){n=document.createElement('div');n.id='liveSample';n.setAttribute('role','status');n.style.cssText='background:#fff3cd;color:#5c4400;border:2px solid #C9A227;border-radius:10px;padding:10px 14px;margin:12px;font-weight:700'}
  n.textContent=T('تنبيه: هذه الشاشة قد تعرض سجلات تجريبية محفوظة في المتصفح، وليست بيانات تشغيل حقيقية من Traccar.','Notice: this screen may show sample records kept in this browser. They are not real operational data from Traccar.');
