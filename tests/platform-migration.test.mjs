@@ -62,7 +62,8 @@ test('a link names a screen of the unified platform, and the old platform links 
   vm.runInContext(m, ctx);
   assert.equal(ctx.B.modernLink('sims'), '/#platform/live/sims');
   assert.equal(ctx.B.modernLink('history'), '/#platform/live/replay');
-  assert.equal(ctx.B.modernLink('onboard'), null, 'a screen with no counterpart gets no link');
+  assert.equal(ctx.B.modernLink('onboard'), '/#platform/live/onboard');
+  assert.equal(ctx.B.modernLink('no-such-screen'), null, 'a screen with no counterpart gets no link');
   ctx.B.demo = true; assert.equal(ctx.B.modernLink('dash'), '/#platform/fleet/dash', 'the old demo opens the simulation');
   const added = (app.match(/\[([^\]]*)\]\.forEach\(addView\)/) || [])[1] || '';
   for (const v of new Set([...m.slice(0, m.indexOf('};')).matchAll(/: '([a-z]+)'/g)].map(x => x[1]))) assert.ok(app.includes('id="v-' + v + '"') || added.includes("'" + v + "'"), v + ' exists in the unified platform');
@@ -271,7 +272,7 @@ test('customers are kept in Traccar by a system administrator only, as the signe
     assert.equal(canChangeTraccar(role, path), false, 'only a Traccar administrator changes accounts: ' + role + ' ' + path);
   assert.match(app, /<section class="view" id="v-customers"><\/section>/);
   assert.match(app, /case 'customers':rCustomers\(full\);break;/);
-  assert.match(app, /'accounts','customers','reports'/);
+  assert.match(app, /'accounts','customers',('onboard',)?'reports'/);
   assert.equal((app.match(/\['customers','العملاء','Customers'\]/g) || []).length, 2);
   const c2 = { B: { demo: false } }; vm.createContext(c2);
   vm.runInContext(legacy.slice(legacy.indexOf('  const MODERN = {'), legacy.indexOf('  function modernNote(')), c2);
@@ -303,4 +304,38 @@ test('device editing is for a signed-in system administrator, keeps the old scre
   assert.match(r, /والمنصة لا ترسل شيئًا للجهاز/);
   assert.match(r, /ولا يمكن التراجع/, 'deleting says it removes the history for good');
   assert.match(doc, /\| Devices \(`devices`\) \| `devices` \| Partly moved \| Moved: device list, health checks, search, export \(CSV, not Excel\), edit, delete, SMS setup text, the customer column/);
+});
+
+test('the install screen is for a signed-in system administrator, keeps the old checks, and records the install', () => {
+  const r0 = app.indexOf('var OBCHECK='), r = app.slice(r0, app.indexOf('function rDevices(', r0));
+  assert.ok(r0 > 0);
+  assert.doesNotMatch(r, /x-dashboard-key|S\.key/, 'the access key is never sent');
+  assert.match(r, /if\(S\.source!=='live'\|\|S\.via!=='session'\)return SRV\.onboard=\{gen:GEN\}/);
+  assert.match(r, /if\(!\(S\.user&&S\.user\.admin\)\)return SRV\.onboard=\{gen:GEN,err:/);
+  for (const m of r.matchAll(/trJson\('([^']*)'/g)) assert.match(m[1], /^\/(devices|positions|users)$/, m[1]);
+  assert.match(r, /\{op:'put',changes:\[\{c:'installs',r:r\}\]\}/, 'the install record goes to the shared store');
+  // The checklist is the old screen's, item for item
+  const views = readFileSync(new URL('../assets/platform-views.js', import.meta.url), 'utf8');
+  const old = vm.runInNewContext('(' + views.match(/const CHECK = (\[[^\]]*\])/)[1] + ')');
+  const ctx = {}; vm.createContext(ctx); vm.runInContext(r.match(/var OBCHECK=[^;]*;/)[0].replace('var OBCHECK', 'globalThis.OBCHECK'), ctx);
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.OBCHECK.map(x => x[0]))), JSON.parse(JSON.stringify(old)));
+  // The import checks: the same as the old screen, with an IMEI of 10 to 20 digits
+  const c = { T: (a, b) => a, DVCATS: [['truck', 'شاحنة', 'Truck'], ['default', 'أخرى', 'Other']] }; vm.createContext(c);
+  vm.runInContext(app.match(/function iccidProblem\(v\)\{[^\n]*\n[^\n]*\}/)[0], c);
+  for (const f of ['obCell', 'obCsv', 'obCheck', 'obDevice']) vm.runInContext(r.match(new RegExp('function ' + f + '\\([^]*?\\n(?=function |var )'))[0], c);
+  const rows = c.obCsv('\ufeffname,imei,iccid,category,customer\n"Unit, A",350000000000101,89966000000000000201,truck,Co\nDup,350000000000014,,,\n,350000000000127,,,\nShort,1234,,,\nBad,350000000000135,8996600000000000,,\nZeros,350000000000143,89966000000000000000,x,\nAgain,350000000000101,,,\n');
+  assert.equal(rows[0].name, 'Unit, A', 'a quoted comma stays in its cell');
+  const k = c.obCheck(rows, { 1: { uniqueId: '350000000000014' } });
+  assert.equal(JSON.stringify(k.ok.map(x => x.name)), JSON.stringify(['Unit, A', 'Zeros']));
+  assert.equal(k.bad.length, 5); assert.match(k.bad.join('|'), /سطر 3: IMEI مكرر 350000000000014/); assert.match(k.bad.join('|'), /سطر 8: IMEI مكرر 350000000000101/);
+  assert.match(k.bad.join('|'), /ICCID لازم يبدأ بـ 89/); assert.equal(JSON.stringify(k.warn), JSON.stringify(['سطر 7: 89966000000000000000']));
+  assert.equal(c.obCell(89966000000000000000), '~89966000000000000000', 'a long number Excel rounded is marked');
+  assert.match(c.iccidProblem(c.obCell(89966000000000000000)), /اتقرّب في Excel/);
+  const d = c.obDevice(k.ok[1]); assert.equal([d.category, d.attributes.assetType, d.uniqueId].join('|'), 'default|أخرى|350000000000143');
+  assert.equal(c.obDevice(k.ok[0]).attributes.customer, 'Co');
+  assert.match(r, /الصور تبقى على جهازك ولا تُرفع، ويُسجَّل عددها فقط/, 'the screen says the photos are not uploaded');
+  assert.match(r, /if\(!made\)\{try\{o=dvFromForm\(\{\},ed\)/, 'a second press after a failed step does not register the device twice');
+  assert.match(app, /\['devices','حالة الأجهزة','Device health'\],\['onboard','تركيب الأجهزة','Install devices'\]/);
+  assert.match(app, /case 'onboard':rOnboard\(full\);break;/); assert.match(app, /id="v-onboard"/);
+  assert.match(doc, /\| Install a device \(`onboard`\) \| `onboard` \| Moved \|/);
 });
