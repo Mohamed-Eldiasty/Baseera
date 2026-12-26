@@ -11,8 +11,9 @@ in the unified platform shows a link that opens the same screen there.
 - `/#platform/live/<screen>` and `/#platform/fleet/<screen>` open the unified platform on that screen, for example
   `/#platform/live/sims`. `<screen>` is the unified platform's own name (the table below).
 - `/app.html?mode=live#<screen>` opens the same screen without the site around it.
-- Old links (`/platform.html#<old screen>`) still open the old screen. None is redirected yet: an old link is redirected
-  only once its screen has nothing left in the "Still missing" column.
+- Old links (`/platform.html#<old screen>`) to a screen marked **Moved** open that screen in the unified platform
+  (`/#platform/live/<screen>`, or `/#platform/fleet/<screen>` from the old demo). The old page still opens every other
+  screen; each one is redirected only once it is Moved. Anything after `?` in an old link is dropped.
 
 ## Screens
 
