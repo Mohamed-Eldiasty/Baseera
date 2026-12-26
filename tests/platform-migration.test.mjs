@@ -440,6 +440,27 @@ test('equipment: each machine with the readings its device sent, and a work orde
   assert.match(doc, /\| Heavy equipment \(`equipment`\) \| `equip` \| Moved \|/);
 });
 
+test('vehicles: the old vehicles screen\'s counts, engine signals and fault codes on the sensor screen, for both ways in', () => {
+  const s0 = app.indexOf('var SNSIG='), s = app.slice(s0, app.indexOf('function liveSensors(', s0));
+  assert.ok(s0 > 0);
+  assert.match(s, /coolantTemp:\['حرارة سائل التبريد','Coolant temperature'\]/);
+  assert.match(s, /bad=x\.quality!=='ok'/, 'out of range is marked, never hidden');
+  assert.match(app, /h=snKpis\(L\)\+h;/);
+  assert.match(app, /signals:p\.signals\|\|null,faults:Array\.isArray\(p\.faults\)\?p\.faults:null,connection:v\.connection\|\|null/);
+  const fleet = readFileSync(new URL('../api/fleet.js', import.meta.url), 'utf8');
+  assert.match(fleet, /signals: signalsFrom\(a, p\.fixTime \?\? null\),\s*faults: faultsFrom\(a\),\s*connection: connectionOf\(device\),/);
+  const ctx = { T: (a) => a, num: (v) => String(v), esc: (v) => String(v), kpi: (i, v, l) => l + '=' + v + ';' }; vm.createContext(ctx);
+  vm.runInContext(s, ctx);
+  assert.equal(vm.runInContext("snFault({code:'P0217'})+'|'+snFault({spn:110,fmi:0})", ctx), 'P0217|SPN 110 FMI 0');
+  const sig = vm.runInContext("snSig({signals:{coolantTemp:{value:250,unit:'°C',quality:'out_of_range'},engineRpm:{value:900,unit:'rpm',quality:'ok'}}})", ctx);
+  assert.match(sig, /sv-crit.*حرارة سائل التبريد: <bdi dir="ltr">250 °C/);
+  assert.doesNotMatch(sig.split('</span>')[1], /sv-crit/);
+  assert.equal(vm.runInContext("snSig({})", ctx), '');
+  assert.equal(vm.runInContext("snKpis([{live:{connection:'online',signals:{engineRpm:{quality:'ok'}},faults:[{code:'P0217'}]}},{live:{connection:'stale',signals:{coolantTemp:{quality:'out_of_range'}}}},{live:{status:'offline',lastUpdate:'x'}},{live:{}}])", ctx).replace(/<[^>]+>/g, ''),
+    'متصل=1;متأخر=1;غير متصل أو لم يتصل=2;يرسل بيانات محرك=2;عليها أكواد أعطال=1;قراءة خارج النطاق=1;');
+  assert.match(doc, /\| Vehicles and engine readings \(`vehicles`\) \| `sens` \| Moved \|/);
+});
+
 test('reports: the old fleet report as Driver behaviour, the live alert log from Traccar, the vehicle list follows the picker', () => {
   assert.match(app, /driver:\['سلوك القيادة \(تقرير الأسطول\)','Driver behaviour \(fleet report\)'\]/);
   assert.match(app, /var p=S\.source==='demo'\|\|type==='maint'\|\|type==='insp'\?Promise\.resolve\(demoRep/, 'live alerts are no longer this browser\'s own list');
@@ -618,7 +639,7 @@ test('old links: every screen the migration map marks Moved opens in the unified
   const moved = [...doc.matchAll(/^\| [^|]*\(`(\w+)`\) \| [^|]* \| Moved \|/gm)].map(m => m[1]).sort();
   const list = legacy.match(/const MOVED = \[([^\]]*)\]/)[1].match(/'(\w+)'/g).map(x => x.slice(1, -1)).sort();
   assert.equal(JSON.stringify(list), JSON.stringify(moved));
-  assert.equal(moved.length, 18);
+  assert.equal(moved.length, 19);
   assert.match(legacy, /if \(MOVED\.includes\(k\) && B\.modernLink\(k\)\) \{ location\.replace\(B\.modernLink\(k\)\); return; \}/, 'replace, so Back does not loop');
   const ctx = { B: {} }; vm.createContext(ctx); vm.runInContext(legacy.slice(legacy.indexOf('  const MODERN = {'), legacy.indexOf('  function modernNote(')), ctx);
   for (const k of moved) assert.ok(ctx.B.modernLink(k), k + ' has a place in the unified platform');

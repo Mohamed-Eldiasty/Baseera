@@ -21,7 +21,7 @@
  */
 
 import { sameSecret } from "./_lib.js";
-import { simFrom } from "./_tracking.js";
+import { simFrom, signalsFrom, faultsFrom, connectionOf } from "./_tracking.js";
 
 const REPORTS = {
   route: "route",
@@ -288,6 +288,11 @@ function normalizeDevice(device, position) {
       hours !== null
         ? roundOrNull(hours / 3600000)
         : null,
+
+    // Engine signals, fault codes and connection, read the same way as for an account signed in (api/_tracking.js)
+    signals: signalsFrom(a, p.fixTime ?? null),
+    faults: faultsFrom(a),
+    connection: connectionOf(device),
 
     // Preserve raw Traccar attributes
     attributes: a
