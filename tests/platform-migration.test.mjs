@@ -74,8 +74,8 @@ test('the migration map lists every old screen and redirects none before it is m
   const nav = [...legacy.matchAll(/\['([a-z]+)', '[^']+', '[^']+'\]/g)].map(x => x[1]);
   assert.equal(nav.length, 22);
   for (const k of nav) assert.match(doc, new RegExp('\\(`' + k + '`\\)'), k);
-  assert.match(doc, /None is redirected yet/);
-  assert.equal(/location\.(replace|href\s*=)/.test(legacy), false, 'the old platform does not send anyone away');
+  assert.match(doc, /each one is redirected only once it is Moved/);
+  assert.equal([...legacy.matchAll(/location\.(replace|href\s*=)/g)].length, 1, 'the old platform sends away only from a Moved screen (see the old links test)');
 });
 
 test('device health reads only what the device last sent, and the screen is reachable from both platforms', () => {
@@ -433,4 +433,15 @@ test('SIM cards and the install template: Excel as in the old screens', () => {
   assert.match(t, /X\.writeFile\(wb,'baseera-devices-template\.xlsx'\)\},function\(\)\{obTemplateCsv\(row\)\}\)/, 'Excel, with the CSV template as fallback');
   assert.match(t, /ws\[k\]\.t='s'/, 'example cells are text');
   assert.match(doc, /Export is CSV or Excel/); assert.match(doc, /The template is Excel/);
+});
+
+test('old links: every screen the migration map marks Moved opens in the unified platform, and only those', () => {
+  const moved = [...doc.matchAll(/^\| [^|]*\(`(\w+)`\) \| [^|]* \| Moved \|/gm)].map(m => m[1]).sort();
+  const list = legacy.match(/const MOVED = \[([^\]]*)\]/)[1].match(/'(\w+)'/g).map(x => x.slice(1, -1)).sort();
+  assert.equal(JSON.stringify(list), JSON.stringify(moved));
+  assert.equal(moved.length, 11);
+  assert.match(legacy, /if \(MOVED\.includes\(k\) && B\.modernLink\(k\)\) \{ location\.replace\(B\.modernLink\(k\)\); return; \}/, 'replace, so Back does not loop');
+  const ctx = { B: {} }; vm.createContext(ctx); vm.runInContext(legacy.slice(legacy.indexOf('  const MODERN = {'), legacy.indexOf('  function modernNote(')), ctx);
+  for (const k of moved) assert.ok(ctx.B.modernLink(k), k + ' has a place in the unified platform');
+  assert.equal(ctx.B.moved('map'), false, 'a screen still here is not redirected');
 });

@@ -34,6 +34,9 @@
 
   async function route() {
     const [k0, qs] = location.hash.slice(1).split('?'); const k = NAV.some(n => n[0] === k0) ? k0 : 'dash';
+    // A screen whose features have all moved opens in the unified platform instead, old links and bookmarks included
+    // (docs/platform-migration.md marks each as Moved). The old page stays for the screens still here.
+    if (MOVED.includes(k) && B.modernLink(k)) { location.replace(B.modernLink(k)); return; }
     const params = Object.fromEntries(new URLSearchParams(qs || ''));
     document.querySelectorAll('.side a').forEach(a => a.classList.toggle('on', a.dataset.k === k));
     $('#title').textContent = NAV.find(n => n[0] === k)[2];
@@ -49,6 +52,8 @@
   // See docs/platform-migration.md for what each screen still lacks there.
   const MODERN = { dash: 'dash', map: 'map', history: 'replay', geofences: 'geo', alerts: 'alerts', vehicles: 'sens', equipment: 'equip',
     maintenance: 'maint', analytics: 'analytics', reports: 'reports', sims: 'sims', devices: 'devices', readiness: 'ready', audit: 'audit', support: 'support', companies: 'companies', registry: 'registry', accounts: 'accounts', customers: 'customers', onboard: 'onboard', billing: 'billing', settings: 'settings' };
+  const MOVED = ['devices', 'registry', 'onboard', 'sims', 'customers', 'companies', 'accounts', 'readiness', 'support', 'audit', 'settings'];
+  B.moved = k => MOVED.includes(k);
   B.modernLink = k => MODERN[k] ? '/#platform/' + (B.demo ? 'fleet' : 'live') + '/' + MODERN[k] : null;
   function modernNote(el, k) {
     const href = B.modernLink(k); if (!href) return;
