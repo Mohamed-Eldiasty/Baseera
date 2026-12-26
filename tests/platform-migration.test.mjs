@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { simFrom, vehicleFrom } from '../api/_tracking.js';
-import { ROLES } from '../api/_roles.js';
+import { ROLES, canChangeTraccar } from '../api/_roles.js';
 
 const app = readFileSync(new URL('../app.html', import.meta.url), 'utf8');
 const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -62,7 +62,7 @@ test('a link names a screen of the unified platform, and the old platform links 
   vm.runInContext(m, ctx);
   assert.equal(ctx.B.modernLink('sims'), '/#platform/live/sims');
   assert.equal(ctx.B.modernLink('history'), '/#platform/live/replay');
-  assert.equal(ctx.B.modernLink('customers'), null, 'a screen with no counterpart gets no link');
+  assert.equal(ctx.B.modernLink('onboard'), null, 'a screen with no counterpart gets no link');
   ctx.B.demo = true; assert.equal(ctx.B.modernLink('dash'), '/#platform/fleet/dash', 'the old demo opens the simulation');
   const added = (app.match(/\[([^\]]*)\]\.forEach\(addView\)/) || [])[1] || '';
   for (const v of new Set([...m.slice(0, m.indexOf('};')).matchAll(/: '([a-z]+)'/g)].map(x => x[1]))) assert.ok(app.includes('id="v-' + v + '"') || added.includes("'" + v + "'"), v + ' exists in the unified platform');
@@ -238,4 +238,43 @@ test('the billing run names every reason the server gives for skipping a company
   const out = ctx.acBillTable({ month: '2026-12', total: 103.5, lines: [{ name: 'A', invoice: { vehicles: 2, months: 1, sub: 90, vat: 13.5, total: 103.5, overLimit: true } }, { name: 'B', skip: 'no subscription' }] }, false);
   assert.match(out, /<td><b>103\.50<\/b><\/td>/); assert.match(out, /فوق حد المركبات/); assert.match(out, /لا يوجد اشتراك/); assert.match(out, /1 فاتورة ستصدر بإجمالي 103\.50/);
   assert.match(ctx.acBillTable({ lines: [{ name: 'B', skip: 'in trial' }] }, false), /لا توجد فواتير للإصدار لهذا الشهر/);
+});
+
+test('customers are kept in Traccar by a system administrator only, as the signed-in account, with the old screen\'s lock and links', () => {
+  const r0 = app.indexOf('var CUPL='), r = app.slice(r0, app.indexOf('function rAccounts(', r0));
+  assert.ok(r0 > 0);
+  assert.doesNotMatch(r, /x-dashboard-key|S\.key/, 'the access key is never sent');
+  assert.match(r, /fetch\('api\/traccar\?p='\+encodeURIComponent\(path\)/);
+  assert.match(r, /credentials:'same-origin'/);
+  assert.match(r, /if\(S\.source!=='live'\|\|S\.via!=='session'\)return SRV\.customers=\{gen:GEN\}/, 'needs a signed-in account');
+  assert.match(r, /if\(!\(S\.user&&S\.user\.admin\)\)return SRV\.customers=\{gen:GEN,err:/, 'system administrators only');
+  const load = r.slice(r.indexOf('function cuLoad('), r.indexOf('var CUDEMO='));
+  assert.doesNotMatch(load, /method:/, 'opening the page changes nothing in Traccar (the old screen linked loose vehicles on load)');
+  assert.match(r, /canEdit=!demo/); assert.match(r, /demo\?\{data:cuDemo\(\)\}/, 'the simulation never calls the server');
+  assert.match(r, /بيانات محاكاة: العملاء هنا مبنيون من مجموعات الأسطول التجريبي للعرض فقط/);
+  // The same lock as the old screen
+  const lock = Function('return ' + r.match(/var CULOCK=(\{[^}]*\})/)[1])();
+  const old = readFileSync(new URL('../assets/platform-views.js', import.meta.url), 'utf8');
+  assert.deepEqual(lock, Function('return ' + old.match(/const LOCK = (\{[^}]*\})/)[1])());
+  const ctx = {}; vm.createContext(ctx); vm.runInContext(r.match(/function cuLocked\(u\)\{[^}]*\}/)[0], ctx);
+  assert.equal(ctx.cuLocked({ deviceReadonly: true, userLimit: 0 }), true);
+  assert.equal(ctx.cuLocked({ readonly: true }), true);
+  assert.equal(ctx.cuLocked({ deviceReadonly: false }), false);
+  assert.equal(ctx.cuLocked({ deviceReadonly: true, userLimit: 5 }), false);
+  // Writes: users, links and the customer label on a vehicle, and the plan map in the store
+  const writes = [...r.matchAll(/trJson\('([^']*)'[^)]*method:([^,}]*)/g)].map(m => m[1] + ' ' + m[2]);
+  for (const w of writes) assert.match(w, /^\/(users|permissions|devices)\b/, w);
+  assert.match(r, /\{op:'put',changes:\[\{c:'customerPlans',r:m\}\]\}/);
+  assert.match(r, /if\(d\.users\.some\(function\(u\)\{return u\.name===name&&u\.id!==id\}\)\)throw new Error\(T\('يوجد عميل بنفس الاسم'/);
+  assert.match(r, /made\?Promise\.resolve\(made\)/, 'a second press after a partial failure does not create the account twice');
+  for (const role of [...ROLES, null]) for (const path of ['/users', '/users/2'])
+    assert.equal(canChangeTraccar(role, path), false, 'only a Traccar administrator changes accounts: ' + role + ' ' + path);
+  assert.match(app, /<section class="view" id="v-customers"><\/section>/);
+  assert.match(app, /case 'customers':rCustomers\(full\);break;/);
+  assert.match(app, /'accounts','customers','reports'/);
+  assert.equal((app.match(/\['customers','العملاء','Customers'\]/g) || []).length, 2);
+  const c2 = { B: { demo: false } }; vm.createContext(c2);
+  vm.runInContext(legacy.slice(legacy.indexOf('  const MODERN = {'), legacy.indexOf('  function modernNote(')), c2);
+  assert.equal(c2.B.modernLink('customers'), '/#platform/live/customers');
+  assert.match(doc, /\| Customers \(`customers`\) \| `customers` \| Partly moved \|/);
 });

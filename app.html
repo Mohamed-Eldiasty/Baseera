@@ -1035,7 +1035,7 @@ html[dir="rtl"] .it.sel{box-shadow:inset -3px 0 0 var(--acc)}
       <section class="view" id="v-audit"></section>
       <section class="view" id="v-support"></section>
       <section class="view" id="v-companies"></section>
-      <section class="view" id="v-registry"></section><section class="view" id="v-accounts"></section>
+      <section class="view" id="v-registry"></section><section class="view" id="v-accounts"></section><section class="view" id="v-customers"></section>
       <section class="view" id="v-cam"></section>
       <section class="view" id="v-reports"></section>
       <section class="view" id="v-settings"></section>
@@ -1501,6 +1501,7 @@ var IC={
  audit:'<path d="M12 8v4l3 2"/><path d="M3.05 11a9 9 0 1 1 .5 4M3 4v5h5"/>',
  registry:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
  accounts:'<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M8 6V4h8v2M3 11h18M10 14h4"/>',
+ customers:'<circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.2 3-5 6-5s5.4 1.8 6 5"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14.2c2.6.2 4.4 1.8 5 4.8"/>',
 companies:'<path d="M3 21h18M5 21V7l7-4 7 4v14"/><path d="M9 10h1M14 10h1M9 14h1M14 14h1"/>',
  support:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17h.01"/>'
 };
@@ -1511,7 +1512,7 @@ var DOT='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/></svg>';
 /* ---------- Navigation ---------- */
 var NAV=[
  ['sec','التشغيل','Operations'],['dash','لوحة المتابعة','Dashboard'],['analytics','التحليلات','Analytics'],['map','الخريطة الحية','Live map'],['assets','الأصول','Assets'],['replay','إعادة المسار','Trip replay'],['geo','السياج الجغرافي','Geofences'],['alerts','التنبيهات','Alerts'],
- ['sec','الإدارة','Management'],['drivers','السائقون','Drivers'],['fuel','الوقود','Fuel'],['maint','الصيانة','Maintenance'],['equip','إدارة المعدات','Equipment'],['insp','الفحص الرقمي','Inspections'],['sens','الحساسات','Sensors'],['devices','حالة الأجهزة','Device health'],['sims','شرائح SIM','SIM cards'],['ready','اكتمال بيانات التسجيل','Registration data check'],['audit','سجل التغييرات','Change log'],['support','الدعم الفني','Support'],['companies','الشركات والمستخدمون','Companies and users'],['registry','سجل الأجهزة والمركبات','Device and vehicle registry'],['accounts','حسابات الشركات ومستوى الخدمة','Company accounts and service levels'],['cam','الكاميرات','Cameras'],['reports','التقارير','Reports'],['settings','الإعدادات','Settings']
+ ['sec','الإدارة','Management'],['drivers','السائقون','Drivers'],['fuel','الوقود','Fuel'],['maint','الصيانة','Maintenance'],['equip','إدارة المعدات','Equipment'],['insp','الفحص الرقمي','Inspections'],['sens','الحساسات','Sensors'],['devices','حالة الأجهزة','Device health'],['sims','شرائح SIM','SIM cards'],['ready','اكتمال بيانات التسجيل','Registration data check'],['audit','سجل التغييرات','Change log'],['support','الدعم الفني','Support'],['companies','الشركات والمستخدمون','Companies and users'],['registry','سجل الأجهزة والمركبات','Device and vehicle registry'],['accounts','حسابات الشركات ومستوى الخدمة','Company accounts and service levels'],['customers','العملاء','Customers'],['cam','الكاميرات','Cameras'],['reports','التقارير','Reports'],['settings','الإعدادات','Settings']
 ];
 function buildNav(){
  $('#nav').innerHTML=NAV.map(function(n){if(n[0]==='sec')return '<div class="sec">'+T(n[1],n[2])+'</div>';
@@ -2514,7 +2515,7 @@ function addView(id){if($('#v-'+id))return;var s=document.createElement('section
 ['insights','trips','cold','wasl','rental','billing','integ','tco','driverapp'].forEach(addView);
 NAV.length=0;
 [['sec','التشغيل','Operations'],['dash','لوحة المتابعة','Dashboard'],['insights','رؤى ذكية','Smart insights'],['analytics','التحليلات','Analytics'],['map','الخريطة الحية','Live map'],['trips','الرحلات والتوزيع','Trips & dispatch'],['assets','الأصول','Assets'],['replay','إعادة المسار','Trip replay'],['geo','السياج الجغرافي','Geofences'],['alerts','التنبيهات','Alerts'],
- ['sec','الأسطول والصيانة','Fleet & maintenance'],['drivers','السائقون','Drivers'],['driverapp','تطبيق السائق','Driver app'],['fuel','الوقود','Fuel'],['cold','سلسلة التبريد','Cold chain'],['maint','الصيانة','Maintenance'],['equip','إدارة المعدات','Equipment'],['insp','الفحص الرقمي','Inspections'],['sens','الحساسات','Sensors'],['devices','حالة الأجهزة','Device health'],['sims','شرائح SIM','SIM cards'],['ready','اكتمال بيانات التسجيل','Registration data check'],['audit','سجل التغييرات','Change log'],['support','الدعم الفني','Support'],['companies','الشركات والمستخدمون','Companies and users'],['registry','سجل الأجهزة والمركبات','Device and vehicle registry'],['accounts','حسابات الشركات ومستوى الخدمة','Company accounts and service levels'],['cam','الكاميرات','Cameras'],['tco','تكلفة الملكية','Cost of ownership'],
+ ['sec','الأسطول والصيانة','Fleet & maintenance'],['drivers','السائقون','Drivers'],['driverapp','تطبيق السائق','Driver app'],['fuel','الوقود','Fuel'],['cold','سلسلة التبريد','Cold chain'],['maint','الصيانة','Maintenance'],['equip','إدارة المعدات','Equipment'],['insp','الفحص الرقمي','Inspections'],['sens','الحساسات','Sensors'],['devices','حالة الأجهزة','Device health'],['sims','شرائح SIM','SIM cards'],['ready','اكتمال بيانات التسجيل','Registration data check'],['audit','سجل التغييرات','Change log'],['support','الدعم الفني','Support'],['companies','الشركات والمستخدمون','Companies and users'],['registry','سجل الأجهزة والمركبات','Device and vehicle registry'],['accounts','حسابات الشركات ومستوى الخدمة','Company accounts and service levels'],['customers','العملاء','Customers'],['cam','الكاميرات','Cameras'],['tco','تكلفة الملكية','Cost of ownership'],
  ['sec','الأعمال','Business'],['wasl','الامتثال ووصل','Compliance & Wasl'],['rental','التأجير','Rental'],['billing','الفوترة','Billing'],['integ','التكاملات','Integrations'],['reports','التقارير','Reports'],['settings','الإعدادات','Settings']].forEach(function(n){NAV.push(n)});
 function navHelp(t){return '<div class="note">'+t+'</div>'}
 
@@ -3094,6 +3095,89 @@ function acBill(done){var pv=null,m=$('#acBm'),o=$('#acBo'),bi=$('#acBi'),bp=$('
   openModal('<h4>'+T('إصدار فواتير ','Issue invoices for ')+esc(month)+'</h4><p>'+T('سيتم إصدار ','This issues ')+num(todo.length)+T(' فاتورة بإجمالي ',' invoices, total ')+num(pv.total,2)+T(' ر.س شامل الضريبة، للشركات التي ظهرت في المعاينة فقط.',' SAR with VAT, for the companies in the preview only.')+'</p><p class="small muted">'+T('لا يمكن تعديل الفاتورة أو حذفها بعد إصدارها.','An issued invoice cannot be edited or deleted.')+'</p><div class="small" id="mErr" style="color:var(--crit);margin-top:8px" aria-live="polite"></div><div class="ft"><button class="btn" type="button" id="mC">'+T('إلغاء','Cancel')+'</button><button class="btn p" type="button" id="mO">'+T('إصدار ','Issue ')+num(todo.length)+T(' فاتورة',' invoices')+'</button></div>');
   $('#mC').onclick=closeModal;$('#mO').onclick=function(){var b=$('#mO'),g=GEN;b.disabled=true;$('#mErr').textContent='';
    acPost({op:'billIssue',month:month,tenantIds:ids}).then(function(r){if(g!==GEN)return;closeModal();var n=(r.lines||[]).filter(function(l){return l.invoice}).length;ACLAST={gen:GEN,r:r};toast(T('تم إصدار ','Issued ')+num(n)+T(' فاتورة',' invoices'),'ok');done()},function(e){b.disabled=false;$('#mErr').textContent=e.message})}}}
+// Customer accounts on Traccar, moved from the old platform (system administrators only). Live: every call goes through
+// /api/traccar with the administrator's own session; the server lets only a Traccar administrator change users and links.
+// Plans and the open work orders, tickets and unpaid invoices come from the company store (api/store), as in the old screen.
+var CUPL=[{id:'basic',name:'أساسي — تتبع',price:45},{id:'pro',name:'احترافي — تتبع + تقارير + تنبيهات',price:75},{id:'heavy',name:'معدات ثقيلة — CAN + صيانة',price:120}];
+var CULOCK={deviceReadonly:true,deviceLimit:0,userLimit:0,limitCommands:true,administrator:false};
+function cuLocked(u){return !!(u.readonly||(u.deviceReadonly&&!u.userLimit))}
+function trJson(path,o){o=o||{};var hasBody=o.body!==undefined;
+ return fetch('api/traccar?p='+encodeURIComponent(path)+(o.q?'&'+o.q:''),{method:o.method||'GET',credentials:'same-origin',cache:'no-store',headers:hasBody?{'Content-Type':'application/json',Accept:'application/json'}:{Accept:'application/json'},body:hasBody?JSON.stringify(o.body):undefined})
+  .then(function(r){return r.text().then(function(t){var j=null;try{j=t?JSON.parse(t):null}catch(e){}
+   if(!r.ok)throw new Error(r.status===401?T('انتهت جلسة الدخول. سجّل الدخول مرة أخرى من الإعدادات','Your session has ended. Sign in again in Settings'):j&&(j.error||j.message)?String(j.error||j.message).slice(0,160):t&&t.length<160&&!/</.test(t)?t:T('تعذر الحفظ','Could not save')+' ('+r.status+')');return j})})}
+function cuEach(list,fn){var i=0,out=new Array(list.length);function next(){if(i>=list.length)return Promise.resolve();var k=i++;return fn(list[k]).then(function(v){out[k]=v;return next()})}
+ return Promise.all([next(),next(),next(),next()]).then(function(){return out})}
+function cuLoad(full){var c=SRV.customers;if(!full&&c&&c.gen===GEN)return c;if(c&&c.loading&&c.gen===GEN)return c;
+ if(S.source!=='live'||S.via!=='session')return SRV.customers={gen:GEN};
+ if(!(S.user&&S.user.admin))return SRV.customers={gen:GEN,err:T('هذه الصفحة لمدير النظام فقط.','This page is for system administrators only.')};
+ var g=GEN,me=SRV.customers={gen:g,loading:true,data:c&&c.gen===g?c.data:null};
+ Promise.all([trJson('/users'),trJson('/devices',{q:'all=true'}),fetch('api/store',{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}}).then(function(r){return r.ok?r.json():null},function(){return null})])
+  .then(function(x){var users=(x[0]||[]).filter(function(u){return !u.administrator});
+   return cuEach(users,function(u){return trJson('/devices',{q:'userId='+u.id}).then(function(l){return (l||[]).map(function(d){return d.id})})})
+    .then(function(ids){var m={};users.forEach(function(u,i){m[u.id]=ids[i]});return {users:users,all:x[1]||[],ids:m,store:x[2]}})})
+  .then(function(d){if(g!==GEN||SRV.customers!==me)return;me.loading=false;me.data=d;if(S.view==='customers')render('customers',false)},
+   function(e){if(g!==GEN||SRV.customers!==me)return;me.loading=false;me.err=e.message;if(S.view==='customers')render('customers',false)});
+ return me}
+var CUDEMO=null;
+function cuDemo(){if(CUDEMO&&CUDEMO.gen===GEN)return CUDEMO;var g={},users=[],ids={};
+ units.forEach(function(u){(g[u.group]=g[u.group]||[]).push(u.id)});
+ Object.keys(g).forEach(function(k,i){users.push({id:i+1,name:GN(k),email:'',readonly:false,deviceReadonly:true,userLimit:0,disabled:false});ids[i+1]=g[k]});
+ return CUDEMO={gen:GEN,users:users,all:units.map(function(u){return {id:u.id,name:u.name,status:/^(offline|nodata)$/.test(stOf(u))?'offline':'online',attributes:{}}}),ids:ids,store:null}}
+function cuPlanSave(cp,id,plan){var m={};Object.keys(cp||{}).forEach(function(k){m[k]=cp[k]});if((m[id]||'')===(plan||''))return Promise.resolve();if(plan)m[id]=plan;else delete m[id];
+ return fetch('api/store',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({op:'put',changes:[{c:'customerPlans',r:m}]})})
+  .then(function(r){if(!r.ok)return r.json().catch(function(){return {}}).then(function(j){throw new Error(T('حُفظ الحساب، لكن تعذر حفظ الباقة','The account was saved, but the plan could not be saved')+(j.error?': '+String(j.error).slice(0,120):''))})})}
+function rCustomers(full){var demo=S.source==='demo',c=demo?{data:cuDemo()}:cuLoad(full),gate=demo?'':srvGate(c);
+ if(gate||!c.data){$('#v-customers').innerHTML=gate;return}
+ var d=c.data,st=d.store,plans=st&&Array.isArray(st.plans)&&st.plans.length?st.plans:CUPL,cp=st&&st.customerPlans||{},byDev={},owners={};
+ d.all.forEach(function(x){byDev[x.id]=x});
+ d.users.forEach(function(u){(d.ids[u.id]||[]).forEach(function(i){(owners[i]=owners[i]||[]).push(u.name)})});
+ var free=d.all.filter(function(x){return !owners[x.id]}),canEdit=!demo;
+ var planName=function(id){var p=plans.find(function(x){return x.id===cp[id]});return p?esc(p.name):'—'};
+ var h=demo?'<div class="note">'+T('بيانات محاكاة: العملاء هنا مبنيون من مجموعات الأسطول التجريبي للعرض فقط، بلا حسابات دخول ولا تعديل.','Simulated data: these customers are built from the demo fleet groups for display only, with no sign-in accounts and no editing.')+'</div>':'';
+ h+='<div class="kpis">'+kpi('accounts',num(d.users.length),T('العملاء','Customers'))+kpi('devices',num(d.all.length),T('كل المركبات','All vehicles'))+kpi('alerts',num(free.length),T('مركبات غير موزعة','Unassigned vehicles'))+'</div>';
+ if(!demo&&!st)h+='<div class="note">'+T('تعذر قراءة بيانات الشركة (الباقات وأوامر العمل والتذاكر والفواتير)، فتظهر هذه الأعمدة فارغة.','The company data (plans, work orders, tickets and invoices) could not be read, so those columns are empty.')+'</div>';
+ h+='<div class="card" style="margin-top:16px"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h3>'+T('حسابات العملاء','Customer accounts')+'</h3><div class="row" style="gap:8px">'+(canEdit?'<button class="btn p sm" type="button" id="cuNew">'+T('+ حساب عميل','+ Customer account')+'</button>':'')+(free.length?'<button class="btn sm" type="button" id="cuFree">'+T('عرض غير الموزعة','Show unassigned')+'</button>':'')+'</div></div>'+
+  '<p class="small muted" style="margin-top:6px">'+T('كل عميل له حساب دخول مستقل في Traccar ويرى المركبات المربوطة به فقط. إنشاء الحسابات وربط المركبات من هنا بواسطة إدارة بصيرة.','Each customer has its own Traccar sign-in and sees only the vehicles linked to it. Baseera staff create the accounts and link the vehicles here.')+'</p><div id="cuFreeList"></div>'+
+  '<div class="tw"><table id="cuTbl"><thead><tr><th>'+T('العميل','Customer')+'</th><th>'+T('المركبات','Vehicles')+'</th><th>'+T('متصلة','Online')+'</th><th>'+T('أوامر عمل مفتوحة','Open work orders')+'</th><th>'+T('تذاكر مفتوحة','Open tickets')+'</th><th>'+T('مستحق (ر.س)','Unpaid (SAR)')+'</th><th>'+T('الباقة','Plan')+'</th><th>'+T('الحالة','Status')+'</th>'+(canEdit?'<th></th>':'')+'</tr></thead><tbody>'+
+  (d.users.map(function(u){var ids=d.ids[u.id]||[],set={},devs=ids.map(function(i){set[i]=1;return byDev[i]}).filter(Boolean);
+   var wo=st?(st.workOrders||[]).filter(function(w){return set[w.deviceId]&&w.status!=='closed'}).length:null,tk=st?(st.tickets||[]).filter(function(t){return t.userId===u.id&&t.status!=='closed'}).length:null,
+    due=st?(st.invoices||[]).filter(function(v){return v.customerUserId===u.id&&!v.paid}).reduce(function(s,v){return s+(+v.total||0)},0):null;
+   return '<tr><td><b>'+esc(u.name)+'</b>'+(u.email?'<div class="small muted" dir="ltr">'+esc(u.email)+'</div>':'')+'</td><td>'+num(devs.length)+'</td><td>'+num(devs.filter(function(x){return x.status==='online'}).length)+'</td><td>'+(wo==null?'—':num(wo))+'</td><td>'+(tk==null?'—':num(tk))+'</td><td>'+(due==null?'—':num(due,2))+'</td><td>'+(demo?'—':planName(u.id))+'</td>'+
+    '<td>'+(u.disabled?chipH('sv-crit',T('موقوف','Disabled')):u.readonly?chipH('sv-info',T('مشاهدة فقط','View only')):chipH('st-moving',T('فعّال','Active')))+(cuLocked(u)?'':' '+chipH('sv-warn',T('يقدر يعدّل المركبات','Can edit vehicles')))+'</td>'+
+    (canEdit?'<td style="min-width:180px"><div class="row" style="gap:4px;flex-wrap:wrap"><button class="btn sm" type="button" data-cue="'+u.id+'">'+T('تعديل','Edit')+'</button><button class="btn sm" type="button" data-cuv="'+u.id+'">'+T('المركبات','Vehicles')+'</button>'+(cuLocked(u)?'':'<button class="btn sm" type="button" data-cul="'+u.id+'">'+T('قفل التعديل','Lock editing')+'</button>')+'<button class="btn sm" type="button" data-cud="'+u.id+'">'+(u.disabled?T('تفعيل','Enable'):T('إيقاف','Disable'))+'</button></div></td>':'')+'</tr>'}).join('')||'<tr><td colspan="9" class="empty">'+T('لا يوجد عملاء','No customers')+'</td></tr>')+'</tbody></table></div>'+
+  (demo?'':'<p class="small muted" style="margin-top:8px">'+T('التذاكر وأوامر العمل المفتوحة كلها، والفواتير غير المسددة لآخر سنة.','All open tickets and work orders, and unpaid invoices from the last year.')+'</p>')+'</div>';
+ $('#v-customers').innerHTML=h;
+ if($('#cuFree'))$('#cuFree').onclick=function(){var x=$('#cuFreeList');x.innerHTML=x.innerHTML?'':'<div class="note">'+free.map(function(v){return esc(v.name)}).join('، ')+'</div>'};
+ if(!canEdit)return;
+ function done(){SRV.customers=null;rCustomers(true)}
+ var uOf=function(id){return d.users.find(function(u){return u.id===+id})};
+ var taken=function(name,id){if(d.users.some(function(u){return u.name===name&&u.id!==id}))throw new Error(T('يوجد عميل بنفس الاسم','A customer with this name already exists'))};
+ var form=function(u){u=u||{};return '<div class="fgrid"><label class="f">'+T('اسم الشركة *','Company name *')+'<input id="cuN" maxlength="160" value="'+esc(u.name||'')+'"></label><label class="f">'+T('البريد (اسم الدخول) *','Email (sign-in name) *')+'<input id="cuE" type="email" dir="ltr" maxlength="160" value="'+esc(u.email||'')+'"></label>'+
+  '<label class="f">'+(u.id?T('كلمة مرور جديدة (اتركها فارغة لعدم التغيير)','New password (leave empty to keep it)'):T('كلمة المرور *','Password *'))+'<input id="cuP" type="password" minlength="8" autocomplete="new-password"></label><label class="f">'+T('الجوال','Mobile')+'<input id="cuM" dir="ltr" maxlength="40" value="'+esc(u.phone||'')+'"></label>'+
+  '<label class="f">'+T('الصلاحية','Access')+'<select id="cuR">'+coOpts([['client',T('عميل','Customer')],['viewer',T('مشاهدة فقط','View only')]],u.readonly?'viewer':'client')+'</select></label>'+
+  '<label class="f">'+T('الباقة','Plan')+'<select id="cuPl">'+coOpts(plans.map(function(p){return [p.id,p.name+' — '+p.price+T(' ر.س',' SAR')]}),cp[u.id]||'','—')+'</select></label></div>'};
+ var fields=function(isNew){var name=$('#cuN').value.trim(),email=$('#cuE').value.trim(),pw=$('#cuP').value;
+  if(!name)throw new Error(T('اسم الشركة مطلوب','Company name is required'));if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new Error(T('البريد غير صحيح','The email is not valid'));
+  if((isNew||pw)&&pw.length<8)throw new Error(T('كلمة المرور 8 أحرف على الأقل','The password needs at least 8 characters'));
+  var o={name:name,email:email,phone:$('#cuM').value.trim(),readonly:$('#cuR').value==='viewer'};Object.keys(CULOCK).forEach(function(k){o[k]=CULOCK[k]});if(pw)o.password=pw;return o};
+ var attempt=function(f){return function(){try{return f()}catch(e){return Promise.reject(e)}}};
+ $('#cuNew').onclick=function(){var made=null;coBox(T('حساب عميل جديد','New customer account'),form()+'<label class="row" style="gap:6px;margin-top:10px"><input type="checkbox" id="cuLk" checked> '+T('ربط المركبات التي حقل "العميل" فيها بنفس الاسم','Link the vehicles whose "customer" field has the same name')+'</label>',
+  attempt(function(){var o=fields(true),plan=$('#cuPl').value,link=$('#cuLk').checked;if(!made)taken(o.name);o.disabled=false;o.attributes={};
+   return (made?Promise.resolve(made):trJson('/users',{method:'POST',body:o}).then(function(u){made=u;SRV.customers=null;return u})).then(function(u){var list=link?d.all.filter(function(x){return x.attributes&&x.attributes.customer===u.name}):[];
+    return cuEach(list,function(x){return trJson('/permissions',{method:'POST',body:{userId:u.id,deviceId:x.id}})}).then(function(){return cuPlanSave(cp,u.id,plan)})})}),done)};
+ $$('[data-cue]').forEach(function(b){b.onclick=function(){var u=uOf(b.dataset.cue),old=u.name,ids=d.ids[u.id]||[];coBox(T('تعديل ','Edit ')+esc(u.name),form(u),attempt(function(){var o=fields(false),plan=$('#cuPl').value;taken(o.name,u.id);
+  var body={};Object.keys(u).forEach(function(k){body[k]=u[k]});Object.keys(o).forEach(function(k){body[k]=o[k]});
+  return trJson('/users/'+u.id,{method:'PUT',body:body}).then(function(){return cuPlanSave(cp,u.id,plan)}).then(function(){if(o.name===old)return;
+   return cuEach(ids.map(function(i){return byDev[i]}).filter(function(x){return x&&x.attributes&&x.attributes.customer===old}),function(x){var a={};Object.keys(x.attributes).forEach(function(k){a[k]=x.attributes[k]});a.customer=o.name;var y={};Object.keys(x).forEach(function(k){y[k]=x[k]});y.attributes=a;return trJson('/devices/'+x.id,{method:'PUT',body:y})})})}),done)}});
+ $$('[data-cul]').forEach(function(b){b.onclick=function(){var u=uOf(b.dataset.cul);coBox(T('قفل التعديل لـ ','Lock editing for ')+esc(u.name),'<p>'+T('بعد القفل لا يستطيع هذا الحساب إضافة مركبات أو تعديلها أو إنشاء مستخدمين أو إرسال أوامر للأجهزة. يبقى يرى مركباته.','After locking, this account cannot add or edit vehicles, create users or send device commands. It still sees its vehicles.')+'</p>',
+  function(){var body={};Object.keys(u).forEach(function(k){body[k]=u[k]});Object.keys(CULOCK).forEach(function(k){body[k]=CULOCK[k]});return trJson('/users/'+u.id,{method:'PUT',body:body})},done)}});
+ $$('[data-cud]').forEach(function(b){b.onclick=function(){var u=uOf(b.dataset.cud),off=!u.disabled;coBox((off?T('إيقاف حساب ','Disable account '):T('تفعيل حساب ','Enable account '))+esc(u.name),'<p>'+(off?T('لن يستطيع هذا الحساب الدخول حتى تفعّله مرة أخرى. لا يُحذف شيء.','This account cannot sign in until you enable it again. Nothing is deleted.'):T('سيستطيع هذا الحساب الدخول مرة أخرى.','This account will be able to sign in again.'))+'</p>',
+  function(){var body={};Object.keys(u).forEach(function(k){body[k]=u[k]});body.disabled=off;return trJson('/users/'+u.id,{method:'PUT',body:body})},done)}});
+ $$('[data-cuv]').forEach(function(b){b.onclick=function(){var u=uOf(b.dataset.cuv),have={};(d.ids[u.id]||[]).forEach(function(i){have[i]=1});
+  coBox(T('مركبات ','Vehicles of ')+esc(u.name),'<p class="small muted">'+T('الاسم بجانب المركبة هو العميل المرتبط بها حاليًا.','The name beside a vehicle is the customer it is linked to now.')+'</p><div style="max-height:50vh;overflow:auto">'+d.all.map(function(x){return '<label class="row" style="gap:6px;padding:3px 0"><input type="checkbox" data-cuvd="'+x.id+'"'+(have[x.id]?' checked':'')+'> '+esc(x.name)+' <span class="small muted">'+esc((owners[x.id]||[]).join('، ')||T('غير موزعة','Unassigned'))+'</span></label>'}).join('')+'</div>',
+   function(){var ch=$$('[data-cuvd]').map(function(i){return {x:byDev[+i.dataset.cuvd],on:i.checked}}).filter(function(z){return z.x&&!!have[z.x.id]!==z.on});
+    return cuEach(ch,function(z){return trJson('/permissions',{method:z.on?'POST':'DELETE',body:{userId:u.id,deviceId:z.x.id}}).then(function(){var label=z.x.attributes&&z.x.attributes.customer||'';
+     if(!((z.on&&!label)||(!z.on&&label===u.name)))return;var a={};Object.keys(z.x.attributes||{}).forEach(function(k){a[k]=z.x.attributes[k]});a.customer=z.on?u.name:'';var y={};Object.keys(z.x).forEach(function(k){y[k]=z.x[k]});y.attributes=a;return trJson('/devices/'+z.x.id,{method:'PUT',body:y})})})},done)}})}
 function rAccounts(full){var demo=S.source==='demo',c=demo?{data:acDemo()}:srvLoad('accounts','api/accounts',full),gate=demo?'':srvGate(c);
  if(gate||!c.data){$('#v-accounts').innerHTML=gate;return}
  var r=c.data,t=r.totals,admin=!!t,canEdit=admin&&!demo,cur=T(' ر.س',' SAR');
@@ -3136,8 +3220,8 @@ function rAccounts(full){var demo=S.source==='demo',c=demo?{data:acDemo()}:srvLo
 
 /* ---------- Overrides ---------- */
 var _render=render;
-render=function(v,full){switch(v){case 'trips':rTrips();break;case 'cold':rCold();break;case 'wasl':rWasl();break;case 'rental':rRental();break;case 'billing':rBilling();break;case 'integ':rInteg();break;case 'tco':rTco();break;case 'driverapp':rDriverApp();break;case 'insights':rInsights();break;case 'sims':rSims();break;case 'devices':rDevices(full);break;case 'ready':rReady(full);break;case 'audit':rAudit(full);break;case 'support':rSupport(full);break;case 'companies':rCompanies(full);break;case 'registry':rRegistry(full);break;case 'accounts':rAccounts(full);break;default:_render(v,full)}};
-refreshAll=function(){badges();badgeSrc();var still=['ready','audit','support','companies','registry','accounts','reports','settings','replay','insp','cam','equip','assets','analytics','wasl','rental','billing','integ','tco','driverapp','insights','cold'];if(still.indexOf(S.view)<0)render(S.view,false);else if(S.view==='assets'&&!$('#modal').classList.contains('on')&&document.activeElement&&document.activeElement.id!=='aQq'&&document.activeElement.tagName!=='SELECT')rAssets()};
+render=function(v,full){switch(v){case 'trips':rTrips();break;case 'cold':rCold();break;case 'wasl':rWasl();break;case 'rental':rRental();break;case 'billing':rBilling();break;case 'integ':rInteg();break;case 'tco':rTco();break;case 'driverapp':rDriverApp();break;case 'insights':rInsights();break;case 'sims':rSims();break;case 'devices':rDevices(full);break;case 'ready':rReady(full);break;case 'audit':rAudit(full);break;case 'support':rSupport(full);break;case 'companies':rCompanies(full);break;case 'registry':rRegistry(full);break;case 'accounts':rAccounts(full);break;case 'customers':rCustomers(full);break;default:_render(v,full)}};
+refreshAll=function(){badges();badgeSrc();var still=['ready','audit','support','companies','registry','accounts','customers','reports','settings','replay','insp','cam','equip','assets','analytics','wasl','rental','billing','integ','tco','driverapp','insights','cold'];if(still.indexOf(S.view)<0)render(S.view,false);else if(S.view==='assets'&&!$('#modal').classList.contains('on')&&document.activeElement&&document.activeElement.id!=='aQq'&&document.activeElement.tagName!=='SELECT')rAssets()};
 var _tripsTick=0;
 document.addEventListener('click',function(e){var tr=e.target.closest('[data-trip]');if(tr&&TR){var t=TR.list.find(function(x){return x.id===tr.dataset.trip});if(t)tripModal(t);return}var wc=e.target.closest('[data-wchk]');if(wc&&byId[wc.dataset.wchk]){waslCheck(byId[wc.dataset.wchk])}});
 document.addEventListener('keydown',function(e){if(e.key==='Enter'){var c=e.target.closest&&e.target.closest('.kbcard[data-trip]');if(c)c.click()}});
