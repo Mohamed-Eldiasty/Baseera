@@ -104,7 +104,7 @@ test('device health reads only what the device last sent, and the screen is reac
   const ctx2 = { B: { demo: false } }; vm.createContext(ctx2);
   vm.runInContext(legacy.slice(legacy.indexOf('  const MODERN = {'), legacy.indexOf('  function modernNote(')), ctx2);
   assert.equal(ctx2.B.modernLink('devices'), '/#platform/live/devices');
-  assert.match(doc, /\| Devices \(`devices`\) \| `devices` \| Partly moved \|/);
+  assert.match(doc, /\| Devices \(`devices`\) \| `devices` \| Moved \|/);
 });
 
 test('the readiness and change log screens read the server as the signed-in account, never with the key, and keep the no-regulator note', () => {
@@ -305,7 +305,7 @@ test('customers are kept in Traccar by a system administrator only, as the signe
   const c2 = { B: { demo: false } }; vm.createContext(c2);
   vm.runInContext(legacy.slice(legacy.indexOf('  const MODERN = {'), legacy.indexOf('  function modernNote(')), c2);
   assert.equal(c2.B.modernLink('customers'), '/#platform/live/customers');
-  assert.match(doc, /\| Customers \(`customers`\) \| `customers` \| Partly moved \|/);
+  assert.match(doc, /\| Customers \(`customers`\) \| `customers` \| Moved \|/);
 });
 
 test('device editing is for a signed-in system administrator, keeps the old screen\'s checks, and the setup text is for copying only', () => {
@@ -331,7 +331,7 @@ test('device editing is for a signed-in system administrator, keeps the old scre
   assert.match(s.dvSms({ model: 'FMC130' }, null), /عنوان خادم التتبع غير مسجل/);
   assert.match(r, /والمنصة لا ترسل شيئًا للجهاز/);
   assert.match(r, /ولا يمكن التراجع/, 'deleting says it removes the history for good');
-  assert.match(doc, /\| Devices \(`devices`\) \| `devices` \| Partly moved \| Moved: device list, health checks, search, export \(CSV, not Excel\), edit, delete, SMS setup text, the customer column/);
+  assert.match(doc, /\| Devices \(`devices`\) \| `devices` \| Moved \| Device list, health checks, search, export \(CSV and Excel, every Excel cell kept as text\), edit, delete, SMS setup text, the customer column/);
 });
 
 test('the install screen is for a signed-in system administrator, keeps the old checks, and records the install', () => {
@@ -416,4 +416,12 @@ test('one customer view: an administrator signed in narrows the vehicles and rec
   ctx._v = '3'; assert.equal(ctx.cuvRecs([{ deviceId: 3 }, { deviceId: 1 }, {}], 'device').length, 1);
   ctx.S.user.admin = false; assert.equal(ctx.cuvRecs(tk, 'user').length, 4, 'not narrowed for anyone else');
   assert.match(doc, /customer picker/);
+});
+
+test('devices: Excel export with the same columns as the CSV, every cell as text', () => {
+  const r0 = app.indexOf('function rDevices(full){'), r = app.slice(r0, app.indexOf('\n}', app.indexOf("xlsxOut('devices'", r0)) + 2);
+  assert.match(r, /id="dvXl"/);
+  assert.match(r, /csv\('devices',dvH\(\),dvR\(\)\)/); assert.match(r, /xlsxOut\('devices',dvH\(\),dvR\(\)\)/);
+  assert.match(app, /function xlsxOut\(name,H,rows\)\{return obXlsx\(\)\.then\(function\(X\)\{var ws=X\.utils\.aoa_to_sheet\(\[H\]\.concat\(rows\)\.map\(function\(r\)\{return r\.map\(function\(v\)\{return v==null\?'':String\(v\)\}\)\}\)\)/);
+  assert.match(doc, /\| Devices \(`devices`\) \| `devices` \| Moved \|/);
 });
