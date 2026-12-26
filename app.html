@@ -1035,7 +1035,7 @@ html[dir="rtl"] .it.sel{box-shadow:inset -3px 0 0 var(--acc)}
       <section class="view" id="v-audit"></section>
       <section class="view" id="v-support"></section>
       <section class="view" id="v-companies"></section>
-      <section class="view" id="v-registry"></section><section class="view" id="v-accounts"></section><section class="view" id="v-customers"></section>
+      <section class="view" id="v-registry"></section><section class="view" id="v-accounts"></section><section class="view" id="v-customers"></section><section class="view" id="v-onboard"></section>
       <section class="view" id="v-cam"></section>
       <section class="view" id="v-reports"></section>
       <section class="view" id="v-settings"></section>
@@ -1501,6 +1501,7 @@ var IC={
  audit:'<path d="M12 8v4l3 2"/><path d="M3.05 11a9 9 0 1 1 .5 4M3 4v5h5"/>',
  registry:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
  accounts:'<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M8 6V4h8v2M3 11h18M10 14h4"/>',
+ onboard:'<path d="M12 3v10"/><path d="M8 9l4 4 4-4"/><rect x="4" y="15" width="16" height="5" rx="1.5"/>',
  customers:'<circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.2 3-5 6-5s5.4 1.8 6 5"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14.2c2.6.2 4.4 1.8 5 4.8"/>',
 companies:'<path d="M3 21h18M5 21V7l7-4 7 4v14"/><path d="M9 10h1M14 10h1M9 14h1M14 14h1"/>',
  support:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17h.01"/>'
@@ -1512,7 +1513,7 @@ var DOT='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/></svg>';
 /* ---------- Navigation ---------- */
 var NAV=[
  ['sec','التشغيل','Operations'],['dash','لوحة المتابعة','Dashboard'],['analytics','التحليلات','Analytics'],['map','الخريطة الحية','Live map'],['assets','الأصول','Assets'],['replay','إعادة المسار','Trip replay'],['geo','السياج الجغرافي','Geofences'],['alerts','التنبيهات','Alerts'],
- ['sec','الإدارة','Management'],['drivers','السائقون','Drivers'],['fuel','الوقود','Fuel'],['maint','الصيانة','Maintenance'],['equip','إدارة المعدات','Equipment'],['insp','الفحص الرقمي','Inspections'],['sens','الحساسات','Sensors'],['devices','حالة الأجهزة','Device health'],['sims','شرائح SIM','SIM cards'],['ready','اكتمال بيانات التسجيل','Registration data check'],['audit','سجل التغييرات','Change log'],['support','الدعم الفني','Support'],['companies','الشركات والمستخدمون','Companies and users'],['registry','سجل الأجهزة والمركبات','Device and vehicle registry'],['accounts','حسابات الشركات ومستوى الخدمة','Company accounts and service levels'],['customers','العملاء','Customers'],['cam','الكاميرات','Cameras'],['reports','التقارير','Reports'],['settings','الإعدادات','Settings']
+ ['sec','الإدارة','Management'],['drivers','السائقون','Drivers'],['fuel','الوقود','Fuel'],['maint','الصيانة','Maintenance'],['equip','إدارة المعدات','Equipment'],['insp','الفحص الرقمي','Inspections'],['sens','الحساسات','Sensors'],['devices','حالة الأجهزة','Device health'],['onboard','تركيب الأجهزة','Install devices'],['sims','شرائح SIM','SIM cards'],['ready','اكتمال بيانات التسجيل','Registration data check'],['audit','سجل التغييرات','Change log'],['support','الدعم الفني','Support'],['companies','الشركات والمستخدمون','Companies and users'],['registry','سجل الأجهزة والمركبات','Device and vehicle registry'],['accounts','حسابات الشركات ومستوى الخدمة','Company accounts and service levels'],['customers','العملاء','Customers'],['cam','الكاميرات','Cameras'],['reports','التقارير','Reports'],['settings','الإعدادات','Settings']
 ];
 function buildNav(){
  $('#nav').innerHTML=NAV.map(function(n){if(n[0]==='sec')return '<div class="sec">'+T(n[1],n[2])+'</div>';
@@ -2515,7 +2516,7 @@ function addView(id){if($('#v-'+id))return;var s=document.createElement('section
 ['insights','trips','cold','wasl','rental','billing','integ','tco','driverapp'].forEach(addView);
 NAV.length=0;
 [['sec','التشغيل','Operations'],['dash','لوحة المتابعة','Dashboard'],['insights','رؤى ذكية','Smart insights'],['analytics','التحليلات','Analytics'],['map','الخريطة الحية','Live map'],['trips','الرحلات والتوزيع','Trips & dispatch'],['assets','الأصول','Assets'],['replay','إعادة المسار','Trip replay'],['geo','السياج الجغرافي','Geofences'],['alerts','التنبيهات','Alerts'],
- ['sec','الأسطول والصيانة','Fleet & maintenance'],['drivers','السائقون','Drivers'],['driverapp','تطبيق السائق','Driver app'],['fuel','الوقود','Fuel'],['cold','سلسلة التبريد','Cold chain'],['maint','الصيانة','Maintenance'],['equip','إدارة المعدات','Equipment'],['insp','الفحص الرقمي','Inspections'],['sens','الحساسات','Sensors'],['devices','حالة الأجهزة','Device health'],['sims','شرائح SIM','SIM cards'],['ready','اكتمال بيانات التسجيل','Registration data check'],['audit','سجل التغييرات','Change log'],['support','الدعم الفني','Support'],['companies','الشركات والمستخدمون','Companies and users'],['registry','سجل الأجهزة والمركبات','Device and vehicle registry'],['accounts','حسابات الشركات ومستوى الخدمة','Company accounts and service levels'],['customers','العملاء','Customers'],['cam','الكاميرات','Cameras'],['tco','تكلفة الملكية','Cost of ownership'],
+ ['sec','الأسطول والصيانة','Fleet & maintenance'],['drivers','السائقون','Drivers'],['driverapp','تطبيق السائق','Driver app'],['fuel','الوقود','Fuel'],['cold','سلسلة التبريد','Cold chain'],['maint','الصيانة','Maintenance'],['equip','إدارة المعدات','Equipment'],['insp','الفحص الرقمي','Inspections'],['sens','الحساسات','Sensors'],['devices','حالة الأجهزة','Device health'],['onboard','تركيب الأجهزة','Install devices'],['sims','شرائح SIM','SIM cards'],['ready','اكتمال بيانات التسجيل','Registration data check'],['audit','سجل التغييرات','Change log'],['support','الدعم الفني','Support'],['companies','الشركات والمستخدمون','Companies and users'],['registry','سجل الأجهزة والمركبات','Device and vehicle registry'],['accounts','حسابات الشركات ومستوى الخدمة','Company accounts and service levels'],['customers','العملاء','Customers'],['cam','الكاميرات','Cameras'],['tco','تكلفة الملكية','Cost of ownership'],
  ['sec','الأعمال','Business'],['wasl','الامتثال ووصل','Compliance & Wasl'],['rental','التأجير','Rental'],['billing','الفوترة','Billing'],['integ','التكاملات','Integrations'],['reports','التقارير','Reports'],['settings','الإعدادات','Settings']].forEach(function(n){NAV.push(n)});
 function navHelp(t){return '<div class="note">'+t+'</div>'}
 
@@ -2838,7 +2839,7 @@ function dvEdLoad(full){var c=SRV.devedit;if(!dvEdOn())return null;if(c&&c.gen==
    function(e){if(g!==GEN||SRV.devedit!==me)return;me.loading=false;me.err=e.message;if(S.view==='devices')rDevices(false)});
  return me}
 function dvForm(d,ed){d=d||{};var a=d.attributes||{},names={};ed.users.forEach(function(u){names[u.name]=1});Object.keys(ed.raw).forEach(function(k){var c=ed.raw[k].attributes&&ed.raw[k].attributes.customer;if(c)names[c]=1});
- var f=function(id,label,v,x){return '<label class="f">'+label+'<input id="'+id+'" value="'+esc(v==null?'':v)+'"'+(x||'')+'></label>'};
+ var f=function(id,label,v,x){x=x||'';return '<label class="f">'+label+'<input'+(/type=/.test(x)?'':' type="text"')+' id="'+id+'" value="'+esc(v==null?'':v)+'"'+x+'></label>'};
  return '<div class="fgrid">'+f('dvN',T('رقم اللوحة / اسم الوحدة *','Plate or unit name *'),d.name,' maxlength="120"')+f('dvI','IMEI *',d.uniqueId,' inputmode="numeric" dir="ltr" maxlength="20"')+
   f('dvM',T('موديل الجهاز','Device model'),d.model,' list="dvML" dir="ltr"')+'<datalist id="dvML"><option>FMC130</option><option>FMB920</option><option>FMB140</option><option>FMC650</option><option>VL863</option><option>GT06</option></datalist>'+
   '<label class="f">'+T('نوع الوحدة','Unit type')+'<select id="dvC">'+coOpts(DVCATS.map(function(c){return [c[0],T(c[1],c[2])]}),d.category||'default')+'</select></label>'+
@@ -2877,6 +2878,103 @@ function dvWire(ed){function done(){SRV.devedit=null;if(typeof liveRefresh==='fu
   coBox(T('حذف ','Delete ')+esc(d.name),'<p>'+T('سيُحذف الجهاز من Traccar مع كل مواقعه ورحلاته المسجلة، ولا يمكن التراجع. إذا كان الجهاز سينتقل لمركبة أخرى فعدّل بياناته بدل حذفه.','The device is deleted from Traccar with all its recorded positions and trips, and this cannot be undone. If the device is moving to another vehicle, edit it instead.')+'</p><p class="small muted" dir="ltr">IMEI '+esc(d.uniqueId||'')+'</p>',
    function(){return trJson('/devices/'+d.id,{method:'DELETE'})},done);var o=$('#mO');if(o){o.textContent=T('حذف نهائي','Delete for good');o.className='btn d'}}})}
 function dvCells(d){if(!d)return '<td>—</td><td></td>';return '<td>'+esc(d.attributes&&d.attributes.customer||'—')+'</td><td style="min-width:170px"><div class="row" style="gap:4px;flex-wrap:wrap"><button class="btn sm" type="button" data-dve="'+d.id+'">'+T('تعديل','Edit')+'</button><button class="btn sm" type="button" data-dvs="'+d.id+'">'+T('رسائل الإعداد','Setup text')+'</button><button class="btn sm d" type="button" data-dvx="'+d.id+'">'+T('حذف','Delete')+'</button></div></td>'}
+// ---------- Install a device (old "onboard" screen): one device with the installer's checklist, or many from a sheet ----------
+// System administrators only, signed in. Devices are created in Traccar through /api/traccar as that account; the install
+// record goes to the shared store. Photos stay on the installer's device: only how many were taken is recorded, as before.
+var OBCHECK=[['تم تثبيت الجهاز في مكان مخفي وآمن','Device fitted in a hidden, safe place'],['توصيل الكهرباء الدائمة والأرضي','Permanent power and ground connected'],['توصيل سلك الإشعال (ACC) والتأكد من قراءته','Ignition (ACC) wire connected and read correctly'],['وصول أول إشارة GPS للمنصة','First GPS signal reached the platform'],
+ ['اختبار الحركة على الخريطة','Movement checked on the map'],['قراءة CAN / ساعات المحرك (للمعدات الثقيلة)','CAN or engine hours read (heavy equipment)'],['تصوير مكان التركيب','Install location photographed'],['تسليم العميل وتوقيعه','Handed over to the customer, who signed']];
+var OBCOLS=['name','imei','model','category','customer','driver','sim','operator','iccid','simRenewal','installer'];
+function obLoad(full){var c=SRV.onboard;if(c&&c.gen===GEN&&(c.loading||!full))return c;
+ if(S.source!=='live'||S.via!=='session')return SRV.onboard={gen:GEN};
+ if(!(S.user&&S.user.admin))return SRV.onboard={gen:GEN,err:T('تركيب الأجهزة بواسطة فريق بصيرة.','Devices are installed by the Baseera team.')};
+ var g=GEN,me=SRV.onboard={gen:g,loading:true,data:c&&c.gen===g?c.data:null};
+ Promise.all([trJson('/devices',{q:'all=true'}),trJson('/users'),fetch('api/store',{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}}).then(function(r){return r.ok?r.json():null},function(){return null})])
+  .then(function(x){var raw={};(x[0]||[]).forEach(function(d){raw[d.id]=d});var st=x[2];
+   return {raw:raw,users:(x[1]||[]).filter(function(u){return !u.administrator}),settings:st&&st.settings||null,installs:st&&Array.isArray(st.installs)?st.installs:null}})
+  .then(function(d){if(g!==GEN||SRV.onboard!==me)return;me.loading=false;me.data=d;if(S.view==='onboard')render('onboard',false)},
+   function(e){if(g!==GEN||SRV.onboard!==me)return;me.loading=false;me.err=e.message;if(S.view==='onboard')render('onboard',false)});
+ return me}
+function obId(){return 'I-'+Date.now().toString(36).toUpperCase()+Math.random().toString(36).slice(2,5).toUpperCase()}
+// A whole number of 16 digits or more in a number cell was rounded by Excel to 15 digits: mark it so the ICCID check refuses it.
+function obCell(v){return typeof v==='number'&&Number.isInteger(v)&&Math.abs(v)>=1e15?'~'+v.toLocaleString('en-US',{useGrouping:false}):v}
+function obCsv(text){var lines=String(text).replace(/^\ufeff/,'').split(/\r?\n/).filter(function(l){return l.trim()});if(!lines.length)return [];
+ var split=function(l){return (l.match(/("([^"]|"")*"|[^,]*)(,|$)/g)||[]).slice(0,-1).map(function(c){return c.replace(/,$/,'').replace(/^"|"$/g,'').replace(/""/g,'"').trim()})};
+ var h=split(lines[0]);return lines.slice(1).map(function(l){var c=split(l),o={};h.forEach(function(k,i){o[k]=c[i]==null?'':c[i]});return o})}
+var OBXLSX=null;
+function obXlsx(){if(window.XLSX)return Promise.resolve(window.XLSX);if(OBXLSX)return OBXLSX;
+ OBXLSX=new Promise(function(res,rej){var s=document.createElement('script');s.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';s.onload=function(){window.XLSX?res(window.XLSX):rej(new Error('xlsx'))};s.onerror=function(){OBXLSX=null;rej(new Error('xlsx'))};document.head.appendChild(s)});return OBXLSX}
+function obRead(file){return new Promise(function(res,rej){var fr=new FileReader();fr.onerror=rej;
+ if(/\.csv$/i.test(file.name)){fr.onload=function(){res(obCsv(fr.result))};fr.readAsText(file,'utf-8');return}
+ obXlsx().then(function(X){fr.onload=function(){try{var wb=X.read(fr.result,{type:'array'});res(X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''}).map(function(r){var o={};Object.keys(r).forEach(function(k){o[k]=obCell(r[k])});return o}))}catch(e){rej(e)}};fr.readAsArrayBuffer(file)},rej)})}
+// The same checks as the old import: a name, an IMEI of 10 to 20 digits not on another device or row, and the registry's ICCID rule.
+function obCheck(rows,raw){var ok=[],bad=[],warn=[],seen={};Object.keys(raw).forEach(function(k){seen[raw[k].uniqueId]=1});
+ rows.forEach(function(r,i){var imei=String(r.imei==null?(r.IMEI==null?'':r.IMEI):r.imei).replace(/\D/g,''),name=String(r.name==null?'':r.name).trim(),iccid=String(r.iccid==null?'':r.iccid).trim(),ip=iccid&&iccidProblem(iccid),line=T('سطر ','Row ')+(i+2)+': ';
+  if(!name||!/^\d{10,20}$/.test(imei))bad.push(line+T('الاسم أو IMEI ناقص أو غير صحيح','the name or IMEI is missing or wrong'));
+  else if(seen[imei])bad.push(line+T('IMEI مكرر ','duplicate IMEI ')+imei);
+  else if(ip)bad.push(line+ip);
+  else{seen[imei]=1;var o={};Object.keys(r).forEach(function(k){o[k]=r[k]});o.imei=imei;o.name=name;o.iccid=iccid.replace(/[\s-]/g,'');ok.push(o);
+   if(iccid&&/0{4,}$/.test(o.iccid.replace(/F$/i,'')))warn.push(line+iccid)}});
+ return {ok:ok,bad:bad,warn:warn}}
+function obDevice(r){var c=DVCATS.find(function(x){return x[0]===String(r.category||'').trim()})||DVCATS[DVCATS.length-1];
+ return {name:r.name,uniqueId:r.imei,model:String(r.model||'').trim(),category:c[0],contact:String(r.driver||'').trim(),phone:String(r.sim||'').trim(),
+  attributes:{customer:String(r.customer||'').trim(),simOperator:String(r.operator||'').trim(),simIccid:r.iccid||'',simRenewal:String(r.simRenewal||'').trim(),installer:String(r.installer||'').trim(),installDate:new Date().toISOString().slice(0,10),assetType:c[1]}}}
+function obTemplate(){var row=['أ ب ج 1234','350000000000001','FMC130','truck','اسم العميل','اسم السائق','0570000000','STC','','2027-12-31',''];
+ var csv='\ufeff'+OBCOLS.join(',')+'\n'+row.map(function(v){return '"'+v+'"'}).join(',')+'\n',a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='baseera-devices-template.csv';document.body.appendChild(a);a.click();a.remove()}
+function rOnboard(full){var el=$('#v-onboard');
+ if(S.source==='demo'){el.innerHTML='<div class="note">'+T('تركيب جهاز يسجّله في Traccar، فلا يعمل على بيانات المحاكاة. اختر المصدر المباشر وسجّل الدخول بحساب مدير النظام.','Installing a device registers it in Traccar, so it does not work on simulated data. Choose the live source and sign in as a system administrator.')+'</div>'+
+  '<div class="card" style="margin-top:16px"><h3>'+T('قائمة فحص الفني','Installer checklist')+'</h3><ul>'+OBCHECK.map(function(c){return '<li>'+T(c[0],c[1])+'</li>'}).join('')+'</ul></div>';return}
+ var c=obLoad(full),gate=srvGate(c);if(gate||!c.data){el.innerHTML=gate;return}
+ var ed=c.data,today=new Date().toISOString().slice(0,10),made=null;
+ var log=function(){var l=(ed.installs||[]).slice(0,10);if(!ed.installs)return '<div class="note">'+T('تعذر قراءة سجل التركيبات من بيانات الشركة.','The install log could not be read from the company data.')+'</div>';
+  return l.length?'<div class="tw"><table><thead><tr><th>'+T('التاريخ','Date')+'</th><th>'+T('الوحدة','Unit')+'</th><th>'+T('الفحص','Checklist')+'</th><th>'+T('الصور','Photos')+'</th><th>'+T('الفني','Installer')+'</th></tr></thead><tbody>'+
+   l.map(function(x){return '<tr><td>'+esc(String(x.date||'').slice(0,10))+'</td><td>'+esc(x.name||'')+'</td><td>'+num(x.done)+'/'+OBCHECK.length+'</td><td>'+num(x.photos)+'</td><td>'+esc(x.installer||'—')+'</td></tr>'}).join('')+'</tbody></table></div>':'<p class="small muted">'+T('لا توجد تركيبات مسجلة.','No installs recorded.')+'</p>'};
+ el.innerHTML='<div class="grid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px">'+
+  '<div class="card"><h3>'+T('تركيب جهاز جديد','Install a new device')+'</h3>'+dvForm({attributes:{installDate:today}},ed)+
+  '<h4 style="margin-top:12px">'+T('قائمة فحص الفني','Installer checklist')+'</h4>'+OBCHECK.map(function(x,i){return '<label class="row" style="gap:8px;margin:4px 0"><input type="checkbox" id="obC'+i+'"> '+T(x[0],x[1])+'</label>'}).join('')+
+  '<div class="fgrid"><label class="f">'+T('صور التركيب','Install photos')+'<input type="file" id="obPh" accept="image/*" multiple></label><label class="f">'+T('اسم المستلم من العميل','Received by (customer side)')+'<input type="text" id="obRc" maxlength="120"></label></div>'+
+  '<label class="f">'+T('ملاحظات','Notes')+'<textarea id="obNt" rows="2" maxlength="2000"></textarea></label>'+
+  '<p class="small muted">'+T('الصور تبقى على جهازك ولا تُرفع، ويُسجَّل عددها فقط.','Photos stay on your device and are not uploaded; only how many were taken is recorded.')+'</p>'+
+  '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn p" type="button" id="obSave">'+T('تسجيل الجهاز','Register the device')+'</button><button class="btn" type="button" id="obTest" disabled>'+T('اختبار أول إشارة','Check for the first signal')+'</button></div>'+
+  '<p class="small" id="obS" aria-live="polite" style="margin-top:8px"></p><div id="obSms"></div></div>'+
+  '<div class="card"><h3>'+T('استيراد مجمّع من Excel أو CSV','Bulk import from Excel or CSV')+'</h3><p class="small muted">'+T('نزّل القالب، املأه، ثم ارفعه. الأعمدة الإلزامية: name و imei. اجعل عمود iccid نصًا (Text) في Excel حتى لا تُقرَّب أرقامه.','Download the template, fill it in, then upload it. Required columns: name and imei. Make the iccid column Text in Excel so its digits are not rounded.')+'</p>'+
+  '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm" type="button" id="obTpl">'+ic('dl')+' '+T('تنزيل القالب','Download the template')+'</button><input type="file" id="obFile" accept=".xlsx,.xls,.csv" aria-label="'+T('ملف الأجهزة','Devices file')+'"></div>'+
+  '<div id="obPrev" style="margin-top:10px"></div><h3 style="margin-top:16px">'+T('آخر عمليات التركيب','Latest installs')+'</h3><div id="obLog">'+log()+'</div></div></div>';
+ var msg=function(t,bad){var s=$('#obS');s.textContent=t;s.style.color=bad?'var(--crit)':''};
+ $('#obSave').onclick=function(){var b=this,o;
+  if(!made){try{o=dvFromForm({},ed)}catch(e){msg(e.message,1);return}o.disabled=false}
+  b.disabled=true;msg(T('جارِ التسجيل…','Registering…'));
+  var dev=made?Promise.resolve(made):trJson('/devices',{method:'POST',body:o}).then(function(d){made=d;ed.raw[d.id]=d;return d});
+  dev.then(function(d){return dvAssign(ed,d.id,d.attributes&&d.attributes.customer||'','').then(function(){return d})})
+   .then(function(d){var ph=$('#obPh').files,r={id:obId(),deviceId:d.id,name:d.name,date:new Date().toISOString(),done:OBCHECK.filter(function(x,i){return $('#obC'+i).checked}).length,photos:ph?ph.length:0,
+     installer:$('#dvIn').value.trim(),receiver:$('#obRc').value.trim(),notes:$('#obNt').value.trim(),checklist:OBCHECK.map(function(x,i){return [x[0],$('#obC'+i).checked]})};
+    return fetch('api/store',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({op:'put',changes:[{c:'installs',r:r}]})})
+     .then(function(x){if(!x.ok)throw new Error(T('سُجّل الجهاز في Traccar، لكن تعذر حفظ سجل التركيب. اضغط تسجيل الجهاز مرة أخرى لإعادة المحاولة.','The device is registered in Traccar, but the install record could not be saved. Press Register the device again to retry.'));if(ed.installs)ed.installs.unshift(r);return d})})
+   .then(function(d){msg(T('تم تسجيل ','Registered ')+d.name+T('. شغّل الجهاز ثم اضغط "اختبار أول إشارة".','. Power the device, then press Check for the first signal.'));$('#obTest').disabled=false;$('#obLog').innerHTML=log();
+    b.textContent=T('تركيب جهاز آخر','Install another device');b.className='btn';b.disabled=false;b.onclick=function(){rOnboard(false)};
+    $('#obSms').innerHTML='<h4 style="margin-top:12px">'+T('رسائل إعداد الجهاز','Device setup text')+'</h4>'+dvSms(d,ed.settings);if(typeof liveRefresh==='function')liveRefresh()},
+    function(e){b.disabled=false;msg(e.message,1)})};
+ $('#obTest').onclick=function(){var b=this;if(!made)return;b.disabled=true;msg(T('جارِ الفحص…','Checking…'));
+  trJson('/devices',{q:'id='+made.id}).then(function(l){var d=(l||[])[0];if(!d||!d.positionId)return [d,null];return trJson('/positions',{q:'id='+d.positionId}).then(function(p){return [d,(p||[])[0]||null]})})
+   .then(function(x){var d=x[0],p=x[1];b.disabled=false;
+    if(d&&d.status==='online'&&p&&isFinite(p.latitude)&&isFinite(p.longitude))msg(T('وصلت إشارة: ','A signal arrived: ')+Number(p.latitude).toFixed(5)+', '+Number(p.longitude).toFixed(5)+' · '+String(p.fixTime||'').replace('T',' ').slice(0,16));
+    else msg(T('لم تصل إشارة بعد. تأكد من: الشريحة فيها باقة بيانات، APN صحيح، اسم الخادم والمنفذ، IMEI مطابق. أعد المحاولة بعد دقيقة.','No signal yet. Check that the SIM has a data plan, the APN is right, the server name and port are right and the IMEI matches. Try again in a minute.'),1)},
+    function(e){b.disabled=false;msg(e.message,1)})};
+ $('#obTpl').onclick=obTemplate;
+ $('#obFile').onchange=function(e){var f=e.target.files[0],pv=$('#obPrev');if(!f)return;pv.innerHTML='<p class="small muted">'+T('جارِ القراءة…','Reading…')+'</p>';
+  obRead(f).then(function(rows){var r=obCheck(rows,ed.raw);
+   pv.innerHTML='<p>'+T('جاهز للاستيراد: ','Ready to import: ')+'<b>'+r.ok.length+'</b> · '+T('مرفوض: ','Refused: ')+'<b>'+r.bad.length+'</b></p>'+
+    (r.bad.length?'<ul class="small" style="color:var(--crit)">'+r.bad.slice(0,20).map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>'+(r.bad.length>20?'<p class="small muted">'+T('و','And ')+(r.bad.length-20)+T(' سطرًا آخر.',' more rows.')+'</p>':''):'')+
+    (r.warn.length?'<div class="note">'+T('تنبيه: ','Note: ')+r.warn.length+T(' رقم شريحة ينتهي بأربعة أصفار أو أكثر، وغالبًا قرّبه Excel قبل حفظ الملف. راجعها على الشرائح نفسها قبل الاستيراد.',' ICCID values end in four or more zeros, which usually means Excel rounded them before the file was saved. Check them against the SIM cards before importing.')+'<ul>'+r.warn.slice(0,20).map(function(x){return '<li class="mono" dir="ltr">'+esc(x)+'</li>'}).join('')+'</ul></div>':'')+
+    (r.ok.length?'<button class="btn p" type="button" id="obImp">'+T('استيراد ','Import ')+r.ok.length+T(' جهاز',' devices')+'</button><ul class="small" id="obFail" style="color:var(--crit)"></ul>':'');
+   var ib=$('#obImp');if(!ib)return;
+   ib.onclick=function(){ib.disabled=true;var n=0,fail=[];
+    cuEach(r.ok,function(row){return trJson('/devices',{method:'POST',body:obDevice(row)}).then(function(d){ed.raw[d.id]=d;return dvAssign(ed,d.id,d.attributes&&d.attributes.customer||'','')})
+     .then(function(){n++;ib.textContent=T('جارِ الاستيراد ','Importing ')+n+'/'+r.ok.length},function(err){fail.push(row.name+': '+err.message)})})
+     .then(function(){ib.textContent=T('تم استيراد ','Imported ')+n+T(' من ',' of ')+r.ok.length;$('#obFail').innerHTML=fail.map(function(x){return '<li>'+esc(x)+'</li>'}).join('');$('#obFile').value='';
+      toast(T('تم استيراد ','Imported ')+n+T(' جهاز',' devices'),fail.length?'warn':'ok');if(typeof liveRefresh==='function')liveRefresh()})}},
+   function(){pv.innerHTML='<p class="small" style="color:var(--crit)">'+T('تعذر قراءة الملف. جرّب حفظه بصيغة CSV.','The file could not be read. Try saving it as CSV.')+'</p>'})}}
+
 function rDevices(full){
  var ae=document.activeElement;if(!full&&ae&&(ae.id==='dvQ'||ae.id==='dvF'))return;
  var all=devRows(),live=S.source==='live',never=0,old=0,bad=0,ed=live?dvEdLoad(full):null,E=ed&&ed.data;
@@ -3275,8 +3373,8 @@ function rAccounts(full){var demo=S.source==='demo',c=demo?{data:acDemo()}:srvLo
 
 /* ---------- Overrides ---------- */
 var _render=render;
-render=function(v,full){switch(v){case 'trips':rTrips();break;case 'cold':rCold();break;case 'wasl':rWasl();break;case 'rental':rRental();break;case 'billing':rBilling();break;case 'integ':rInteg();break;case 'tco':rTco();break;case 'driverapp':rDriverApp();break;case 'insights':rInsights();break;case 'sims':rSims();break;case 'devices':rDevices(full);break;case 'ready':rReady(full);break;case 'audit':rAudit(full);break;case 'support':rSupport(full);break;case 'companies':rCompanies(full);break;case 'registry':rRegistry(full);break;case 'accounts':rAccounts(full);break;case 'customers':rCustomers(full);break;default:_render(v,full)}};
-refreshAll=function(){badges();badgeSrc();var still=['ready','audit','support','companies','registry','accounts','customers','reports','settings','replay','insp','cam','equip','assets','analytics','wasl','rental','billing','integ','tco','driverapp','insights','cold'];if(still.indexOf(S.view)<0)render(S.view,false);else if(S.view==='assets'&&!$('#modal').classList.contains('on')&&document.activeElement&&document.activeElement.id!=='aQq'&&document.activeElement.tagName!=='SELECT')rAssets()};
+render=function(v,full){switch(v){case 'trips':rTrips();break;case 'cold':rCold();break;case 'wasl':rWasl();break;case 'rental':rRental();break;case 'billing':rBilling();break;case 'integ':rInteg();break;case 'tco':rTco();break;case 'driverapp':rDriverApp();break;case 'insights':rInsights();break;case 'sims':rSims();break;case 'devices':rDevices(full);break;case 'ready':rReady(full);break;case 'audit':rAudit(full);break;case 'support':rSupport(full);break;case 'companies':rCompanies(full);break;case 'registry':rRegistry(full);break;case 'accounts':rAccounts(full);break;case 'customers':rCustomers(full);break;case 'onboard':rOnboard(full);break;default:_render(v,full)}};
+refreshAll=function(){badges();badgeSrc();var still=['ready','audit','support','companies','registry','accounts','customers','onboard','reports','settings','replay','insp','cam','equip','assets','analytics','wasl','rental','billing','integ','tco','driverapp','insights','cold'];if(still.indexOf(S.view)<0)render(S.view,false);else if(S.view==='assets'&&!$('#modal').classList.contains('on')&&document.activeElement&&document.activeElement.id!=='aQq'&&document.activeElement.tagName!=='SELECT')rAssets()};
 var _tripsTick=0;
 document.addEventListener('click',function(e){var tr=e.target.closest('[data-trip]');if(tr&&TR){var t=TR.list.find(function(x){return x.id===tr.dataset.trip});if(t)tripModal(t);return}var wc=e.target.closest('[data-wchk]');if(wc&&byId[wc.dataset.wchk]){waslCheck(byId[wc.dataset.wchk])}});
 document.addEventListener('keydown',function(e){if(e.key==='Enter'){var c=e.target.closest&&e.target.closest('.kbcard[data-trip]');if(c)c.click()}});
