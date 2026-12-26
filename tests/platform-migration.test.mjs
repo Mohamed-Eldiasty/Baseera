@@ -278,3 +278,29 @@ test('customers are kept in Traccar by a system administrator only, as the signe
   assert.equal(c2.B.modernLink('customers'), '/#platform/live/customers');
   assert.match(doc, /\| Customers \(`customers`\) \| `customers` \| Partly moved \|/);
 });
+
+test('device editing is for a signed-in system administrator, keeps the old screen\'s checks, and the setup text is for copying only', () => {
+  const r0 = app.indexOf('var DVCATS='), r = app.slice(r0, app.indexOf('function rDevices(', r0));
+  assert.ok(r0 > 0);
+  assert.doesNotMatch(r, /x-dashboard-key|S\.key/, 'the access key is never sent');
+  assert.match(r, /function dvEdOn\(\)\{return S\.source==='live'&&S\.via==='session'&&!!\(S\.user&&S\.user\.admin\)\}/);
+  assert.match(r, /if\(!dvEdOn\(\)\)return null/);
+  const writes = [...r.matchAll(/trJson\('([^']*)'[^)]*method:([^,}]*)/g)].map(m => m[1] + ' ' + m[2]);
+  assert.ok(writes.length >= 3); for (const w of writes) assert.match(w, /^\/(devices|permissions)\b/, w);
+  assert.match(r, /IMEI مسجل مسبقًا/); assert.match(r, /\^\\d\{10,20\}\$/);
+  // The same ICCID rule as the old screen and the registry
+  const ctx = { T: (a, b) => a }; vm.createContext(ctx); vm.runInContext(r.match(/function iccidProblem\(v\)\{[\s\S]*?\n function|function iccidProblem\(v\)\{[^\n]*\n[^\n]*\}/)[0].replace(/\n function$/, ''), ctx);
+  const core = readFileSync(new URL('../assets/platform-core.js', import.meta.url), 'utf8'), B = {};
+  vm.runInNewContext(core.match(/B\.iccidProblem = [^\n]*\n[^\n]*\n/)[0], { B });
+  for (const v of ['89966000000000000123', '8996600000000000', '~8.99E+19', '8.9966E+19', '8996 6000 0000 0000 012F', '12345678901234567890', ''])
+    assert.equal(ctx.iccidProblem(v) === null, B.iccidProblem(v) === null, v);
+  // Setup text: only to copy, from the company settings, never sent to the device
+  const s = { T: (a, b) => a, esc: x => String(x) }; vm.createContext(s); vm.runInContext(r.match(/function dvSms\([^]*?\n(?=function )/)[0], s);
+  assert.match(s.dvSms({ model: 'FMC130', uniqueId: '350000000000014' }, { gpsHost: 'gps.sample.test', apn: 'sample.apn' }), /  setparam 2001:sample\.apn;2004:gps\.sample\.test;2005:5027;2006:0/);
+  assert.match(s.dvSms({ model: 'VL863' }, { gpsHost: 'gps.sample.test' }), /SERVER,1,gps\.sample\.test,5023,0#/);
+  assert.match(s.dvSms({ model: 'FMC130' }, {}), /عنوان خادم التتبع غير مسجل/, 'no setup text without a server address');
+  assert.match(s.dvSms({ model: 'FMC130' }, null), /عنوان خادم التتبع غير مسجل/);
+  assert.match(r, /والمنصة لا ترسل شيئًا للجهاز/);
+  assert.match(r, /ولا يمكن التراجع/, 'deleting says it removes the history for good');
+  assert.match(doc, /\| Devices \(`devices`\) \| `devices` \| Partly moved \| Moved: device list, health checks, search, export \(CSV, not Excel\), edit, delete, SMS setup text, the customer column/);
+});

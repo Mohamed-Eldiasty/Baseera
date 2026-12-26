@@ -2823,20 +2823,75 @@ var DALARM={powerCut:['فصل الكهرباء','Power cut'],tampering:['عبث 
 function devCat(u){if(!u.live)return TN(u);var c=u.live.category;return c&&TYPES[c]?T(TYPES[c].ar,TYPES[c].en):c&&c!=='default'?String(c):'—'}
 var dQ={q:'',f:'all'};
 function devRows(){return sortUnits(units.slice()).map(function(u){return {u:u,h:devHealth(u)}})}
+// Device editing, moved from the old devices screen (system administrators only, signed in). Changes go to Traccar through
+// /api/traccar as that account; the "customer" field also links the vehicle to the customer's account, as in the old screen.
+var DVCATS=[['truck','شاحنة','Truck'],['tractor','رأس تريلا','Tractor unit'],['crane','رافعة','Crane'],['excavator','معدة حفر/لودر','Excavator or loader'],['pickup','بيك أب','Pickup'],['car','سيارة','Car'],['van','فان','Van'],['bus','حافلة','Bus'],['trailer','مقطورة','Trailer'],['default','أخرى','Other']];
+var DVOPS=['','STC','Mobily','Zain','Other'];
+function iccidProblem(v){var t=String(v==null?'':v).trim();if(/^~/.test(t)||/e\+?\d+$/i.test(t))return T('الرقم اتقرّب في Excel لأنه أطول من 15 رقم: خلّي العمود نص (Text) وأدخل الأرقام تاني','Excel rounded this number because it is longer than 15 digits: make the column Text and enter the digits again');
+ return /^89\d{16,20}$/.test(t.replace(/[\s-]/g,'').replace(/F$/i,''))?null:T('ICCID لازم يبدأ بـ 89 ويكون من 18 إلى 22 رقم','An ICCID starts with 89 and has 18 to 22 digits')}
+function dvEdOn(){return S.source==='live'&&S.via==='session'&&!!(S.user&&S.user.admin)}
+function dvEdLoad(full){var c=SRV.devedit;if(!dvEdOn())return null;if(c&&c.gen===GEN&&(c.loading||!full||Date.now()-c.at<60000))return c;
+ var g=GEN,me=SRV.devedit={gen:g,at:Date.now(),loading:true,data:c&&c.gen===g?c.data:null};
+ Promise.all([trJson('/devices',{q:'all=true'}),trJson('/users'),fetch('api/store',{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}}).then(function(r){return r.ok?r.json():null},function(){return null})])
+  .then(function(x){var raw={};(x[0]||[]).forEach(function(d){raw[d.id]=d});return {raw:raw,users:(x[1]||[]).filter(function(u){return !u.administrator}),settings:x[2]&&x[2].settings||null}})
+  .then(function(d){if(g!==GEN||SRV.devedit!==me)return;me.loading=false;me.data=d;if(S.view==='devices')rDevices(false)},
+   function(e){if(g!==GEN||SRV.devedit!==me)return;me.loading=false;me.err=e.message;if(S.view==='devices')rDevices(false)});
+ return me}
+function dvForm(d,ed){d=d||{};var a=d.attributes||{},names={};ed.users.forEach(function(u){names[u.name]=1});Object.keys(ed.raw).forEach(function(k){var c=ed.raw[k].attributes&&ed.raw[k].attributes.customer;if(c)names[c]=1});
+ var f=function(id,label,v,x){return '<label class="f">'+label+'<input id="'+id+'" value="'+esc(v==null?'':v)+'"'+(x||'')+'></label>'};
+ return '<div class="fgrid">'+f('dvN',T('رقم اللوحة / اسم الوحدة *','Plate or unit name *'),d.name,' maxlength="120"')+f('dvI','IMEI *',d.uniqueId,' inputmode="numeric" dir="ltr" maxlength="20"')+
+  f('dvM',T('موديل الجهاز','Device model'),d.model,' list="dvML" dir="ltr"')+'<datalist id="dvML"><option>FMC130</option><option>FMB920</option><option>FMB140</option><option>FMC650</option><option>VL863</option><option>GT06</option></datalist>'+
+  '<label class="f">'+T('نوع الوحدة','Unit type')+'<select id="dvC">'+coOpts(DVCATS.map(function(c){return [c[0],T(c[1],c[2])]}),d.category||'default')+'</select></label>'+
+  f('dvCu',T('العميل','Customer'),a.customer,' list="dvCL"')+'<datalist id="dvCL">'+Object.keys(names).map(function(n){return '<option>'+esc(n)+'</option>'}).join('')+'</datalist>'+
+  f('dvCo',T('السائق / المشغّل','Driver or operator'),d.contact)+f('dvP',T('رقم الشريحة (SIM)','SIM number'),d.phone,' dir="ltr"')+
+  '<label class="f">'+T('مشغّل الشبكة','Network operator')+'<select id="dvO">'+coOpts(DVOPS.map(function(o){return [o,o||'—']}),a.simOperator||'')+'</select></label>'+
+  f('dvIc','ICCID',a.simIccid,' dir="ltr" maxlength="30"')+f('dvR',T('تاريخ تجديد الشريحة','SIM renewal date'),a.simRenewal,' type="date"')+
+  f('dvD',T('تاريخ التركيب','Install date'),a.installDate,' type="date"')+f('dvIn',T('الفني المركِّب','Installer'),a.installer)+'</div>'}
+function dvFromForm(old,ed){var name=$('#dvN').value.trim(),imei=$('#dvI').value.trim(),ic=$('#dvIc').value.trim(),cat=$('#dvC').value;
+ if(!name)throw new Error(T('اسم الوحدة مطلوب','The unit name is required'));if(!/^\d{10,20}$/.test(imei))throw new Error(T('IMEI من 10 إلى 20 رقم','The IMEI has 10 to 20 digits'));
+ if(Object.keys(ed.raw).some(function(k){return ed.raw[k].uniqueId===imei&&ed.raw[k].id!==old.id}))throw new Error(T('IMEI مسجل مسبقًا','This IMEI is already registered'));
+ if(ic&&(ic!==(old.attributes&&old.attributes.simIccid||''))){var p=iccidProblem(ic);if(p)throw new Error(p)}
+ var c=DVCATS.find(function(x){return x[0]===cat}),o={},a={};Object.keys(old).forEach(function(k){o[k]=old[k]});Object.keys(old.attributes||{}).forEach(function(k){a[k]=old.attributes[k]});
+ o.name=name;o.uniqueId=imei;o.model=$('#dvM').value.trim();o.category=cat;o.contact=$('#dvCo').value.trim();o.phone=$('#dvP').value.trim();o.disabled=!!old.disabled;
+ a.customer=$('#dvCu').value.trim();a.simOperator=$('#dvO').value;a.simIccid=ic.replace(/[\s-]/g,'');a.simRenewal=$('#dvR').value;a.installDate=$('#dvD').value;a.installer=$('#dvIn').value.trim();a.assetType=c?c[1]:'';
+ o.attributes=a;return o}
+// The customer field decides which account sees the vehicle: link it to the account with that name, unlink it from the old one.
+function dvAssign(ed,id,now,before){if((now||'')===(before||''))return Promise.resolve();
+ var acts=[];ed.users.forEach(function(u){if(now&&u.name===now)acts.push([u,true]);else if(before&&u.name===before)acts.push([u,false])});
+ return cuEach(acts,function(x){return trJson('/devices',{q:'userId='+x[0].id}).then(function(l){var has=(l||[]).some(function(d){return d.id===id});if(has===x[1])return;
+  return trJson('/permissions',{method:x[1]?'POST':'DELETE',body:{userId:x[0].id,deviceId:id}})})})}
+function dvSms(d,settings){var s=settings||{},m=String(d.model||'').toUpperCase(),apn=s.apn||'<APN>',host=s.gpsHost||'',txt,note;
+ if(!host)return '<div class="note">'+T('عنوان خادم التتبع غير مسجل في إعدادات الشركة، فلا يمكن كتابة رسائل الإعداد. سجّله من الإعدادات في المنصة السابقة.','The tracking server address is not set in the company settings, so the setup text cannot be written. Set it in Settings on the previous platform.')+'</div>';
+ if(/^FM[BCTP]|^FMM|^FMU/.test(m)){txt='  setparam 2001:'+apn+';2004:'+host+';2005:5027;2006:0';note=T('Teltonika: المنفذ 5027 (TCP). المسافتان في البداية مطلوبتان لو مفيش اسم مستخدم وكلمة مرور SMS على الجهاز.','Teltonika: port 5027 (TCP). The two leading spaces are needed when the device has no SMS user name and password.')}
+ else if(/VL|GT06|JM|JC|CONCOX|JIMI/.test(m)){txt='APN,'+apn+'#\nSERVER,1,'+host+',5023,0#';note=T('Jimi/Concox (بروتوكول GT06): المنفذ 5023. أكّد صيغة الأوامر من دليل Jimi؛ لو الجهاز يعمل بـ JT808 استخدم المنفذ 5015.','Jimi/Concox (GT06 protocol): port 5023. Check the command format in the Jimi manual; a device on JT808 uses port 5015.')}
+ else{txt='Server: '+host+'\nPort: '+T('حسب بروتوكول الجهاز في Traccar','by the device protocol in Traccar');note=T('راجع قائمة الأجهزة المدعومة في Traccar لمعرفة البروتوكول والمنفذ.','See the supported devices list in Traccar for the protocol and port.')}
+ return '<p class="small muted">'+esc(note)+'</p><pre class="mono" id="dvSmsT" dir="ltr" style="white-space:pre-wrap;background:var(--bg2,#f4f4f4);padding:10px;border-radius:8px">'+esc(txt)+'</pre><p class="small muted">'+T('IMEI في المنصة: ','IMEI on the platform: ')+'<b class="mono" dir="ltr">'+esc(d.uniqueId||'')+'</b>. '+T('لازم يطابق IMEI الجهاز بالضبط. هذه الرسائل للنسخ فقط، والمنصة لا ترسل شيئًا للجهاز.','It must match the device IMEI exactly. This text is for copying only; the platform sends nothing to the device.')+'</p>'}
+function dvWire(ed){function done(){SRV.devedit=null;if(typeof liveRefresh==='function')liveRefresh();rDevices(true)}
+ $$('[data-dve]').forEach(function(b){b.onclick=function(){var d=ed.raw[+b.dataset.dve];if(!d)return;var before=d.attributes&&d.attributes.customer||'';
+  coBox(T('تعديل ','Edit ')+esc(d.name),dvForm(d,ed),function(){try{var o=dvFromForm(d,ed)}catch(e){return Promise.reject(e)}
+   return trJson('/devices/'+d.id,{method:'PUT',body:o}).then(function(n){return dvAssign(ed,d.id,o.attributes.customer,before)})},done)}});
+ $$('[data-dvs]').forEach(function(b){b.onclick=function(){var d=ed.raw[+b.dataset.dvs];if(!d)return;
+  openModal('<h4>'+T('رسائل إعداد ','Setup text for ')+esc(d.name)+'</h4>'+dvSms(d,ed.settings)+'<div class="ft"><button class="btn" type="button" id="mC">'+T('إغلاق','Close')+'</button>'+(ed.settings&&ed.settings.gpsHost?'<button class="btn p" type="button" id="dvCp">'+T('نسخ','Copy')+'</button>':'')+'</div>');
+  $('#mC').onclick=closeModal;var cp=$('#dvCp');if(cp)cp.onclick=function(){var t=$('#dvSmsT').textContent;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){toast(T('تم النسخ','Copied'),'ok')},function(){toast(T('تعذر النسخ، انسخ النص يدويًا','Could not copy; copy the text by hand'),'warn')})}}});
+ $$('[data-dvx]').forEach(function(b){b.onclick=function(){var d=ed.raw[+b.dataset.dvx];if(!d)return;
+  coBox(T('حذف ','Delete ')+esc(d.name),'<p>'+T('سيُحذف الجهاز من Traccar مع كل مواقعه ورحلاته المسجلة، ولا يمكن التراجع. إذا كان الجهاز سينتقل لمركبة أخرى فعدّل بياناته بدل حذفه.','The device is deleted from Traccar with all its recorded positions and trips, and this cannot be undone. If the device is moving to another vehicle, edit it instead.')+'</p><p class="small muted" dir="ltr">IMEI '+esc(d.uniqueId||'')+'</p>',
+   function(){return trJson('/devices/'+d.id,{method:'DELETE'})},done);var o=$('#mO');if(o){o.textContent=T('حذف نهائي','Delete for good');o.className='btn d'}}})}
+function dvCells(d){if(!d)return '<td>—</td><td></td>';return '<td>'+esc(d.attributes&&d.attributes.customer||'—')+'</td><td style="min-width:170px"><div class="row" style="gap:4px;flex-wrap:wrap"><button class="btn sm" type="button" data-dve="'+d.id+'">'+T('تعديل','Edit')+'</button><button class="btn sm" type="button" data-dvs="'+d.id+'">'+T('رسائل الإعداد','Setup text')+'</button><button class="btn sm d" type="button" data-dvx="'+d.id+'">'+T('حذف','Delete')+'</button></div></td>'}
 function rDevices(full){
  var ae=document.activeElement;if(!full&&ae&&(ae.id==='dvQ'||ae.id==='dvF'))return;
- var all=devRows(),live=S.source==='live',never=0,old=0,bad=0;
+ var all=devRows(),live=S.source==='live',never=0,old=0,bad=0,ed=live?dvEdLoad(full):null,E=ed&&ed.data;
  all.forEach(function(x){if(!x.u.last)never++;else if(Date.now()-x.u.last>864e5)old++;if(x.h.length)bad++});
  var L=all.filter(function(x){return (dQ.f==='all'||(dQ.f==='ok'?!x.h.length:x.h.length))&&(!dQ.q||(x.u.name+' '+(x.u.imei||'')+' '+(x.u.model||'')).toLowerCase().indexOf(dQ.q)>=0)});
  var h='<div class="kpis">'+kpi('devices',all.length,T('إجمالي الأجهزة','Total devices'))+kpi('check',all.length-bad,T('سليم','Healthy'),'#16a34a')+kpi('alerts',bad,T('تحتاج متابعة','Need attention'),'#d97706')+kpi('x',never,T('لم ترسل أي بيانات','Never sent data'),'#475569')+kpi('clock',old,T('لا بيانات منذ 24 ساعة','No data for 24 hours'),'#dc2626')+'</div>';
  h+='<div class="card"><h3>'+T('حالة الأجهزة','Device health')+'<small>'+(live?T('من آخر ما أرسله كل جهاز إلى Traccar','From what each device last sent to Traccar'):T('بيانات محاكاة','Simulated data'))+'</small><span><button class="btn sm" type="button" id="dvCsv">'+ic('dl')+T('تصدير CSV','Export CSV')+'</button></span></h3>';
  h+='<div class="row no-print" style="margin-bottom:10px;gap:8px"><input type="search" id="dvQ" placeholder="'+esc(T('بحث بالاسم أو IMEI أو الموديل','Search name, IMEI or model'))+'" value="'+esc(dQ.q)+'" style="min-width:220px"><select id="dvF" aria-label="'+esc(T('الصحة','Health'))+'"><option value="all">'+T('كل الأجهزة','All devices')+'</option><option value="ok"'+(dQ.f==='ok'?' selected':'')+'>'+T('سليم','Healthy')+'</option><option value="bad"'+(dQ.f==='bad'?' selected':'')+'>'+T('تحتاج متابعة','Need attention')+'</option></select><span class="small muted">'+L.length+T(' جهاز',' devices')+'</span></div>';
  if(!all.length)h+='<div class="empty">'+(live?T('لا توجد أجهزة في البيانات المباشرة بعد.','No devices in the live data yet.'):T('لا توجد وحدات.','No units.'))+'</div>';
- else h+='<div class="tw"><table id="devTbl"><thead><tr><th>'+T('الوحدة','Unit')+'</th><th>'+T('الحالة','Status')+'</th><th>IMEI</th><th>'+T('الموديل','Model')+'</th><th>'+T('النوع','Type')+'</th><th>'+T('الجهد','Voltage')+'</th><th>'+T('الأقمار','Satellites')+'</th><th>'+T('آخر اتصال','Last contact')+'</th><th>'+T('الصحة','Health')+'</th></tr></thead><tbody>'+
+ else h+='<div class="tw"><table id="devTbl"><thead><tr><th>'+T('الوحدة','Unit')+'</th><th>'+T('الحالة','Status')+'</th><th>IMEI</th><th>'+T('الموديل','Model')+'</th><th>'+T('النوع','Type')+'</th><th>'+T('الجهد','Voltage')+'</th><th>'+T('الأقمار','Satellites')+'</th><th>'+T('آخر اتصال','Last contact')+'</th><th>'+T('الصحة','Health')+'</th>'+(E?'<th>'+T('العميل','Customer')+'</th><th></th>':'')+'</tr></thead><tbody>'+
   L.slice(0,500).map(function(x){var u=x.u;return '<tr><td><b>'+esc(u.name)+'</b></td><td>'+stChip(cc(u))+'</td><td class="mono" dir="ltr">'+esc(u.imei||'—')+'</td><td>'+esc(u.model||'—')+'</td><td>'+esc(devCat(u))+'</td><td dir="ltr">'+(typeof u.volt==='number'?u.volt.toFixed(1)+' V':'—')+'</td><td>'+(typeof u.sat==='number'?u.sat:'—')+'</td><td>'+(u.last?ago(u.last):'—')+'</td><td>'+
-   (x.h.length?x.h.map(function(t){return chipH(t[0],esc(t[1]))}).join(' '):chipH('st-moving',T('سليم','Healthy')))+'</td></tr>'}).join('')+'</tbody></table></div>';
- if(live)h+='<div class="note">'+T('تعديل الجهاز وحذفه ورسائل إعداده بالـ SMS ما زالت في شاشة الأجهزة بالمنصة السابقة.','Editing or deleting a device and its SMS setup text are still in the devices screen of the previous platform.')+'</div>';
- $('#v-devices').innerHTML=h+'</div>';
+   (x.h.length?x.h.map(function(t){return chipH(t[0],esc(t[1]))}).join(' '):chipH('st-moving',T('سليم','Healthy')))+'</td>'+(E?dvCells(E.raw[u.devId]):'')+'</tr>'}).join('')+'</tbody></table></div>';
+ if(ed&&ed.err)h+='<div class="note">'+esc(ed.err)+'</div>';else if(ed&&!E)h+='<div class="note">'+T('جارِ تحميل بيانات التعديل…','Loading the editing data…')+'</div>';
+ else if(live&&S.via!=='session')h+='<div class="note">'+T('تعديل الأجهزة وحذفها ورسائل إعدادها لمدير النظام بعد الدخول بحساب بصيرة من الإعدادات.','Editing and deleting devices and their setup text are for system administrators signed in with a Baseera account in Settings.')+'</div>';
+ $('#v-devices').innerHTML=h+'</div>';if(E)dvWire(E);
  var q=$('#dvQ');if(q)q.addEventListener('input',function(){dQ.q=this.value.trim().toLowerCase();var p=this.selectionStart;rDevices(true);var n=$('#dvQ');n.focus();try{n.setSelectionRange(p,p)}catch(e){}});
  var f=$('#dvF');if(f)f.onchange=function(){dQ.f=this.value;rDevices(true)};
  var b=$('#dvCsv');if(b)b.onclick=function(){csv('devices',[T('الوحدة','Unit'),'IMEI',T('الموديل','Model'),T('النوع','Type'),T('رقم الشريحة','SIM number'),T('الجهد (V)','Voltage (V)'),T('الأقمار','Satellites'),T('آخر اتصال','Last contact'),T('الحالة','Status'),T('الصحة','Health')],
