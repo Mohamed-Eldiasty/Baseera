@@ -1808,16 +1808,81 @@ function gtrHead(){if(!GTR.on)return '';var loc=gtrLocal().length;
 
 /* ---------- Alerts ---------- */
 var aF={sev:'all',type:'all',unit:'all',un:false};
+// Alerts from Traccar for an account signed in live, as the old alerts screen: the event history (it covers the time the page was
+// closed), the server's alert rules, and for a system administrator the speed limit and the customer WhatsApp numbers per vehicle.
+// The rules above stay the page's own checks, which run only while the page is open.
+var AT={key:'',gen:-1,days:7,rows:null,loading:false,err:null,notifs:null,nErr:null};
+var ATRULES=[['deviceOverspeed','تجاوز السرعة','Overspeed'],['geofenceEnter','دخول منطقة','Geofence enter'],['geofenceExit','خروج من منطقة','Geofence exit'],['deviceOffline','انقطاع اتصال الجهاز','Device offline'],
+ ['alarm','الإنذارات (فصل كهرباء، عبث، SOS، فرملة قوية)','Alarms (power cut, tampering, SOS, hard braking)'],['ignitionOn','تشغيل المحرك','Ignition on'],['ignitionOff','إيقاف المحرك','Ignition off'],['maintenance','استحقاق الصيانة','Maintenance due'],['deviceFuelDrop','انخفاض مفاجئ للوقود','Sudden fuel drop']];
+var ATEV={deviceOverspeed:['تجاوز السرعة','Overspeed'],geofenceEnter:['دخول منطقة','Geofence enter'],geofenceExit:['خروج من منطقة','Geofence exit'],ignitionOn:['تشغيل المحرك','Ignition on'],ignitionOff:['إيقاف المحرك','Ignition off'],
+ deviceOffline:['انقطاع الاتصال','Offline'],deviceOnline:['عودة الاتصال','Online'],alarm:['إنذار','Alarm'],maintenance:['موعد صيانة','Maintenance due'],deviceFuelDrop:['انخفاض الوقود','Fuel drop'],deviceStopped:['توقف','Stopped'],
+ deviceMoving:['حركة','Moving'],driverChanged:['تغيير السائق','Driver changed'],deviceUnknown:['حالة غير معروفة','Unknown state'],commandResult:['نتيجة أمر','Command result']},
+ ATAL={powerCut:['فصل الكهرباء','Power cut'],tampering:['عبث بالجهاز','Tampering'],sos:['استغاثة','SOS'],lowBattery:['بطارية ضعيفة','Low battery'],hardBraking:['فرملة قوية','Hard braking'],hardAcceleration:['تسارع قوي','Hard acceleration'],
+ hardCornering:['انعطاف حاد','Hard cornering'],powerOff:['إطفاء الجهاز','Device off'],jamming:['تشويش','Jamming'],overspeed:['سرعة زائدة','Overspeed']};
+function atOn(){return S.source==='live'&&S.via==='session'}
+function atText(e){var a=e.attributes||{},x=ATEV[e.type],s=x?T(x[0],x[1]):String(e.type||'');
+ if(e.type==='alarm'&&a.alarm){var y=ATAL[a.alarm];s+=': '+(y?T(y[0],y[1]):String(a.alarm))}
+ if(e.type==='deviceOverspeed'&&a.speed!=null)s+=' ('+num(a.speed*1.852)+T(' كم/س',' km/h')+')';
+ if(e.geofenceId){var g=geos.find(function(z){return z.tid===e.geofenceId});s+=' — '+(g?g.name:'#'+e.geofenceId)}return s}
+function atUnits(){return units.filter(function(u){return u.devId!=null&&cuvHas(u.devId)})}
+function atKey(){return atUnits().map(function(u){return u.devId}).join(',')}
+function atLoad(){var g=GEN,ids=atUnits().map(function(u){return u.devId});AT.gen=g;AT.key=ids.join(',');AT.loading=true;AT.err=null;AT.rows=null;atRender();
+ if(!ids.length){AT.loading=false;AT.rows=[];atRender();return}
+ var to=new Date(),from=new Date(to-AT.days*864e5);
+ repGet('events',{deviceId:ids.join(','),from:from.toISOString(),to:to.toISOString()}).then(function(a){if(g!==GEN)return;AT.loading=false;
+  AT.rows=a.slice().sort(function(x,y){return String(y.eventTime).localeCompare(String(x.eventTime))});atRender()},function(e){if(g!==GEN)return;AT.loading=false;AT.err=e.message;atRender()});
+ trJson('/notifications').then(function(l){if(g!==GEN)return;AT.notifs=Array.isArray(l)?l:[];AT.nErr=null;atRender()},function(e){if(g!==GEN)return;AT.notifs=null;AT.nErr=e.message;atRender()})}
+function atCells(){return (AT.rows||[]).filter(function(e){return cuvHas(e.deviceId)}).map(function(e){var u=byId['L'+e.deviceId];return [fDT(Date.parse(e.eventTime)),u?u.name:'#'+e.deviceId,atText(e)]})}
+function atRender(){var el=$('#alTr');if(!el)return;if(!atOn()){el.innerHTML='';return}if((AT.gen!==GEN||AT.key!==atKey())&&!AT.loading)return atLoad();
+ var adm=!!(S.user&&S.user.admin),on={};(AT.notifs||[]).forEach(function(n){on[n.type]=1});var rows=atCells(),was={};['atSp','atSpD','atWa','atWaD'].forEach(function(k){var x=$('#'+k);if(x)was[k]=x.value});
+ el.innerHTML='<div class="grid g21" style="margin-top:14px"><div class="card"><h3>'+T('سجل أحداث Traccar','Traccar event history')+'<span class="row" style="gap:6px"><select id="atR" aria-label="Range">'+
+  [[1,T('آخر 24 ساعة','Last 24 hours')],[7,T('آخر 7 أيام','Last 7 days')],[30,T('آخر 30 يوم','Last 30 days')]].map(function(o){return '<option value="'+o[0]+'"'+(o[0]===AT.days?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select>'+
+  '<button class="btn sm" type="button" id="atCsv">'+ic('dl')+'CSV</button><button class="btn sm" type="button" id="atXl">'+ic('dl')+'Excel</button></span></h3>'+
+  '<p class="small muted">'+T('من الخادم، فتشمل الوقت الذي كانت فيه الصفحة مغلقة.','From the server, so it covers the time the page was closed.')+'</p>'+
+  (AT.loading?'<div class="empty">'+T('جارٍ التحميل…','Loading…')+'</div>':AT.err?'<div class="note" style="color:var(--crit)">'+esc(AT.err)+'</div>':
+   '<div class="tw"><table><thead><tr><th>'+T('الوقت','Time')+'</th><th>'+T('المركبة','Vehicle')+'</th><th>'+T('التنبيه','Alert')+'</th></tr></thead><tbody>'+
+   (rows.length?rows.slice(0,300).map(function(r){return '<tr><td class="small">'+esc(r[0])+'</td><td>'+esc(r[1])+'</td><td>'+esc(r[2])+'</td></tr>'}).join(''):'<tr><td colspan="3" class="empty">'+T('لا توجد أحداث في هذه الفترة','No events in this period')+'</td></tr>')+'</tbody></table></div>'+
+   (rows.length>300?'<p class="small muted">'+T('يظهر أحدث 300، والتصدير يشمل الكل: ','The newest 300 are shown; the export has all ')+num(rows.length)+'</p>':''))+'</div>'+
+  '<div class="card"><h3>'+T('قواعد التنبيه في Traccar','Alert rules in Traccar')+'</h3><p class="small muted">'+T('تعمل على الخادم حتى والصفحة مغلقة، ويُرسل الخادم منها واتساب وتيليجرام حسب إعداداته.','They run on the server even with the page closed, and the server sends WhatsApp and Telegram from them as it is set up.')+'</p>'+
+  (AT.nErr?'<div class="note" style="color:var(--crit)">'+esc(AT.nErr)+'</div>':AT.notifs?ATRULES.map(function(r){var x=!!on[r[0]];return '<label class="row small" style="gap:8px;margin:4px 0"><input type="checkbox" data-atr="'+r[0]+'"'+(x?' checked disabled':'')+'> '+T(r[1],r[2])+(x?' '+chipH('st-moving',T('مفعّل','On')):'')+'</label>'}).join('')+
+   '<button class="btn sm p" type="button" id="atOn" style="margin-top:6px">'+T('تفعيل المحدد','Turn on the ones ticked')+'</button>':'<div class="empty">'+T('جارٍ التحميل…','Loading…')+'</div>')+
+  (adm?'<hr><h3>'+T('حد السرعة في Traccar','Speed limit in Traccar')+'</h3><div class="row" style="gap:6px;flex-wrap:wrap"><input type="number" id="atSp" min="20" max="200" value="120" style="width:90px" aria-label="km/h"> '+T('كم/س على','km/h on')+' <select id="atSpD">'+atOpts()+'</select><button class="btn sm" type="button" id="atSpB">'+T('تطبيق','Apply')+'</button></div>'+
+   '<hr><h3>'+T('واتساب العميل','Customer WhatsApp')+'</h3><div class="row" style="gap:6px;flex-wrap:wrap"><select id="atWaD">'+atOpts()+'</select><input id="atWa" dir="ltr" placeholder="9665XXXXXXXX" style="flex:1;min-width:160px"><button class="btn sm" type="button" id="atWaB">'+T('حفظ','Save')+'</button></div>'+
+   '<p class="small muted">'+T('بصيغة دولية بدون +، وافصل بين الأرقام بفاصلة.','International format without +, separated by commas.')+'</p>':'<p class="small muted">'+T('لتغيير حد السرعة أو أرقام واتساب تواصل مع بصيرة.','To change the speed limit or WhatsApp numbers, contact Baseera.')+'</p>')+'</div></div>';
+ el.dataset.k=S.lang+'|'+cuvSel();Object.keys(was).forEach(function(k){var x=$('#'+k);if(x&&(x.tagName!=='SELECT'||x.querySelector('option[value="'+was[k]+'"]')))x.value=was[k]});
+ $('#atR').onchange=function(){AT.days=+this.value;atLoad()};
+ var H=[T('الوقت','Time'),T('المركبة','Vehicle'),T('التنبيه','Alert')];
+ $('#atCsv').onclick=function(){csv('traccar-events',H,atCells())};$('#atXl').onclick=function(){xlsxOut('traccar-events',H,atCells())};
+ var ob=$('#atOn');if(ob)ob.onclick=function(){var pick=$$('[data-atr]').filter(function(c){return c.checked&&!c.disabled}).map(function(c){return c.dataset.atr});
+  if(!pick.length){toast(T('لم تختر قواعد جديدة','No new rules ticked'),'err');return}ob.disabled=true;var g=GEN,bad=null;
+  cuEach(pick,function(k){return trJson('/notifications',{method:'POST',body:{type:k,always:true,notificators:'web',attributes:k==='alarm'?{alarms:'powerCut,tampering,sos,hardBraking,hardAcceleration,lowBattery'}:{}}}).catch(function(e){bad=e.message})})
+   .then(function(){if(g!==GEN)return;toast(bad||T('تم تفعيل القواعد','Rules turned on'),bad?'err':'ok');atLoad()})};
+ if(adm){$('#atSpB').onclick=function(){var kmh=Math.round(clamp($('#atSp').value,20,200)),ids=atIds($('#atSpD').value);atDev(ids,T('حد السرعة ','Speed limit ')+kmh+T(' كم/س',' km/h'),function(a){a.speedLimit=kmh/1.852},this)};
+  $('#atWaB').onclick=function(){var all=$('#atWa').value.split(',').map(function(s){return s.replace(/\D/g,'')}).filter(Boolean),ns=all.filter(function(s){return s.length>=11&&s.length<=15});
+   if(ns.length<all.length){toast(T('رقم غير صحيح: ','Not a valid number: ')+all.filter(function(s){return ns.indexOf(s)<0}).join(', '),'err');return}
+   if(!ns.length){toast(T('أدخل رقمًا صحيحًا مثل 9665XXXXXXXX','Enter a valid number such as 9665XXXXXXXX'),'err');return}
+   atDev(atIds($('#atWaD').value),T('أرقام واتساب: ','WhatsApp numbers: ')+ns.join(', '),function(a){a.alertWhatsapp=ns.join(',')},this)}}}
+function atOpts(){return '<option value="">'+esc(T('كل المركبات المعروضة','Every vehicle shown'))+'</option>'+sortUnits(atUnits()).map(function(u){return '<option value="'+u.devId+'">'+esc(u.name)+'</option>'}).join('')}
+function atIds(v){return v?[+v]:atUnits().map(function(u){return u.devId})}
+// The device is read from Traccar just before it is written, so nothing else on it changes
+function atDev(ids,what,set,btn){if(!ids.length){toast(T('لا توجد مركبات','No vehicles'),'err');return}
+ confirmBox(T('تعديل المركبات في Traccar','Change vehicles in Traccar'),esc(what)+'<br>'+T('عدد المركبات: ','Vehicles: ')+num(ids.length),T('تطبيق','Apply'),function(){btn.disabled=true;var g=GEN,bad=0;
+  cuEach(ids,function(id){return trJson('/devices',{q:'id='+id}).then(function(l){var d=Array.isArray(l)?l[0]:null;if(!d||d.id!==id)throw new Error('missing');var a=Object.assign({},d.attributes||{});set(a);
+   return trJson('/devices/'+id,{method:'PUT',body:Object.assign({},d,{attributes:a})})}).catch(function(){bad++})}).then(function(){btn.disabled=false;if(g!==GEN)return;
+   toast(bad?T('مركبات لم تُحفظ: ','Vehicles not saved: ')+num(bad)+T(' من ',' of ')+num(ids.length):T('المركبات المحفوظة: ','Vehicles saved: ')+num(ids.length),bad?'err':'ok')})})}
 function rAlerts(full){
+ if(!full&&atOn()!==!!$('#alTr'))full=true;
+ if(!full&&$('#alTr')&&!AT.loading&&(AT.gen!==GEN||AT.key!==atKey()||$('#alTr').dataset.k!==S.lang+'|'+cuvSel()))atRender();
  if(full||!$('#alTbl')){
   var rules=[['overLight',T('تجاوز السرعة — المركبات الخفيفة','Overspeed — light vehicles'),T('كم/س','km/h')],['overTruck',T('تجاوز السرعة — الشاحنات والحافلات','Overspeed — trucks & buses'),T('كم/س','km/h')],['overHeavy',T('تجاوز السرعة — المعدات الثقيلة','Overspeed — heavy equipment'),T('كم/س','km/h')],
    ['idle',T('الخمول الطويل','Long idling'),T('دقيقة','min')],['harsh',T('القيادة العنيفة','Harsh driving')],['drain',T('سحب وقود مشتبه','Fuel drain'),T('لتر','L')],['lowfuel',T('وقود منخفض','Low fuel'),'%'],
    ['power',T('فصل الطاقة','Power cut')],['geo',T('السياج الجغرافي','Geofence')],['sos',T('زر الطوارئ','SOS')],['offline',T('انقطاع الاتصال','Offline after'),T('دقيقة','min')]];
   var h='<div class="grid g21"><div class="card"><h3>'+T('سجل التنبيهات','Alert log')+'<span class="row" style="gap:6px"><button class="btn sm" type="button" id="alAck">'+ic('check')+T('تعليم الكل كمقروء','Acknowledge all')+'</button><button class="btn sm" type="button" id="alCsv">'+ic('dl')+'CSV</button></span></h3>'+
   '<div class="row no-print" style="margin-bottom:10px;gap:8px"><select id="aSev" aria-label="Severity"><option value="all">'+T('كل المستويات','All severities')+'</option><option value="crit">'+T('حرج','Critical')+'</option><option value="warn">'+T('تحذير','Warning')+'</option><option value="info">'+T('معلومة','Info')+'</option></select><select id="aType" aria-label="Type"><option value="all">'+T('كل الأنواع','All types')+'</option>'+Object.keys(EVT).map(function(k){return '<option value="'+k+'">'+evName(k)+'</option>'}).join('')+'</select><select id="aUnit" aria-label="Unit"><option value="all">'+T('كل المركبات','All units')+'</option>'+sortUnits(units.slice()).map(function(u){return '<option value="'+u.id+'">'+esc(u.name)+'</option>'}).join('')+'</select><label class="row small" style="gap:6px"><span class="sw"><input type="checkbox" id="aUn"'+(aF.un?' checked':'')+'><span></span></span>'+T('غير المقروءة فقط','Unread only')+'</label></div><div class="tw"><table id="alTbl"><thead><tr><th>'+T('الوقت','Time')+'</th><th>'+T('المستوى','Severity')+'</th><th>'+T('النوع','Type')+'</th><th>'+T('المركبة','Unit')+'</th><th>'+T('التفاصيل','Details')+'</th><th>'+T('الموقع','Location')+'</th><th></th></tr></thead><tbody></tbody></table></div></div>'+
-  '<div class="card"><h3>'+T('قواعد التنبيه','Alert rules')+'</h3>'+rules.map(function(r){var x=R[r[0]];return '<div class="rule"><span class="sw"><input type="checkbox" data-rule="'+r[0]+'"'+(x.on?' checked':'')+' aria-label="'+esc(r[1])+'"><span></span></span><div class="m"><b class="small">'+r[1]+'</b></div>'+(r[2]?'<input type="number" min="1" max="1000" value="'+x.v+'" data-rv="'+r[0]+'" aria-label="'+esc(r[1])+'"><span class="small muted">'+r[2]+'</span>':'')+'</div>'}).join('')+
+  '<div class="card"><h3>'+T('قواعد التنبيه','Alert rules')+'</h3>'+(atOn()?'<p class="small muted">'+T('قواعد هذه الصفحة تعمل وهي مفتوحة فقط. قواعد Traccar تحت تعمل على الخادم.','The rules on this page work only while it is open. The Traccar rules below run on the server.')+'</p>':'')+rules.map(function(r){var x=R[r[0]];return '<div class="rule"><span class="sw"><input type="checkbox" data-rule="'+r[0]+'"'+(x.on?' checked':'')+' aria-label="'+esc(r[1])+'"><span></span></span><div class="m"><b class="small">'+r[1]+'</b></div>'+(r[2]?'<input type="number" min="1" max="1000" value="'+x.v+'" data-rv="'+r[0]+'" aria-label="'+esc(r[1])+'"><span class="small muted">'+r[2]+'</span>':'')+'</div>'}).join('')+
   '<div class="rule"><span class="sw"><input type="checkbox" id="rSound"'+(S.sound?' checked':'')+'><span></span></span><div class="m"><b class="small">'+T('صوت للتنبيهات الحرجة','Sound for critical alerts')+'</b></div></div><div class="rule"><span class="sw"><input type="checkbox" id="rToast"'+(S.toasts?' checked':'')+'><span></span></span><div class="m"><b class="small">'+T('إشعارات منبثقة','Pop-up notifications')+'</b></div></div></div></div>';
-  $('#v-alerts').innerHTML=h;
+  // The Traccar part is kept as it is across the regular refresh, so a number being typed or a range picked is not lost
+  var keep=$('#alTr');$('#v-alerts').innerHTML=h+(atOn()?'<div id="alTr"></div>':'');if(atOn()){if(keep&&keep.firstChild&&keep.dataset.k===S.lang+'|'+cuvSel()&&AT.gen===GEN&&AT.key===atKey()&&!AT.loading)$('#alTr').replaceWith(keep);else atRender()}
   $('#aSev').value=aF.sev;$('#aType').value=aF.type;$('#aUnit').value=byId[aF.unit]?aF.unit:'all';
   ['aSev','aType','aUnit'].forEach(function(id){$('#'+id).addEventListener('change',function(){aF[{aSev:'sev',aType:'type',aUnit:'unit'}[id]]=this.value;rAlertRows()})});
   $('#aUn').addEventListener('change',function(){aF.un=this.checked;rAlertRows()});
@@ -2502,7 +2567,7 @@ $('#bell').addEventListener('click',function(){var d=$('#dd'),on=!d.classList.co
  d.innerHTML='<div class="hd">'+T('الإشعارات','Notifications')+'<button class="btn sm" type="button" id="ddAll">'+T('تعليم الكل كمقروء','Mark all read')+'</button></div>'+(l.length?l.map(function(e){var u=byId[e.unit];return '<div class="li" data-ev="'+e.id+'"><span class="chip sv-'+e.sev+'">'+evName(e.type)+'</span><div style="flex:1;min-width:0"><b>'+esc(u?u.name:'')+'</b><div class="small muted">'+evText(e)+' · '+ago(e.t)+'</div></div></div>'}).join(''):'<div class="empty">'+T('لا توجد إشعارات جديدة','No new notifications')+'</div>')+'<div style="padding:8px"><button class="btn sm" type="button" data-go="alerts" style="width:100%;justify-content:center">'+T('كل التنبيهات','All alerts')+'</button></div>';
  $('#ddAll').onclick=function(ev){ev.stopPropagation();events.forEach(function(x){x.ack=true});badges();d.classList.remove('on')}}});
 $('#cuvSel').addEventListener('change',function(){var v=this.value;ss('dtp-cust',v===''?null:v);CUV.key='';dropLive();cuvFill();liveRefresh();
- if(S.view==='support'||S.view==='onboard'||S.view==='billing'||S.view==='maint')render(S.view,true);toast(v===''?T('تُعرض كل المركبات','Every vehicle is shown'):T('العرض الآن: ','Showing now: ')+cuvName(v==='none'?'none':+v))});
+ AT.gen=-1;if(S.view==='support'||S.view==='onboard'||S.view==='billing'||S.view==='maint'||S.view==='alerts')render(S.view,true);toast(v===''?T('تُعرض كل المركبات','Every vehicle is shown'):T('العرض الآن: ','Showing now: ')+cuvName(v==='none'?'none':+v))});
 $('#miniBtn').addEventListener('click',function(){$('#app').classList.toggle('mini');setTimeout(function(){Object.keys(maps).forEach(function(k){maps[k].invalidateSize()})},80)});
 $('#fsBtn').addEventListener('click',function(){try{if(!document.fullscreenElement)document.documentElement.requestFullscreen();else document.exitFullscreen()}catch(e){}});
 $('#themeBtn').addEventListener('click',function(){setTheme(THEMES[(THEMES.indexOf(S.theme)+1)%THEMES.length])});

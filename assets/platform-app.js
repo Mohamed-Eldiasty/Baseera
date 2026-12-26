@@ -52,7 +52,7 @@
   // See docs/platform-migration.md for what each screen still lacks there.
   const MODERN = { dash: 'dash', map: 'map', history: 'replay', geofences: 'geo', alerts: 'alerts', vehicles: 'sens', equipment: 'equip',
     maintenance: 'maint', analytics: 'analytics', reports: 'reports', sims: 'sims', devices: 'devices', readiness: 'ready', audit: 'audit', support: 'support', companies: 'companies', registry: 'registry', accounts: 'accounts', customers: 'customers', onboard: 'onboard', billing: 'billing', settings: 'settings' };
-  const MOVED = ['devices', 'registry', 'onboard', 'sims', 'customers', 'companies', 'accounts', 'readiness', 'support', 'audit', 'settings', 'billing', 'maintenance', 'geofences'];
+  const MOVED = ['devices', 'registry', 'onboard', 'sims', 'customers', 'companies', 'accounts', 'readiness', 'support', 'audit', 'settings', 'billing', 'maintenance', 'geofences', 'alerts'];
   B.moved = k => MOVED.includes(k);
   B.modernLink = k => MODERN[k] ? '/#platform/' + (B.demo ? 'fleet' : 'live') + '/' + MODERN[k] : null;
   function modernNote(el, k) {
