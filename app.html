@@ -2872,6 +2872,42 @@ function rAnalytics(){
 
 /* ---------- Dashboard with live mini-map & charts ---------- */
 var miniMk={},miniFit=false;
+/* The old dashboard's live cards (review of the platform migration): the last 24 hours of alerts as Traccar recorded them, device
+   health, SIM cards due for renewal within 30 days, and the open work orders and support tickets. The simulation's
+   local alerts, local maintenance plans and driver scores are not shown in live mode. Follows the customer picker. */
+var DSH={gen:-1,key:'',at:0,rows:null,err:null,loading:false},dshT=null;
+function dshLoad(){var k=atKey(),g=GEN;if(DSH.loading&&DSH.gen===g&&DSH.key===k)return;if(DSH.gen===g&&DSH.key===k&&Date.now()-DSH.at<300000)return;
+ DSH={gen:g,key:k,at:Date.now(),rows:DSH.gen===g&&DSH.key===k?DSH.rows:null,err:null,loading:true};
+ if(!k){DSH.loading=false;DSH.rows=[];return}
+ var to=new Date(),from=new Date(to-864e5);
+ repGet('events',{deviceId:k,from:from.toISOString(),to:to.toISOString()}).then(function(a){if(g!==GEN||DSH.key!==k)return;DSH.loading=false;
+  DSH.rows=a.slice().sort(function(x,y){return String(y.eventTime).localeCompare(String(x.eventTime))});if(S.view==='dash')dLive()},
+  function(e){if(g!==GEN||DSH.key!==k)return;DSH.loading=false;DSH.err=e&&e.message||'Error';if(S.view==='dash')dLive()})}
+function dshHealth(){var o=[];units.forEach(function(u){if(!u.live||u.devId==null||!cuvHas(u.devId))return;devHealth(u).forEach(function(h){o.push({u:u,h:h})})});
+ return o.sort(function(a,b){return (a.h[0]==='sv-crit'?0:1)-(b.h[0]==='sv-crit'?0:1)||String(a.u.name).localeCompare(String(b.u.name))})}
+function dshSims(){return simRows().filter(function(r){return r.u.live&&r.u.devId!=null&&cuvHas(r.u.devId)&&r.days!=null&&r.days<=30})}
+function dshWait(busy){clearTimeout(dshT);if(busy)dshT=setTimeout(function(){if(S.view==='dash'&&S.source==='live')dLive()},900)}
+function dLive(){var el=$('#dRest');if(!el)return;var ses=S.via==='session';dshLoad();
+ if(ses){mlLoad(false);if(TK.gen!==GEN&&!TK.loading)tkLoad(false)}
+ var ev=(DSH.rows||[]).filter(function(e){return cuvHas(e.deviceId)}),hl=dshHealth(),sm=dshSims(),more=function(n,s){return n>s?'<div class="small muted" style="padding:6px 2px">'+T('و','and ')+num(n-s)+T(' غيرها',' more')+'</div>':''};
+ var evH=DSH.err&&!DSH.rows?'<div class="note">'+esc(DSH.err)+'</div>':!DSH.rows?'<div class="empty">'+T('جارٍ التحميل…','Loading…')+'</div>':ev.length?ev.slice(0,8).map(function(e){var u=byId['L'+e.deviceId];
+   return '<div class="li" data-go="alerts"><div class="m"><b>'+esc(u?u.name:'#'+e.deviceId)+'</b><div class="small muted">'+esc(atText(e))+'</div></div><span class="small muted">'+fDT(Date.parse(e.eventTime)||0)+'</span></div>'}).join('')+more(ev.length,8)
+  :'<div class="empty">'+T('لا توجد تنبيهات خلال 24 ساعة','No alerts in the last 24 hours')+'</div>';
+ var hlH=hl.length?hl.slice(0,8).map(function(x){return '<div class="li" data-go="devices"><div class="m"><b>'+esc(x.u.name)+'</b></div><span class="chip '+x.h[0]+'">'+esc(x.h[1])+'</span></div>'}).join('')+more(hl.length,8)
+  :'<div class="empty">'+T('لا توجد ملاحظات على الأجهزة','No device issues')+'</div>';
+ var smH=sm.length?sm.slice(0,8).map(function(r){return '<div class="li" data-go="sims"><div class="m"><b>'+esc(r.u.name)+'</b><div class="small muted"><bdi dir="ltr">'+esc(r.phone||'—')+'</bdi></div></div><span class="chip '+(r.days<0?'sv-crit':'sv-warn')+'">'+(r.days<0?T('منتهية منذ ','Expired ')+num(-r.days)+T(' يوم',' days ago'):T('باقي ','In ')+num(r.days)+T(' يوم',' days'))+'</span></div>'}).join('')+more(sm.length,8)
+  :'<div class="empty">'+T('لا توجد شرائح تتجدد خلال 30 يوم','No SIM card renewals in the next 30 days')+'</div>';
+ var wk;if(!ses)wk='<div class="note">'+T('أوامر العمل وتذاكر الدعم محفوظة على الخادم لشركتك، وتظهر بعد تسجيل الدخول بحساب بصيرة من الإعدادات.','Work orders and support tickets are kept on the server for your company and show after signing in with a Baseera account in Settings.')+'</div>';
+ else{var wo=MTL.wo?cuvRecs(MTL.wo,'device').filter(function(w){return w.status!=='closed'}).length:null,tk=TK.gen===GEN&&!TK.loading&&!TK.err?cuvRecs(TK.list,'user').filter(function(t){return t.status!=='closed'}).length:null;
+  wk='<div class="kpis" style="margin:0">'+kpi('reports',wo==null?(MTL.err?'—':'…'):num(wo),T('أوامر عمل مفتوحة','Open work orders'),'#2563eb')+kpi('support',tk==null?(TK.err?'—':'…'):num(tk)+(TK.more?'+':''),T('تذاكر دعم مفتوحة','Open support tickets'))+'</div>'+
+   '<div style="display:flex;gap:8px;margin-top:10px"><button class="btn sm" type="button" data-go="maint">'+T('الصيانة','Maintenance')+'</button><button class="btn sm" type="button" data-go="support">'+T('الدعم','Support')+'</button></div>'+
+   (MTL.err?'<div class="small muted">'+esc(MTL.err)+'</div>':'')+(TK.err?'<div class="small muted">'+esc(TK.err)+'</div>':'')}
+ dshWait(DSH.loading||ses&&(MTL.loading||TK.loading));
+ el.innerHTML='<div class="grid g2" id="dLive">'+
+  '<div class="card"><h3>'+T('آخر التنبيهات (24 ساعة)','Latest alerts (24 hours)')+'<small>'+T('من Traccar','From Traccar')+'</small><button class="btn sm" type="button" data-go="alerts">'+T('عرض الكل','View all')+'</button></h3><div class="list">'+evH+'</div></div>'+
+  '<div class="card"><h3>'+T('صحة الأجهزة','Device health')+'<small>'+num(hl.length)+'</small><button class="btn sm" type="button" data-go="devices">'+T('الأجهزة','Devices')+'</button></h3><div class="list">'+hlH+'</div></div>'+
+  '<div class="card"><h3>'+T('تجديد شرائح SIM خلال 30 يوم','SIM renewals in the next 30 days')+'<button class="btn sm" type="button" data-go="sims">'+T('الشرائح','SIM cards')+'</button></h3><div class="list">'+smH+'</div></div>'+
+  '<div class="card"><h3>'+T('العمل المفتوح','Open work')+'</h3>'+wk+'</div></div>'}
 function rDash(full){
  var root=$('#v-dash');
  if(full||!$('#dTop')){
@@ -2879,7 +2915,7 @@ function rDash(full){
   if(maps.mini){try{maps.mini.remove()}catch(e){}delete maps.mini}miniMk={};miniFit=false;
   if(HASL){maps.mini=newMap('miniMap');setTimeout(function(){if(maps.mini){maps.mini.invalidateSize();updMini()}},80)}
  }
- dTop();dWeek();dMid();dRest();updMini();
+ dTop();dWeek();dMid();if(S.source==='live')dLive();else dRest();updMini();
 }
 function updMini(){var m=maps.mini;if(!m)return;var seen={},pts=[];
  units.forEach(function(u){if(u.lat==null)return;seen[u.id]=1;pts.push([u.lat,u.lon]);var s=st(u),x=miniMk[u.id];
