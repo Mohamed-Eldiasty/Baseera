@@ -396,3 +396,24 @@ test('settings: company and server settings for a signed-in system administrator
   assert.match(app, /\$\('#v-settings'\)\.innerHTML=h;addBackup\(\);addServer\(\);addPhone\(\);/);
   assert.match(doc, /\| Settings \(`settings`\) \| `settings` \| Moved \|/);
 });
+
+test('one customer view: an administrator signed in narrows the vehicles and records the page shows, as the old customer picker did', () => {
+  const r0 = app.indexOf('var CUV='), r = app.slice(r0, app.indexOf('function fromVehicle(v){', r0));
+  assert.ok(r0 > 0);
+  assert.match(r, /function cuvOn\(\)\{return S\.source==='live'&&S\.via==='session'&&!!\(S\.user&&S\.user\.admin\)\}/, 'live, signed in, system administrator');
+  assert.doesNotMatch(r, /method:|POST|PUT|DELETE/, 'it only reads');
+  assert.match(app, /var sc=cuvScope\(\(j\.vehicles\|\|\[\]\)\.map\(fromVehicle\)\);if\(sc\)liveDone\(sc\)/, 'nothing is shown from a list not narrowed yet');
+  assert.match(app, /:cuvRecs\(TK\.list,'user'\)/); assert.match(app, /cuvRecs\(ed\.installs\|\|\[\],'device'\)/);
+  assert.equal([...app.matchAll(/ss\('dtp-cust',null\)/g)].length >= 4, true, 'cleared on sign-in, sign-out, a non-admin account and a lost customer');
+  const ctx = { S: { source: 'live', via: 'session', user: { admin: true } }, CUV: null, _v: null, ss: () => ctx._v };
+  vm.createContext(ctx); vm.runInContext(r.slice(r.indexOf('var CUV='), r.indexOf('function cuvLoad(')) + r.slice(r.indexOf('function cuvHas('), r.indexOf('function cuvScope(')) + r.slice(r.indexOf('function cuvRecs('), r.indexOf('function cuvName(')), ctx);
+  ctx.CUV.ids = { 2: { 1: 1, 2: 1 }, 3: { 3: 1 } };
+  const ids = c => [1, 2, 3, 4].filter(i => ctx.cuvHas(i, c));
+  assert.equal(JSON.stringify(ids(2)), '[1,2]'); assert.equal(JSON.stringify(ids(3)), '[3]'); assert.equal(JSON.stringify(ids('none')), '[4]'); assert.equal(JSON.stringify(ids(null)), '[1,2,3,4]'); assert.equal(JSON.stringify(ids(9)), '[]');
+  const tk = [{ id: 'a', userId: 2 }, { id: 'b', userId: 9 }, { id: 'c', userId: null }, { id: 'd', userId: 3 }];
+  ctx._v = '2'; assert.equal(ctx.cuvRecs(tk, 'user').map(t => t.id).join(), 'a');
+  ctx._v = 'none'; assert.equal(ctx.cuvRecs(tk, 'user').map(t => t.id).join(), 'b,c');
+  ctx._v = '3'; assert.equal(ctx.cuvRecs([{ deviceId: 3 }, { deviceId: 1 }, {}], 'device').length, 1);
+  ctx.S.user.admin = false; assert.equal(ctx.cuvRecs(tk, 'user').length, 4, 'not narrowed for anyone else');
+  assert.match(doc, /customer picker/);
+});
