@@ -1957,9 +1957,9 @@ function mlOpts(sel,any){return (any?'<option value="">'+esc(T('كل المرك�
 function mlLocal(t){var d=new Date(t||Date.now());d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16)}
 function mlNum(v){v=String(v==null?'':v).trim();return v===''?null:Math.max(0,+v)}
 function mlMissing(why){return '<span class="chip sv-warn"'+(why?' title="'+esc(why)+'"':'')+'>'+T('ناقص بيانات','Data missing')+'</span>'}
-function mlSave(c,r,done,btn){if(btn)btn.disabled=true;var g=GEN;stPost([{c:c,r:r}]).then(function(){if(g!==GEN)return;var l=c==='workOrders'?MTL.wo:MTL.ins,i=l.findIndex(function(x){return x.id===r.id});if(i<0)l.push(r);else l[i]=Object.assign({},l[i],r);done()},
+function mlSave(c,r,done,btn){if(btn)btn.disabled=true;var g=GEN;stPost([{c:c,r:r}]).then(function(){if(g!==GEN)return;var l=c==='workOrders'?MTL.wo:MTL.ins;if(l){var i=l.findIndex(function(x){return x.id===r.id});if(i<0)l.push(r);else l[i]=Object.assign({},l[i],r)}done()},
  function(e){if(btn)btn.disabled=false;var m=$('#mErr');if(m)m.textContent=e.message;else toast(e.message,'err')})}
-function mlWoForm(w){w=w||{};var isNew=!w.id,o=function(l,v){return Object.keys(l).map(function(k){return '<option value="'+k+'"'+(k===v?' selected':'')+'>'+T(l[k][0],l[k][1])+'</option>'}).join('')};
+function mlWoForm(w,after){w=w||{};var isNew=!w.id,o=function(l,v){return Object.keys(l).map(function(k){return '<option value="'+k+'"'+(k===v?' selected':'')+'>'+T(l[k][0],l[k][1])+'</option>'}).join('')};
  openModal('<h4>'+(isNew?T('أمر عمل جديد','New work order'):T('أمر عمل ','Work order ')+esc(w.id))+'</h4><form id="mlWf"><div class="fgrid">'+
   '<label class="f">'+T('المركبة *','Vehicle *')+'<select name="d" required>'+mlOpts(w.deviceId)+'</select></label>'+
   '<label class="f">'+T('النوع','Type')+'<select name="type">'+o(MLWO,w.type||'CM')+'</select></label>'+
@@ -1976,7 +1976,7 @@ function mlWoForm(w){w=w||{};var isNew=!w.id,o=function(l,v){return Object.keys(
   if(!mlUnits().length){$('#mErr').textContent=T('لا توجد مركبات','No vehicles');return}
   var r={id:w.id||mlId('WO'),deviceId:+f.get('d'),type:f.get('type'),status:st,assignee:String(f.get('assignee')||'').trim(),opened:new Date(f.get('opened')||Date.now()).toISOString(),
    closed:cl?new Date(cl).toISOString():st==='closed'?new Date().toISOString():null,downtimeH:mlNum(f.get('downtimeH')),cost:mlNum(f.get('cost')),desc:String(f.get('desc')||'').trim()};
-  mlSave('workOrders',r,function(){closeModal();toast(T('تم حفظ أمر العمل','Work order saved'),'ok');mlTab='wo';rMaint(false)},$('#mO'))}}
+  mlSave('workOrders',r,after||function(){closeModal();toast(T('تم حفظ أمر العمل','Work order saved'),'ok');mlTab='wo';rMaint(false)},$('#mO'))}}
 function mlPmForm(){openModal('<h4>'+T('خطة صيانة وقائية','Preventive maintenance plan')+'</h4><form id="mlPf"><div class="fgrid">'+
   '<label class="f w">'+T('الاسم *','Name *')+'<input type="text" name="name" required maxlength="120" placeholder="'+esc(T('مثال: تغيير زيت كل 250 ساعة','e.g. oil change every 250 hours'))+'"></label>'+
   '<label class="f">'+T('حسب','By')+'<select name="type"><option value="hours">'+T('ساعات المحرك','Engine hours')+'</option><option value="totalDistance">'+T('المسافة (كم)','Distance (km)')+'</option></select></label>'+
@@ -2217,8 +2217,36 @@ var FX=rec(ls('dtp-fx'))||{},FL=null;
 function faults(){if(S.source!=='demo')return [];if(!FL){FL=[];var r=rng(hash('faults'+ymd(Date.now())));units.forEach(function(u){var ty=TYPES[u.type]||TYPES.device;if(!(ty.hv||u.type==='truck'||u.type==='tanker'))return;if(r()<.35){var c=FCODES[Math.floor(r()*FCODES.length)];FL.push({unit:u.id,code:c[0],ar:c[1],en:c[2],sev:c[3],t:Date.now()-Math.floor(r()*14*3600000)})}})}
  return FL.filter(function(f){return byId[f.unit]&&!FX[f.unit+'|'+f.code]})}
 function prodOf(u){var e=u.engToday||0;if(u.type==='excavator')return {cyc:Math.round(e*24),t:Math.round(e*24*2.2)};if(u.type==='loader')return {cyc:Math.round(e*20),t:Math.round(e*20*4.5)};if(u.type==='dumper')return {cyc:Math.round(e*3),t:Math.round(e*3*25)};return null}
+/* Heavy equipment in live mode, as the old equipment screen: each machine with the readings its device sent (engine hours,
+   odometer, fuel, external power against the company's low-voltage limit, fault codes), and a work order from its fault codes.
+   A reading the device did not send stays empty; nothing is worked out or filled in. */
+var EQHV=['truck','tractor','crane','excavator','trailer','loader','dumper','tanker'],EQ={gen:-1,lv:null};
+function eqHeavy(u){var t=TYPES[u.type]||TYPES.device;return !!(t.hv||u.type==='truck'||u.type==='tanker'||(u.live&&EQHV.indexOf(u.live.category)>=0))}
+function eqCat(u){var c=u.live&&u.live.category;if(c&&TYPES[c])return TN(u);var X={tractor:['جرار','Tractor'],crane:['رافعة','Crane'],trailer:['مقطورة','Trailer']};return X[c]?T(X[c][0],X[c][1]):TN(u)}
+function eqLv(){if(S.via!=='session'||EQ.gen===GEN)return;EQ.gen=GEN;var g=GEN;stGet('?days=1').then(function(j){if(g!==GEN)return;var v=j&&j.settings&&+j.settings.lowVoltage;EQ.lv=v>=5&&v<=30?v:11.5;if(S.view==='equip')rEquip()},function(){})}
+function eqUnits(){return units.filter(function(u){return u.live&&u.devId!=null&&cuvHas(u.devId)&&eqHeavy(u)})}
+function eqFuel(d){var p=d.fuelLevel,l=d.fuelLitres;return p!=null?num(p)+'%'+(l!=null?' · '+num(l)+T(' لتر',' L'):''):l!=null?num(l)+T(' لتر',' L'):'—'}
+function eqDtc(d){var a=d.attributes||{},v=a.dtcs;return v==null||String(v).trim()===''?'':String(v).trim().slice(0,200)}
+function eqSheet(L){return {H:[T('المعدة','Asset'),T('النوع','Type'),T('الحالة','Status'),T('ساعات المحرك','Engine hours'),T('العداد (كم)','Odometer (km)'),T('الوقود','Fuel'),T('جهد التغذية (فولت)','Supply voltage (V)'),T('أكواد الأعطال','Fault codes'),T('آخر تحديث','Last update')],
+ rows:L.map(function(u){var d=u.live;return [u.name,eqCat(u),stName(stOf(u)),d.hours==null?'':d.hours,d.odometerKm==null?'':d.odometerKm,eqFuel(d)==='—'?'':eqFuel(d),d.power==null?'':d.power,eqDtc(d),d.lastUpdate?fDT(Date.parse(d.lastUpdate)):'']})}}
+function eqKey(){return S.lang+'|'+cuvSel()+'|'+EQ.lv+'|'+eqUnits().map(function(u){return u.id+':'+(u.live.lastUpdate||'')+':'+stOf(u)}).join(',')}
+function eqLive(){eqLv();var L=sortUnits(eqUnits()),wo=S.via==='session',lv=EQ.lv;EQ.k=eqKey();
+ var h='<div class="card" id="eqLive"><h3><span>'+T('المعدات وقراءات أجهزتها','Machines and their device readings')+'</span>'+(L.length?'<button class="btn sm no-print" type="button" id="eqCsv">'+ic('dl')+'CSV</button>':'')+'</h3>'+
+  '<p class="small muted">'+T('القراءات كما أرسلها الجهاز آخر مرة، وتتوقف على موديله وإعداده (CAN/OBD). الخانة الفاضية تعني أن الجهاز لم يرسلها.','Readings as the device last sent them; they depend on its model and setup (CAN/OBD). An empty cell means the device did not send it.')+
+  (lv!=null?' '+T('الجهد تحت '+num(lv,1)+' فولت يظهر بالأحمر (حد الجهد المنخفض في إعدادات الشركة).','Voltage under '+num(lv,1)+' V shows in red (the low voltage limit in the company settings).'):'')+'</p>';
+ if(!L.length)return h+'<div class="empty">'+T('لا توجد معدات ثقيلة. حدد نوع الوحدة (شاحنة، حفار، رافعة، جرار، مقطورة…) من شاشة الأجهزة أو في Traccar.','No heavy equipment. Set the unit type (truck, excavator, crane, tractor, trailer…) on the devices screen or in Traccar.')+'</div></div>';
+ h+='<div class="tw"><table><thead><tr>'+eqSheet([]).H.map(function(x){return '<th>'+esc(x)+'</th>'}).join('')+'</tr></thead><tbody>'+L.map(function(u){var d=u.live,c=eqDtc(d);
+  return '<tr><td><b>'+esc(u.name)+'</b></td><td>'+esc(eqCat(u))+'</td><td>'+stChip(stOf(u))+'</td><td>'+(d.hours==null?'—':num(d.hours))+'</td><td>'+(d.odometerKm==null?'—':num(d.odometerKm))+'</td><td>'+eqFuel(d)+'</td>'+
+   '<td>'+(d.power==null?'—':lv!=null?'<span class="chip '+(d.power<lv?'sv-crit':'st-moving')+'">'+num(d.power,1)+'</span>':num(d.power,1))+'</td>'+
+   '<td>'+(c?'<bdi dir="ltr" class="chip sv-warn">'+esc(c)+'</bdi>'+(wo?' <button class="btn sm no-print" type="button" data-eqwo="'+u.devId+'">'+T('أمر عمل','Work order')+'</button>':''):'—')+'</td>'+
+   '<td class="small">'+(d.lastUpdate?fDT(Date.parse(d.lastUpdate)):'—')+'</td></tr>'}).join('')+'</tbody></table></div>'+
+  (wo?'':'<p class="small muted">'+T('فتح أمر عمل من أكواد الأعطال يحتاج حساب مسجّل الدخول.','Opening a work order from fault codes needs an account signed in.')+'</p>')+'</div>';
+ return h}
+function eqBind(){var b=$('#eqCsv');if(b)b.onclick=function(){var s=eqSheet(sortUnits(eqUnits()));csv('equipment',s.H,s.rows)};
+ $$('[data-eqwo]').forEach(function(x){x.onclick=function(){var id=+x.dataset.eqwo,u=byId['L'+id];if(!u)return;
+  mlWoForm({deviceId:id,type:'CM',desc:T('أكواد أعطال: ','Fault codes: ')+eqDtc(u.live)},function(){closeModal();toast(T('تم حفظ أمر العمل','Work order saved'),'ok')})}})}
 function rEquip(){
- var demo=S.source==='demo',E=units.filter(function(u){var t=TYPES[u.type]||TYPES.device;return t.hv||u.type==='truck'||u.type==='tanker'}),F=faults().sort(function(a,b){return b.sev-a.sev}),AV=Math.max(.5,Math.min(S.shiftH,(Date.now()-dayStart(ymd(Date.now()))-6*3600000)/3600000));
+ var demo=S.source==='demo',E=demo?units.filter(function(u){var t=TYPES[u.type]||TYPES.device;return t.hv||u.type==='truck'||u.type==='tanker'}):eqUnits(),F=faults().sort(function(a,b){return b.sev-a.sev}),AV=Math.max(.5,Math.min(S.shiftH,(Date.now()-dayStart(ymd(Date.now()))-6*3600000)/3600000));
  var pctOf=function(u){return Math.min(100,Math.round((u.engToday||0)/AV*100))};
  var avg=E.length?Math.round(E.reduce(function(a,u){return a+pctOf(u)},0)/E.length):0;
  var below=E.filter(function(u){return pctOf(u)<S.target}).length;
@@ -2227,7 +2255,8 @@ function rEquip(){
  '<div class="row no-print" style="margin-bottom:10px"><label class="row small" for="eT" style="gap:8px"><b>'+T('هدف الاستغلال','Utilization target')+'</b><input type="range" id="eT" min="20" max="95" step="5" value="'+S.target+'" style="accent-color:var(--acc);width:180px"><b id="eTv">'+S.target+'%</b></label></div>'+
  (demo?'<div class="tw"><table><thead><tr><th>'+T('المعدة','Asset')+'</th><th>'+T('النوع','Type')+'</th><th>'+T('ساعات المحرك','Engine hours')+'</th><th>'+T('تشغيل اليوم','Today')+'</th><th>'+T('الاستغلال','Utilization')+'</th><th>'+T('الدورات','Cycles')+'</th><th>'+T('الإنتاجية','Payload')+'</th><th>'+T('الحالة','Status')+'</th></tr></thead><tbody id="eRows"></tbody></table></div>':'<div class="empty">'+T('الاستغلال يُحسب من تقارير Traccar (تقرير الاستغلال في صفحة التقارير).','Utilization comes from Traccar reports (Utilization report in Reports).')+'</div>')+'</div>';
  h+='<div class="card"><h3>'+T('أكواد الأعطال النشطة (J1939)','Active fault codes (J1939)')+'</h3>'+(demo?'':'<div class="note">'+T('قراءة أكواد الأعطال تتطلب جهاز يدعم CAN/J1939 وضبط إرسال DTC في Traccar.','Fault codes need a CAN/J1939-capable device with DTC reporting configured in Traccar.')+'</div>')+'<div class="list">'+(F.length?F.map(function(f,i){var u=byId[f.unit];return '<div class="li" style="cursor:default"><span class="chip '+(f.sev>1?'sv-crit':'sv-warn')+'">'+(f.sev>1?T('حرج','Critical'):T('تحذير','Warning'))+'</span><div class="m"><b>'+esc(u.name)+'</b> <bdi dir="ltr" class="small muted">'+f.code+'</bdi><div class="small">'+T(f.ar,f.en)+'</div><div class="small muted">'+T('منذ ','Since ')+fT(f.t)+'</div><div class="row" style="gap:6px;margin-top:6px"><button class="btn p sm" type="button" data-fwo="'+i+'">'+T('إنشاء أمر عمل','Create work order')+'</button><button class="btn sm" type="button" data-fclr="'+i+'">'+T('مسح','Clear')+'</button></div></div></div>'}).join(''):'<div class="empty">'+T('لا توجد أعطال نشطة','No active faults')+'</div>')+'</div></div></div>';
- $('#v-equip').innerHTML=h;
+ if(!demo)h=h.replace('<div class="grid g21">',eqLive()+'<div class="grid g21">');
+ $('#v-equip').innerHTML=h;if(!demo)eqBind();
  function rows(){var tb=$('#eRows');if(!tb)return;tb.innerHTML=E.map(function(u){var pct=pctOf(u),p=prodOf(u),col=pct<S.target?'#f59e0b':'#16a34a';
   return '<tr><td><b>'+esc(u.name)+'</b></td><td>'+esc(TN(u))+'</td><td>'+num(u.hours)+'</td><td>'+num(u.engToday,1)+T(' س',' h')+'</td><td><div class="row" style="gap:6px;flex-wrap:nowrap"><div class="bar" style="width:120px;position:relative"><i style="width:'+pct+'%;background:'+col+'"></i><span style="position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--crit);inset-inline-start:'+S.target+'%"></span></div><b>'+pct+'%</b></div></td><td>'+(p?num(p.cyc):'—')+'</td><td>'+(p?num(p.t)+T(' طن',' t'):'—')+'</td><td>'+stChip(st(u))+'</td></tr>'}).join('')}
  rows();
@@ -3954,7 +3983,7 @@ function rAccounts(full){var demo=S.source==='demo',c=demo?{data:acDemo()}:srvLo
 /* ---------- Overrides ---------- */
 var _render=render;
 render=function(v,full){switch(v){case 'trips':rTrips();break;case 'cold':rCold();break;case 'wasl':rWasl();break;case 'rental':rRental();break;case 'billing':rBilling(full);break;case 'integ':rInteg();break;case 'tco':rTco();break;case 'driverapp':rDriverApp();break;case 'insights':rInsights();break;case 'sims':rSims();break;case 'devices':rDevices(full);break;case 'ready':rReady(full);break;case 'audit':rAudit(full);break;case 'support':rSupport(full);break;case 'companies':rCompanies(full);break;case 'registry':rRegistry(full);break;case 'accounts':rAccounts(full);break;case 'customers':rCustomers(full);break;case 'onboard':rOnboard(full);break;default:_render(v,full)}};
-refreshAll=function(){badges();badgeSrc();var still=['ready','audit','support','companies','registry','accounts','customers','onboard','reports','settings','replay','insp','cam','equip','assets','analytics','wasl','rental','billing','integ','tco','driverapp','insights','cold'];if(still.indexOf(S.view)<0&&!(S.view==='maint'&&S.source==='live'&&(mlTab==='ins'||$('#modal').classList.contains('on'))))render(S.view,false);else if(S.view==='analytics'&&S.source==='live'&&$('#anSrv')&&AN2.uk!==atKey())rAnalytics();else if(S.view==='reports')repSync();else if(S.view==='assets'&&!$('#modal').classList.contains('on')&&document.activeElement&&document.activeElement.id!=='aQq'&&document.activeElement.tagName!=='SELECT')rAssets()};
+refreshAll=function(){badges();badgeSrc();var still=['ready','audit','support','companies','registry','accounts','customers','onboard','reports','settings','replay','insp','cam','equip','assets','analytics','wasl','rental','billing','integ','tco','driverapp','insights','cold'];if(still.indexOf(S.view)<0&&!(S.view==='maint'&&S.source==='live'&&(mlTab==='ins'||$('#modal').classList.contains('on'))))render(S.view,false);else if(S.view==='analytics'&&S.source==='live'&&$('#anSrv')&&AN2.uk!==atKey())rAnalytics();else if(S.view==='reports')repSync();else if(S.view==='equip'&&S.source==='live'&&$('#eqLive')&&EQ.k!==eqKey()&&!$('#modal').classList.contains('on')&&(!document.activeElement||document.activeElement.id!=='eT'))rEquip();else if(S.view==='assets'&&!$('#modal').classList.contains('on')&&document.activeElement&&document.activeElement.id!=='aQq'&&document.activeElement.tagName!=='SELECT')rAssets()};
 var _tripsTick=0;
 document.addEventListener('click',function(e){var tr=e.target.closest('[data-trip]');if(tr&&TR){var t=TR.list.find(function(x){return x.id===tr.dataset.trip});if(t)tripModal(t);return}var wc=e.target.closest('[data-wchk]');if(wc&&byId[wc.dataset.wchk]){waslCheck(byId[wc.dataset.wchk])}});
 document.addEventListener('keydown',function(e){if(e.key==='Enter'){var c=e.target.closest&&e.target.closest('.kbcard[data-trip]');if(c)c.click()}});
