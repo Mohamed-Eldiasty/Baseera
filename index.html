@@ -766,13 +766,16 @@ table.cmp td:nth-child(3){color:var(--mut)}
   $("#faq").innerHTML=FAQ.map(function(q){return '<details><summary>'+b(q[0],q[1])+'</summary><p>'+b(q[2],q[3])+'</p></details>'}).join("");
 
   /* ===== Embedded platform: /app.html, loaded the first time the platform tab opens ===== */
-  var pSub="fleet",pLoaded=false;
-  function applySub(){var a=frameApi();if(!a)return;a.setSource(pSub==="live"?"live":"demo");}
+  /* want: the mode this page asked the platform for, until the platform shows it. The platform reloads itself (sign-in, switching
+     mode), so every load is checked, not only the first (review finding 64); a mode picked inside the platform is left alone. */
+  var pSub="fleet",pLoaded=false,want=null;
+  function applySub(){var a=frameApi();if(!a||!want)return;if(a.source&&a.source()===want){want=null;return}a.setSource(want);if(!a.source)want=null;}
   function setPlatform(sub){
     pSub=sub==="live"?"live":"fleet";
     $$(".subtab").forEach(function(t){t.classList.toggle("on",t.dataset.p===pSub);t.setAttribute("aria-selected",t.dataset.p===pSub)});
     $("#p-title").textContent=pSub==="live"?"بصيرة · التتبع المباشر":"بصيرة · المنصة";
     var fr=$("#p-frame");
+    want=pSub==="live"?"live":"demo";
     if(!pLoaded){pLoaded=true;fr.addEventListener("load",applySub);fr.src="/app.html";}
     else applySub();
   }

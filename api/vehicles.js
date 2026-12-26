@@ -89,6 +89,7 @@ export default async function handler(req, res) {
     const byDevice = new Map((Array.isArray(positions) ? positions : []).map(p => [p.deviceId, p]));
     const cals = await calibrationsFor(me, co, devices);
     const vehicles = devices.map(d => withWeight(vehicleFrom(d, byDevice.get(d.id), now, extra), cals));
-    return res.status(200).json({ updated: new Date(now).toISOString(), partial, summary: summaryOf(vehicles), vehicles });
+    // account: whose vehicles these are, so a page keeps each account's local data apart (only the id, nothing else).
+    return res.status(200).json({ updated: new Date(now).toISOString(), account: { id: me.id }, partial, summary: summaryOf(vehicles), vehicles });
   } catch (e) { return fail(res, e, 'vehicles'); }
 }

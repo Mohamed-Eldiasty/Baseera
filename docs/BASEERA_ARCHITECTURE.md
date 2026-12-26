@@ -209,9 +209,11 @@ Engine readings are shown as the device sent them: a missing reading stays empty
 There are two platform interfaces today: the older one in `platform.html` (Traccar sign-in, companies and roles, the business screens) and the modern one in `app.html` (the official design from now on), which the site's platform tab (`/#platform/fleet`, `/#platform/live`) loads in a frame. The work merges them into one interface on the modern design, in several PRs. `platform.html` stays until every screen has moved and been tested.
 
 - `app.html` was kept as base64 inside `index.html` until PR 2 of this work. It is now its own page, byte for byte the same, so the home page no longer downloads it and CI checks its scripts.
-- Live data in `app.html` comes from `/api/fleet` with the `x-dashboard-key` header. `DASHBOARD_KEY` is one shared key for staff, not a per-company login; the later sign-in PR moves the modern interface to Baseera accounts.
+- Live data in `app.html` comes from `/api/fleet` with the `x-dashboard-key` header. `DASHBOARD_KEY` is one shared key for staff, not a per-company login; customers sign in with their Baseera accounts.
 - `positionFrom` in `api/_tracking.js` keeps every raw attribute (`raw`) and the sensor readings (`io`: external power, the tracker's internal battery, analog input 1 from io9 in mV and volts, digital inputs and outputs). No weight is worked out without a calibration.
 - `scripts/check-syntax.mjs` (CI job `syntax`) fails on any JavaScript that does not parse, in files or inline in a page.
+- The modern interface keeps what is entered in the browser (work orders, geofences, maintenance plans and history, inspections, trips, rentals, billing, integrations). The simulation keeps its own copies under `dtp-demo-*` keys, so nothing it generates shows in live mode or goes into the live backup. Bills and rental contracts are generated only in the simulation. On first load, records an older version left under the live keys are removed only when they are certain to be the simulation's: the four sample work orders, the sample geofences, the six generated customers with their invoices, and plans, history, inspections, trips and rentals of simulation units (`u1`, `u2`…; live units are `L` plus the Traccar id). API keys and webhooks made in the simulation by an older version cannot be told apart and stay.
+- Without a GPS fix, a vehicle shows at the last position its device sent (never 0,0), moved each time a newer record arrives, marked as last known. That position sets where a geofence check starts, but no entry or exit is raised until a fix returns.
 
 ### Weight calibration (per vehicle)
 
@@ -224,8 +226,26 @@ There are two platform interfaces today: the older one in `platform.html` (Tracc
 - `GET /api/vehicles` adds `weight` to each vehicle (`api/_calibration.js`): `calibration_required` with no usable calibration,
   `no_reading` when the device sent no value, `out_of_range` when the reading is far outside the calibrated span, else
   `ok` with net and gross kg and the overload flag. `unavailable` when the store cannot be read.
-- The modern platform reads `/api/fleet` for now, which carries no calibration, so it shows "Calibration Required" until it
-  moves to signed-in, company-scoped routes. There is no screen to enter a calibration yet.
+- A signed-in account sees the weight in the modern platform's sensor screen. With the staff key (`/api/fleet`) there is
+  no calibration, so it shows "Calibration Required". There is no screen to enter a calibration yet.
+
+### Sign-in for the modern platform
+
+- The modern platform (`app.html`) signs in with the same Baseera account as the platform (`/api/traccar?p=/session`,
+  the `bsr_sid` cookie). Live mode then reads `/api/vehicles`, which checks the company on the server, so a company sees
+  only its own vehicles, events and calibrations.
+- The staff access key (`DASHBOARD_KEY`, every device, `/api/fleet`) is used only when someone chooses it under
+  Settings, and never as a fallback: a dropped request keeps the account's last readings, and a session that ended
+  clears the vehicles and asks to sign in again. Signing in removes the key from the tab. The key is temporary and for
+  Baseera staff only.
+- Each answer carries the account id. A tab remembers whose data it shows (`dtp-owner`), and when the answer is another
+  account's (a second tab signed in as someone else) or nobody's, it reloads under that account, so nothing of the first
+  account stays in memory. Every sign-in, sign-out and source switch starts a new generation, and a reply that left
+  before it is thrown away.
+- Work kept in the browser (work orders, geofences, plans, inspections…) is kept per account (`dtp-wo@u2`). The staff
+  key reads the keys without a suffix, which hold what was saved before accounts existed, so none of it is lost.
+- A signed-in account reads a vehicle's route from `/api/vehicles?id=&from=&to=`, which checks its company.
+- The password is sent once and never kept in the browser.
 
 ## Database
 

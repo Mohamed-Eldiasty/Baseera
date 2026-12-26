@@ -10,7 +10,7 @@ const app = readFileSync(new URL('../app.html', import.meta.url), 'utf8');
 test('the site loads the modern platform from app.html, not from a copy kept inside index.html', () => {
   assert.equal(index.includes('id="dtp-src"'), false);
   assert.match(index, /fr\.src="\/app\.html"/);
-  assert.match(app, /window\.DTP=\{setSource:/, 'the frame still offers the calls the site makes (source, theme, language, view)');
+  assert.match(app, /window\.DTP=\{source:function\(\)\{return S\.source\},setSource:/, 'the frame still offers the calls the site makes (source, theme, language, view)');
   assert.match(app, /var API='api\/fleet'/, 'live data still comes from /api/fleet, relative to the site root');
 });
 
@@ -80,7 +80,7 @@ test('the weight column sits right after io9, and shows a weight only from a sav
 test('live data: connection comes from lastUpdate and the GPS fix age from fixTime; a 0,0 fix never moves a vehicle (review finding 37)', () => {
   assert.match(app, /u\.last=Date\.parse\(d\.lastUpdate\|\|d\.fixTime\)\|\|0;u\.fixAt=Date\.parse\(d\.fixTime\)\|\|0;/);
   assert.match(app, /var fix=d\.valid!==false&&d\.lat!=null&&d\.lon!=null&&!\(d\.lat===0&&d\.lon===0\),there=d\.lat!=null&&d\.lon!=null&&!\(d\.lat===0&&d\.lon===0\);/);
-  assert.match(app, /if\(fix\)\{u\.lat=d\.lat;u\.lon=d\.lon;u\.posAt=Date\.parse\(d\.fixTime\)\|\|0\}else if\(u\.lat==null&&there\)\{u\.lat=d\.lat;u\.lon=d\.lon;u\.posAt=0\}/);
+  assert.match(app, /if\(fix\)\{u\.lat=d\.lat;u\.lon=d\.lon;u\.posAt=Date\.parse\(d\.fixTime\)\|\|0;u\.posRec=recAt\}else if\(there&&\(u\.lat==null\|\|recAt>\(u\.posRec\|\|0\)\)\)\{u\.lat=d\.lat;u\.lon=d\.lon;u\.posAt=0;u\.posRec=recAt\}/);
   assert.match(app, /var s=stOf\(u\),ty=TYPES/, 'the vehicle panel shows the same state as the sensor screen');
   assert.match(app, /list\.map\(function\(u\)\{var s=stOf\(u\);/, 'so does the vehicle list');
 });
@@ -97,6 +97,116 @@ test('live fuel shows only what the devices sent: no consumption, tank size or l
   assert.match(f, /demoF\?num\(tot\)/);
 });
 
+// The sign-in block of app.html run on its own, with fetch, the key route and the page around it stubbed.
+function signInBlock({ key = '', keymode = null, owner = null } = {}) {
+  const code = app.slice(app.indexOf('/* One sign-in.'), app.indexOf('function mergeLive('));
+  const store = new Map(Object.entries({ 'dtp-keymode': keymode, 'dtp-owner': owner, 'dtp-key': key || null }).filter(([, v]) => v != null));
+  const calls = { fetch: [], keyApi: 0, merged: [], reloads: 0, went: [] };
+  let next = [];
+  const ctx = {
+    S: { source: 'live', key, view: 'map' }, PAGE_OWNER: owner, Date, JSON, Promise, Error, String, Number, isFinite, encodeURIComponent,
+    ss: (k, v) => { if (v === undefined) return store.get(k) ?? null; if (v === null) store.delete(k); else store.set(k, v); },
+    T: (a, b) => b, go: v => calls.went.push(v), units: [], byId: {}, events: [],
+    clearMap() {}, refreshAll() {}, badgeSrc() {}, rSettings() {}, geoCheck() {},
+    location: { reload: () => { calls.reloads++; } },
+    mergeLive: list => { calls.merged.push(list.map(d => d.name)); ctx.units = list.map(d => ({ id: 'L' + d.id })); },
+    api: () => { calls.keyApi++; return Promise.resolve({ units: [{ id: 9, name: 'EVERY-COMPANY' }] }); },
+    fetch: (url, opt) => { calls.fetch.push(url + ' ' + ((opt && opt.method) || 'GET')); const f = next.shift(); return f ? f(url, opt) : Promise.reject(new TypeError('Failed to fetch')); },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(code + ';this.liveRefresh=liveRefresh;this.signIn=signIn;this.signOut=signOut;this.newGen=newGen;this.vehRoute=vehRoute;', ctx);
+  const reply = (status, body) => () => Promise.resolve({ status, ok: status >= 200 && status < 300, json: () => Promise.resolve(body) });
+  return { ctx, calls, store, queue: f => next.push(f), reply };
+}
+const alpha = { account: { id: 2 }, vehicles: [{ id: 1, name: 'ALPHA-1', connection: 'online' }] };
+
+test('a signed-in account never falls back to the staff key: not on a dropped request, not when its session ends (review finding 47)', async () => {
+  const t = signInBlock({ key: 'staff-key', owner: 'u2' });
+  t.queue(t.reply(200, alpha));
+  await t.ctx.liveRefresh();
+  assert.deepEqual(t.calls.merged, [['ALPHA-1']]);
+  await t.ctx.liveRefresh();   // the network drops this one
+  assert.equal(t.calls.keyApi, 0, 'the key is not used');
+  assert.equal(t.ctx.units.length, 1, 'the last readings of this account stay on screen');
+  assert.match(t.ctx.S.connMsg, /Server unreachable/);
+  t.queue(t.reply(401, {}));
+  await t.ctx.liveRefresh();   // the session ended on the server
+  assert.equal(t.calls.keyApi, 0, 'still not the key');
+  assert.equal(t.ctx.units.length, 0, 'the vehicles are cleared');
+  assert.equal(t.calls.reloads, 1, 'the page reloads under nobody, so nothing of the account stays in memory');
+  assert.equal(t.store.get('dtp-owner'), 'none');
+  const k = signInBlock({ key: 'staff-key', keymode: '1', owner: 'staff' });
+  await k.ctx.liveRefresh();
+  assert.equal(k.calls.keyApi, 1, 'the key is used once staff chose it');
+  assert.deepEqual(k.calls.fetch, [], 'and then the account route is not asked');
+});
+
+test('signing in clears the staff key from the tab and never keeps the password', async () => {
+  const t = signInBlock({ key: 'staff-key', keymode: '1', owner: 'staff' });
+  t.queue(t.reply(200, { id: 3, name: 'B', email: 'b@sample.test' }));
+  await t.ctx.signIn('b@sample.test', 'pw-sample');
+  assert.equal(t.ctx.S.key, ''); assert.equal(t.store.has('dtp-key'), false); assert.equal(t.store.has('dtp-keymode'), false);
+  assert.equal([...t.store.values()].some(v => String(v).includes('pw-sample')), false, 'the password is never kept');
+  assert.doesNotMatch(app.slice(app.indexOf('function signIn('), app.indexOf('function signOut(')), /localStorage|sessionStorage|ss\([^)]*password/);
+});
+
+test('a late reply for the previous account, or for live mode after switching to the simulation, is thrown away (review findings 48 and 56)', async () => {
+  const t = signInBlock({ owner: 'u2' });
+  let release; t.queue(() => new Promise(r => { release = r; }));
+  const pending = t.ctx.liveRefresh();
+  t.ctx.newGen();   // someone signs out or in while Alpha's reply is on its way
+  release({ status: 200, ok: true, json: () => Promise.resolve(alpha) });
+  await pending;
+  assert.deepEqual(t.calls.merged, [], "Alpha's vehicles never reach the next account");
+  const k = signInBlock({ key: 'staff-key', keymode: '1', owner: 'staff' });
+  let done; k.ctx.api = () => new Promise(r => { done = r; });
+  const p2 = k.ctx.liveRefresh(); k.ctx.newGen(); done({ units: [{ id: 9, name: 'EVERY-COMPANY' }] }); await p2;
+  assert.deepEqual(k.calls.merged, [], 'the same for a late reply on the staff key');
+  const d = signInBlock({ owner: 'u2' });
+  let back; d.queue(() => new Promise(r => { back = r; }));
+  const p3 = d.ctx.liveRefresh(); d.ctx.S.source = 'demo';   // back to the simulation before the reply lands
+  back({ status: 200, ok: true, json: () => Promise.resolve(alpha) }); await p3;
+  assert.deepEqual(d.calls.merged, [], 'a late live reply never lands in the simulation (review finding 56)');
+  assert.match(app, /S\.source=s;saveSet\(\);newGen\(\);/, 'switching source starts a new generation');
+});
+
+test('another account signing in from a second tab reloads this tab under that account (review finding 53)', async () => {
+  const t = signInBlock({ owner: 'u2' });
+  t.queue(t.reply(200, { account: { id: 3 }, vehicles: [{ id: 5, name: 'BRAVO-1' }] }));
+  await t.ctx.liveRefresh();
+  assert.equal(t.calls.reloads, 1); assert.deepEqual(t.calls.merged, [], 'nothing of the other account is shown under this one');
+  assert.equal(t.store.get('dtp-owner'), 'u3');
+  const n = signInBlock({ owner: 'u2' });
+  n.queue(n.reply(200, { vehicles: [{ id: 5, name: 'X' }] }));
+  await n.ctx.liveRefresh();
+  assert.deepEqual(n.calls.merged, [], 'a reply that does not say whose it is is not shown');
+});
+
+test('a signed-in account reads a route from api/vehicles, and the live screen does not jump to Settings (review findings 50 and 51)', async () => {
+  const t = signInBlock({ owner: 'u2' });
+  t.queue(t.reply(200, { points: [['2026-12-24T08:00:00Z', 24.7, 46.7, 40, 90, true]] }));
+  const r = await t.ctx.vehRoute(7, Date.parse('2026-12-24T00:00:00Z'), Date.parse('2026-12-25T00:00:00Z'));
+  assert.equal(t.calls.fetch[0], 'api/vehicles?id=7&from=2026-12-24T00%3A00%3A00.000Z&to=2026-12-25T00%3A00%3A00.000Z GET');
+  assert.deepEqual(JSON.parse(JSON.stringify(r)), [{ t: Date.parse('2026-12-24T08:00:00Z'), lat: 24.7, lon: 46.7, spd: 40, ign: true }], 'the same shape the replay reads from the staff route');
+  assert.match(app, /S\.via==='session'\?vehRoute\(u\.devId,/);
+  assert.match(app, /window\.DTP=\{source:function\(\)\{return S\.source\},setSource:function\(s\)\{setSource\(s==='live'\?'live':'demo'\)\},/);
+  const none = signInBlock({ owner: 'none' });
+  none.queue(none.reply(401, {}));
+  await none.ctx.liveRefresh();
+  assert.deepEqual(none.calls.went, ['settings'], 'Settings opens only when nobody is signed in and the server said so');
+});
+
+test('work saved in this browser belongs to the account reading it; the staff key keeps what was saved before accounts (review finding 49)', () => {
+  const run = (owner, source = 'live') => { const ctx = { S: { source }, PAGE_OWNER: owner }; vm.createContext(ctx); vm.runInContext(fnOf('lsKey') + ';this.k=lsKey;', ctx); return ctx.k; };
+  assert.equal(run('u2')('dtp-wo'), 'dtp-wo@u2'); assert.equal(run('u3')('dtp-insp'), 'dtp-insp@u3');
+  assert.equal(run('staff')('dtp-wo'), 'dtp-wo', 'the key reads the work saved before accounts existed, so none of it is lost');
+  assert.equal(run(null)('dtp-geo'), 'dtp-geo@none', 'nobody signed in reads nothing of anyone');
+  assert.equal(run('u2')('dtp-set'), 'dtp-set'); assert.equal(run('u2')('dt-lang'), 'dt-lang');
+  assert.equal(run('u2', 'demo')('dtp-demo-wo'), 'dtp-demo-wo');
+  for (const f of ['ls', 'lsRaw']) assert.match(fnOf(f), /k=lsKey\(k\)/, f + ' goes through lsKey');
+  assert.match(app, /function dropLive\(\)\{units=\[\];byId=\{\};events=\[\];/, 'alerts go with the vehicles');
+});
+
 // Small pieces of app.html run on their own, the way sensorTable does it.
 const fnOf = name => { const at = app.indexOf('function ' + name + '('); assert.ok(at > 0, name); return app.slice(at, app.indexOf('\n', at)); };
 
@@ -111,13 +221,29 @@ test('a vehicle with no GPS fix keeps a place on the map, and a fix coming back 
     live: { status: 'online', fixTime: now, valid: false, lat: 24.7001, lon: 46.7001 } };
   ctx.units = [u];
   ctx.geoCheck();
-  assert.equal(u.inG.y, undefined, 'no geofence state is taken from a position without a fix');
+  assert.equal(u.inG.y, true, 'the last known position only sets where the vehicle started');
+  assert.deepEqual(ctx.events, []);
   u.live = { ...u.live, valid: true };
   ctx.geoCheck(); ctx.geoCheck();
   assert.deepEqual(ctx.events, [], 'the fix came back inside the yard: no entry');
   assert.equal(u.inG.y, true);
-  assert.match(app, /else if\(u\.lat==null&&there\)\{u\.lat=d\.lat;u\.lon=d\.lon;u\.posAt=0\}/, 'the first record without a fix still places the vehicle, never at 0,0');
   assert.match(app, /T\('آخر موقع معروف','Last known location'\)/);
+});
+
+test('a page opened while the vehicle had no fix still sees it leave the yard, and no event comes from a position without a fix (review finding 58)', () => {
+  const ctx = { R: { offline: { v: 30 }, geo: { on: true } }, Date, Math, events: [], addEv: (u, k) => ctx.events.push(k) };
+  vm.createContext(ctx);
+  vm.runInContext(['rad', 'hav', 'inPoly', 'inGeo', 'gpsLost', 'st', 'geoCheck'].map(fnOf).join('\n') + ';this.geoCheck=geoCheck;', ctx);
+  ctx.geos = [{ id: 'y', name: 'Yard', kind: 'c', lat: 24.7, lon: 46.7, r: 500, ain: true, aout: true }];
+  const now = new Date().toISOString(), u = { last: Date.now(), speed: 0, ign: false, dead: false, inG: {}, lat: 24.7001, lon: 46.7001, posAt: 0,
+    live: { status: 'online', fixTime: now, valid: false } };
+  ctx.units = [u];
+  ctx.geoCheck();
+  u.lat = 24.8; u.lon = 46.8; ctx.geoCheck();
+  assert.deepEqual(ctx.events, [], 'no exit from a position the device sent without a fix');
+  u.live = { ...u.live, valid: true, lat: 24.8, lon: 46.8 }; ctx.geoCheck();
+  assert.deepEqual(ctx.events, ['geoOut'], 'the first fix outside the yard raises the exit');
+  assert.match(app, /var recAt=Date\.parse\(d\.fixTime\|\|d\.lastUpdate\)\|\|0;/, 'a newer record without a fix moves the last known position');
 });
 
 test('No GPS fix is a mark beside the state with its own count and filter, not a state that hides the vehicle (review finding 40)', () => {
@@ -133,12 +259,12 @@ test('No GPS fix is a mark beside the state with its own count and filter, not a
 });
 
 test('simulated work orders and geofences never show in live mode, and only the exact samples are cleared from older browsers (review finding 52)', () => {
-  const block = app.slice(app.indexOf('var DEF_GEO=['), app.indexOf("var plans=ls('dtp-plans')"));
+  const block = app.slice(app.indexOf('var DEF_GEO=['), app.indexOf("var plans=arr(ls(MK('dtp-plans')))"));
   const run = (source, saved) => {
     const store = new Map(Object.entries(saved).map(([k, v]) => [k, JSON.stringify(v)]));
-    const ctx = { S: { source }, JSON, localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) } };
+    const ctx = { S: { source }, PAGE_OWNER: 'staff', JSON, localStorage: { get length() { return store.size; }, key: i => [...store.keys()][i] ?? null, getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) } };
     vm.createContext(ctx);
-    vm.runInContext(fnOf('ls') + '\n' + block + ";this.geos=geos;this.WOK=WOK;", ctx);
+    vm.runInContext(fnOf('lsKey') + '\n' + fnOf('ls') + '\n' + block + ";this.geos=geos;this.WOK=WOK;", ctx);
     return { ctx, store: Object.fromEntries([...store].map(([k, v]) => [k, JSON.parse(v)])) };
   };
   const sample = [
@@ -162,6 +288,220 @@ test('simulated work orders and geofences never show in live mode, and only the 
   const demo = run('demo', { 'dtp-wo': [mine] });
   assert.equal(demo.ctx.WOK(), 'dtp-demo-wo'); assert.equal(demo.ctx.geos.length, 5, 'the simulation has its sample geofences');
   assert.deepEqual(demo.store['dtp-wo'], [mine], 'the simulation never touches the real list');
-  assert.match(app, /S\.source=s;saveSet\(\);wos=ls\(WOK\(\)\)\|\|\[\];geos=loadGeo\(\);/, 'switching source reloads both lists');
+  assert.match(app, /S\.source=s;saveSet\(\);newGen\(\);wos=arr\(ls\(WOK\(\)\)\)\|\|\[\];geos=loadGeo\(\);/, 'switching source reloads both lists');
+  assert.match(app, /;S\.filter='all';try\{location\.reload\(\);return\}/, 'and the list filter goes back to All (review finding 57)');
   assert.doesNotMatch(app, /ls\('dtp-wo',/, 'nothing writes work orders to the real key directly');
+});
+
+test("the simulation's bills, rentals, plans, inspections, trips and integrations never show in live mode (review finding 55)", () => {
+  const block = app.slice(app.indexOf('var DEF_GEO=['), app.indexOf("var plans=arr(ls(MK('dtp-plans')))"));
+  const custAt = app.indexOf('var CUST=['), cust = app.slice(custAt, app.indexOf('\n', custAt));
+  const billAt = app.indexOf("// Older versions generated the simulation's six customers"), bill = app.slice(billAt, app.indexOf("var BL=rec(ls(MK('dtp-bill')),['cust','inv']);", billAt));
+  const run = (source, saved, owner = 'u2') => {
+    const store = new Map(Object.entries(saved).map(([k, v]) => [k, JSON.stringify(v)]));
+    const ctx = { S: { source }, PAGE_OWNER: owner, JSON, localStorage: { get length() { return store.size; }, key: i => [...store.keys()][i] ?? null, getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) } };
+    vm.createContext(ctx);
+    vm.runInContext(fnOf('lsKey') + '\n' + fnOf('ls') + '\n' + fnOf('arr') + '\n' + fnOf('rec') + '\n' + block + '\n' + cust + '\n' + bill + ';this.MK=MK;this.ls=ls;', ctx);
+    return { ctx, store: Object.fromEntries([...store].map(([k, v]) => [k, JSON.parse(v)])) };
+  };
+  const ctxCust = {}; vm.createContext(ctxCust); vm.runInContext(cust + ';this.CUST=CUST;', ctxCust);
+  const genCust = ctxCust.CUST.slice(0, 6).map((c, i) => ({ id: 'C-' + (301 + i), ar: c[0], en: c[1], plan: 'ess', units: 9 }));
+  const realCust = { id: 'C-401', ar: 'عميل', en: 'Real customer', plan: 'pro', units: 3 };
+  const saved = {
+    'dtp-bill': { cust: [...genCust, realCust], inv: [{ no: 'INV-1', cust: 'C-301', tot: 100 }, { no: 'INV-2', cust: 'C-401', tot: 50 }] },
+    'dtp-rent': { list: [{ id: 'RA-7001', unit: 'u4' }, { id: 'RA-7007', unit: 'L2' }] },
+    'dtp-trips': { day: '2026-12-24', list: [{ id: 'TR-5101', unit: 'u1' }] },
+    'dtp-plans': [{ id: 'p1001', unit: 'u1' }, { id: 'p9', unit: 'L1' }],
+    'dtp-svc': [{ unit: 'u2' }], 'dtp-insp': [{ unit: 'u3' }, { unit: 'L1' }] };
+  const { ctx, store } = run('live', saved);
+  assert.deepEqual(store['dtp-bill'], { cust: [realCust], inv: [{ no: 'INV-2', cust: 'C-401', tot: 50 }] }, 'only the six generated customers and their invoices go');
+  assert.deepEqual(store['dtp-rent'].list.map(c => c.id), ['RA-7007']);
+  assert.equal('dtp-trips' in store, false); assert.equal('dtp-svc' in store, false);
+  assert.deepEqual(store['dtp-plans'].map(p => p.id), ['p9']); assert.deepEqual(store['dtp-insp'], [{ unit: 'L1' }]);
+  assert.equal(ctx.MK('dtp-bill'), 'dtp-bill');
+  // Several accounts in one browser: each account's copy (k@u2, k@u3) is cleaned too, and only its samples go.
+  const shared = run('live', { 'dtp-bill@u2': saved['dtp-bill'], 'dtp-bill@u3': { cust: genCust, inv: [{ no: 'INV-1', cust: 'C-301', tot: 100 }] },
+    'dtp-rent@u3': saved['dtp-rent'], 'dtp-plans@u3': saved['dtp-plans'], 'dtp-insp@u2': saved['dtp-insp'], 'dtp-plans-x': [{ unit: 'u1' }] }, 'u3');
+  assert.deepEqual(shared.store['dtp-bill@u2'].cust, [realCust], 'another account\'s copy is cleaned as well');
+  assert.equal('dtp-bill@u3' in shared.store, false, 'a copy left with only samples goes');
+  assert.deepEqual(shared.store['dtp-rent@u3'].list.map(c => c.id), ['RA-7007']);
+  assert.deepEqual(shared.store['dtp-plans@u3'].map(p => p.id), ['p9']); assert.deepEqual(shared.store['dtp-insp@u2'], [{ unit: 'L1' }]);
+  assert.deepEqual(shared.store['dtp-plans-x'], [{ unit: 'u1' }], 'a key that only starts with the same letters is left alone');
+  assert.deepEqual(shared.ctx.ls('dtp-plans'), [{ id: 'p9', unit: 'L1' }], 'live mode reads the signed-in account\'s own copy');
+  const demo = run('demo', {});
+  assert.equal(demo.ctx.MK('dtp-bill'), 'dtp-demo-bill'); assert.equal(demo.ctx.MK('dtp-int'), 'dtp-demo-int');
+  const rest = app.slice(0, billAt) + app.slice(app.indexOf("var BL=rec(ls(MK('dtp-bill')),['cust','inv']);", billAt));
+  for (const k of ['plans', 'svc', 'insp', 'rent', 'bill', 'int', 'trips'])
+    assert.doesNotMatch(rest, new RegExp("ls\\('dtp-" + k + "',"), 'outside the one-time clean-up, nothing writes ' + k + ' to the live key directly');
+  assert.match(app, /function genRent\(\)\{if\(RT&&RT\.list\)return;if\(S\.source!=='demo'\)\{RT=\{list:\[\]\};return\}/, 'no generated rentals in live mode');
+  assert.match(app, /function genBill\(\)\{if\(BL&&BL\.cust\)return;if\(S\.source!=='demo'\)\{BL=\{cust:\[\],inv:\[\]\};return\}/, 'no generated customers in live mode');
+  assert.match(app, /plans=arr\(ls\(MK\('dtp-plans'\)\)\);svcLog=arr\(ls\(MK\('dtp-svc'\)\)\)\|\|\[\];INSP=arr\(ls\(MK\('dtp-insp'\)\)\)\|\|\[\];TR=rec\(ls\(MK\('dtp-trips'\)\),\['list'\]\);RT=rec\(ls\(MK\('dtp-rent'\)\),\['list'\]\);BL=rec\(ls\(MK\('dtp-bill'\)\),\['cust','inv'\]\);IN=loadIN\(\);DOCX=rec\(ls\(MK\('dtp-docs'\)\)\)\|\|\{\};/, 'switching source reloads each list from its own key');
+});
+
+const lineAt = (marker, from = 0) => { const at = app.indexOf(marker, from); assert.ok(at >= 0, marker); return app.slice(at, app.indexOf('\n', at)); };
+
+test('a saved value of the wrong shape is read as empty, so no single key stops the page opening (review finding 61)', () => {
+  const ctx = { MK: k => k, ls: k => ctx.saved[k] ?? null, saved: {} };
+  vm.createContext(ctx);
+  vm.runInContext([fnOf('arr'), fnOf('rec'), fnOf('loadIN')].join('\n') + ';this.arr=arr;this.rec=rec;this.loadIN=loadIN;', ctx);
+  assert.equal(ctx.arr('x'), null); assert.equal(ctx.arr({ a: 1 }), null);
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.arr([{ id: 1 }, null, 'x', 3]))), [{ id: 1 }], 'only objects are kept from a list');
+  assert.equal(ctx.rec([1, 2], ['list']), null); assert.equal(ctx.rec('x'), null);
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.rec({ cust: 'x', inv: [{ no: 1 }, 5] }, ['cust', 'inv']))), { cust: [], inv: [{ no: 1 }] });
+  for (const bad of ['x', 7, [1], { keys: 'x', hooks: null, con: [] }]) {
+    ctx.saved = { 'dtp-int': bad };
+    const v = ctx.loadIN();
+    assert.ok(Array.isArray(v.keys) && Array.isArray(v.hooks) && v.con && !Array.isArray(v.con), JSON.stringify(bad));
+  }
+  for (const [name, marker] of [['plans', "var plans=arr(ls(MK('dtp-plans'))),wos=arr(ls(WOK()))||[],svcLog=arr(ls(MK('dtp-svc')))||[];"],
+    ['assets', "var AS=rec(ls('dtp-assets'),['add'])||"], ['fx', "var FX=rec(ls('dtp-fx'))||{}"], ['insp', "var INSP=arr(ls(MK('dtp-insp')))||[];"],
+    ['trips', "var TR=rec(ls(MK('dtp-trips')),['list']);"], ['rent', "var RT=rec(ls(MK('dtp-rent')),['list']);"], ['bill', "var BL=rec(ls(MK('dtp-bill')),['cust','inv']);"],
+    ['docs', "var DOCX=rec(ls(MK('dtp-docs')))||{};"]])
+    assert.ok(app.includes(marker), name + ' is checked for its shape when it loads');
+  const billAt = app.indexOf("(function(){try{var gen={};CUST.slice(0,6)");
+  assert.ok(billAt > 0, 'the one-time bill clean-up runs inside try');
+});
+
+test('an old sample rental contract on a real device goes, and a real one with the same number stays (review finding 60)', () => {
+  const store = new Map();
+  const ctx = { JSON, localStorage: { get length() { return store.size; }, key: i => [...store.keys()][i] ?? null, getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) } };
+  vm.createContext(ctx);
+  const code = [fnOf('rawKeys'), fnOf('rawGet'), fnOf('rawPut'), fnOf('dropSampleObj'), lineAt('var RENT_NAMES='), fnOf('isSampleRent'), lineAt("try{dropSampleObj('dtp-rent','list',isSampleRent)")].join('\n');
+  const saved = { list: [
+    { id: 'RA-7001', unit: '1', cust: 'عبدالرحمن السالم', rate: 160 },
+    { id: 'RA-7004', unit: '2', cust: 'Modern Construction Co.', rate: 220 },
+    { id: 'RA-7002', unit: '1', cust: 'Abdulrahman Alsalem', rate: 160 },
+    { id: 'RA-7003', unit: '2', cust: 'Real Customer', rate: 160 },
+    { id: 'RA-7005', unit: '1', cust: 'هند العتيبي', rate: 300 }] };
+  store.set('dtp-rent', JSON.stringify(saved)); store.set('dtp-rent@u2', JSON.stringify(saved));
+  vm.runInContext(code, ctx);
+  for (const k of ['dtp-rent', 'dtp-rent@u2']) assert.deepEqual(JSON.parse(store.get(k)).list.map(c => c.id), ['RA-7002', 'RA-7003', 'RA-7005'],
+    k + ': a sample number with its own sample name and rate goes; a name on another number, another name or another rate stays');
+  assert.match(fnOf('genRent'), /names=RENT_NAMES/, 'the simulation still uses the same six names');
+});
+
+test('resetting the simulation clears only the simulation, never live work (review finding 62)', () => {
+  const line = lineAt("var rs=$('#sReset');");
+  const keys = [...line.match(/\[('dtp-[^\]]+)\]\.forEach/)[1].matchAll(/'([^']+)'/g)].map(m => m[1]);
+  assert.ok(keys.length >= 9);
+  for (const k of keys) assert.match(k, /^dtp-demo-/, k + ' belongs to the simulation');
+  for (const k of ['geo', 'plans', 'wo', 'svc', 'insp', 'rent', 'bill', 'trips', 'int']) assert.ok(keys.includes('dtp-demo-' + k), k);
+  assert.match(line, /Live data is not touched/);
+});
+
+test('the compliance and Wasl screen invents no link state or document date for a real vehicle (review finding 59)', () => {
+  const code = ['rng', 'hash', 'ymd', 'dayStart', 'docDate', 'docState', 'docOk', 'docChip', 'waslState'].map(fnOf).join('\n');
+  const make = (source, DOCX = {}) => { const ctx = { S: { source }, DOCX, TYPES: { truck: {} }, T: (a, b) => b, Date, Math, String, Number, st: () => 'online' };
+    vm.createContext(ctx); vm.runInContext(code + ';this.f={docDate,docState,docOk,docChip,waslState,dayStart};', ctx); return ctx.f; };
+  const u = { id: '1', type: 'truck' };
+  const live = make('live');
+  for (const k of ['op', 'ins', 'mvpi']) assert.equal(live.docDate(u, k), null, k);
+  assert.equal(live.waslState(u), 'none'); assert.equal(live.docState(null), 'none'); assert.equal(live.docOk(null), null);
+  assert.match(live.docChip(null), /—/);
+  const t = live.dayStart('2027-03-01');
+  assert.equal(make('live', { '1|op': t }).docDate(u, 'op'), t, 'a date a person entered shows');
+  const demo = make('demo');
+  assert.equal(typeof demo.docDate(u, 'op'), 'number'); assert.notEqual(demo.waslState(u), 'none', 'the simulation keeps its samples');
+  const w = fnOf('rWasl') + app.slice(app.indexOf('function rWasl('), app.indexOf('function waslCheck('));
+  assert.match(w, /kpi\('wasl',!live&&req\.length\?/, 'no link rate in live mode');
+  assert.match(w, /r\.dd\[d\[0\]\]==null\?'':ymd\(r\.dd\[d\[0\]\]\)/, 'the CSV leaves a missing date empty');
+  assert.match(w, /else delete DOCX\[u\.id\+'\|'\+d\[0\]\]/, 'an empty date can be saved and removes it');
+  assert.doesNotMatch(w, /أكمل جميع التواريخ/);
+  const chk = fnOf('waslCheck');
+  assert.match(chk, /S\.source!=='demo'\?\(u\.live&&u\.live\.weight/, 'in live mode the weight item comes from the live reading');
+  assert.match(chk, /ok=ck\.filter\(function\(c\)\{return c\[1\]===true\}\)/, 'an unknown item never counts as passed');
+});
+
+test('the sensor screen shows when the device last reported, not when it last had a GPS fix', () => {
+  assert.ok(app.includes("fDT(Date.parse(d.lastUpdate||d.fixTime)||0)"));
+  assert.ok(!app.includes("fDT(Date.parse(d.fixTime||d.lastUpdate)||0)"));
+});
+
+test('a signed-in customer reads reports from Traccar with their own session; the staff key keeps /api/fleet (review finding 63)', async () => {
+  const at = app.indexOf('function repGet('), code = app.slice(at, app.indexOf('function liveRep(', at));
+  const seen = [];
+  const ctx = { S: { useKey: false }, T: (a, b) => b, URLSearchParams, encodeURIComponent, String, Array, Error, Promise, Object,
+    api: p => { seen.push(['key', p]); return Promise.resolve([]); },
+    fetch: (url, opt) => { seen.push(['session', url, opt.credentials]); return Promise.resolve(ctx.next()); } };
+  vm.createContext(ctx); vm.runInContext(code + ';this.repGet=repGet;', ctx);
+  const ok = body => ({ status: 200, ok: true, json: () => Promise.resolve(body) });
+  ctx.next = () => ok([{ deviceId: 1 }]);
+  const base = { deviceId: '1,2', from: '2026-12-24T00:00:00.000Z', to: '2026-12-25T00:00:00.000Z' };
+  assert.equal(JSON.stringify(await ctx.repGet('summary', base)), '[{"deviceId":1}]');
+  await ctx.repGet('events', Object.assign({ eventType: 'deviceOverspeed' }, base));
+  const [s1, s2] = seen.map(x => x[1]);
+  assert.equal(seen[0][0], 'session'); assert.equal(seen[0][2], 'same-origin');
+  assert.equal(s1, 'api/traccar?p=%2Freports%2Fsummary&deviceId=1&deviceId=2&from=2026-12-24T00%3A00%3A00.000Z&to=2026-12-25T00%3A00%3A00.000Z');
+  assert.match(s2, /^api\/traccar\?p=%2Freports%2Fevents&deviceId=1&deviceId=2&.*&type=deviceOverspeed$/, 'the event type goes as Traccar names it');
+  ctx.next = () => ({ status: 401, ok: false, json: () => Promise.resolve({ error: 'Unauthorized' }) });
+  await assert.rejects(ctx.repGet('trips', base), /session has ended/, 'an ended session says so, never "Invalid access key"');
+  ctx.next = () => ({ status: 403, ok: false, json: () => Promise.resolve({ error: 'suspended' }) });
+  await assert.rejects(ctx.repGet('stops', base), /suspended/, "the server's reason is shown, as for a suspended company");
+  ctx.S.useKey = true; seen.length = 0;
+  await ctx.repGet('stops', base);
+  assert.equal(JSON.stringify(seen), JSON.stringify([['key', { action: 'stops', deviceId: '1,2', from: base.from, to: base.to }]]));
+  assert.doesNotMatch(app.slice(app.indexOf('function liveRep('), app.indexOf('function liveRep(') + 4000), /api\(Object\.assign\(\{action:/, 'every report goes through repGet');
+});
+
+test('demo or live is kept per tab, and the site page checks it after every load it asked for (review finding 64)', () => {
+  assert.match(app, /var S=Object\.assign\(\{\},DEF,ls\('dtp-set'\)\|\|\{\}\);\n[^\n]*\n\(function\(\)\{var m=ss\('dtp-src'\);if\(m==='live'\|\|m==='demo'\)S\.source=m\}\)\(\);/);
+  assert.match(app, /ls\('dtp-set',o\);ss\('dtp-src',S\.source\)\}/, 'switching saves the mode for this tab');
+  assert.doesNotMatch(index, /addEventListener\("load",applySub,\{once:true\}\)/);
+  // The site's platform tab run on its own: the frame reloads itself, and the mode it asked for is checked after each load.
+  const at = index.indexOf('  var pSub="fleet"'), code = index.slice(at, index.indexOf('  window.DTSITE=', at));
+  let frameApp = null, onLoad = null; const asked = [];
+  const fr = { addEventListener: (e, f, o) => { assert.equal(o, undefined); onLoad = f; }, set src(v) {} };
+  const ctx = { $: q => (q === '#p-frame' ? fr : { textContent: '' }), $$: () => [], frameApi: () => frameApp };
+  vm.createContext(ctx); vm.runInContext(code + ';this.setPlatform=setPlatform;', ctx);
+  const page = src => ({ src, source: () => page.cur, setSource: s => { asked.push(s); } });
+  ctx.setPlatform('fleet');          // the frame starts loading
+  ctx.setPlatform('live');           // pressed before it finished: nothing to call yet
+  page.cur = 'demo'; frameApp = page(); onLoad();
+  assert.deepEqual(asked, ['live'], 'the first load gets the mode pressed last');
+  page.cur = 'live'; onLoad();       // the platform reloaded in live mode
+  page.cur = 'demo'; onLoad();       // later the customer picks the simulation inside the platform
+  assert.deepEqual(asked, ['live'], 'once shown, a mode picked inside the platform is left alone');
+  ctx.setPlatform('fleet');
+  assert.deepEqual(asked, ['live'], 'already in the simulation: no reload');
+});
+
+test('a wrong staff key never turns the page to the staff copy, and a refused key takes it off (review finding 65)', async () => {
+  const bad = () => { const e = new Error('Invalid access key'); e.status = 401; return Promise.reject(e); };
+  const t = signInBlock({ key: 'wrong', keymode: '1', owner: 'u2' });
+  t.ctx.api = bad;
+  await t.ctx.liveRefresh();
+  assert.notEqual(t.store.get('dtp-owner'), 'staff', 'the staff copy is not opened');
+  assert.equal(t.store.get('dtp-owner'), 'none'); assert.equal(t.calls.reloads, 1, 'the page leaves the account it showed');
+  const n = signInBlock({ key: 'wrong', keymode: '1', owner: 'none' });
+  n.ctx.api = bad;
+  await n.ctx.liveRefresh();
+  assert.equal(n.calls.reloads, 0); assert.equal(n.store.get('dtp-owner'), 'none'); assert.match(n.ctx.S.connMsg, /Invalid access key/);
+  const s = signInBlock({ key: 'old', keymode: '1', owner: 'staff' });
+  s.ctx.units = [{ id: 'L9' }]; s.ctx.api = bad;
+  await s.ctx.liveRefresh();
+  assert.equal(s.store.get('dtp-owner'), 'none'); assert.equal(s.ctx.units.length, 0, 'a key that stops working takes the page off the staff copy');
+  const g = signInBlock({ key: 'right', keymode: '1', owner: 'none' });
+  await g.ctx.liveRefresh();
+  assert.equal(g.store.get('dtp-owner'), 'staff'); assert.equal(g.calls.reloads, 1, 'a key that is accepted opens the staff copy');
+  const dropped = signInBlock({ key: 'right', keymode: '1', owner: 'none' });
+  dropped.ctx.api = () => Promise.reject(new Error('Server unreachable'));
+  await dropped.ctx.liveRefresh();
+  assert.equal(dropped.store.get('dtp-owner'), 'none', 'a key not yet checked opens nothing');
+});
+
+test('a sign-out the server never got says so and keeps the page as it is (review finding 66)', async () => {
+  const t = signInBlock({ owner: 'u2' });
+  t.ctx.units = [{ id: 'L1' }]; t.ctx.S.via = 'session';
+  await assert.rejects(t.ctx.signOut(), /still signed in/);
+  assert.equal(t.ctx.S.via, 'session'); assert.equal(t.calls.reloads, 0); assert.equal(t.store.get('dtp-owner'), 'u2');
+  t.queue(t.reply(502, { error: 'Traccar server unreachable' }));
+  await assert.rejects(t.ctx.signOut(), /still signed in/);
+  t.queue(t.reply(204, null));
+  await t.ctx.signOut();
+  assert.equal(t.ctx.S.via, null); assert.equal(t.store.get('dtp-owner'), 'none'); assert.equal(t.calls.reloads, 1);
+  const g = signInBlock({ owner: 'u2' });
+  g.queue(g.reply(401, {}));
+  await g.ctx.signOut();
+  assert.equal(g.store.get('dtp-owner'), 'none', 'a session that had already ended counts as signed out');
+  assert.match(app, /signOut\(\)\.then\(function\(\)\{rSettings\(\)\},function\(e\)\{ao\.disabled=false;toast\(e\.message,'warn'\)\}\)/);
 });
