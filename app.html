@@ -707,6 +707,7 @@ svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.9;stro
 .srch .res.on{display:block}
 .srch .res button{display:block;width:100%;text-align:start;border:0;background:none;padding:9px 12px;border-bottom:1px solid var(--line)}
 .srch .res button:hover{background:var(--card2)}
+#cuvSel{font:inherit;font-size:12px;font-weight:700;padding:5px 8px;border-radius:20px;border:1px solid var(--line);background:var(--card);color:var(--tx);max-width:220px}#cuvSel.on{border-color:var(--gold);background:var(--gold);color:#0B3D2E}
 .src{font-size:12px;font-weight:700;padding:5px 10px;border-radius:20px;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
 .src.demo{background:rgba(217,119,6,.14);color:var(--warn)}
 .src.live{background:rgba(22,163,74,.14);color:var(--mv)}
@@ -933,6 +934,7 @@ html[dir="rtl"] .it.sel{box-shadow:inset -3px 0 0 var(--acc)}
       <button class="ib" type="button" id="miniBtn" aria-label="Collapse menu"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
       <h1 id="title"></h1>
       <span class="src demo" id="srcBadge"><i></i><span class="t"></span></span>
+      <select id="cuvSel" aria-label="Customer" style="display:none"></select>
       <div class="sp"></div>
       <div class="srch" id="srch">
         <svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -1380,6 +1382,40 @@ var GEN=0;function newGen(){return ++GEN}
 var VEH='api/vehicles',SESS='api/traccar?p=%2Fsession';
 function nOr(x){return typeof x==='number'&&isFinite(x)?x:null}
 // One vehicle from api/vehicles in the shape mergeLive reads (the same fields as api/fleet). Only what the device sent.
+/* ---------- One customer's view (the old platform's customer picker) ---------- */
+// A system administrator signed in can narrow the platform to one customer's vehicles, or to the vehicles no customer
+// sees, as the old screens did. It only narrows what this page shows: every request still goes as the same account, and
+// a customer's own sign-in is limited by the server, not by this. The choice lasts for this browser tab.
+var CUV={gen:-1,loading:null,users:null,ids:null,who:-1,key:''};
+function cuvOn(){return S.source==='live'&&S.via==='session'&&!!(S.user&&S.user.admin)}
+function cuvSel(){var v=ss('dtp-cust');return v==='none'?'none':v&&/^\d{1,10}$/.test(v)?+v:null}
+function cuvLoad(){if(CUV.gen===GEN&&(CUV.ids||CUV.loading))return CUV.loading||Promise.resolve();var g=GEN;CUV.gen=g;CUV.users=null;CUV.ids=null;
+ CUV.loading=trJson('/users').then(function(us){us=(Array.isArray(us)?us:[]).filter(function(u){return u&&!u.administrator&&!u.disabled}).sort(function(a,b){return String(a.name||'').localeCompare(String(b.name||''),'ar')});
+  return Promise.all(us.map(function(u){return trJson('/devices',{q:'userId='+u.id}).then(function(l){var m={};(Array.isArray(l)?l:[]).forEach(function(d){m[d.id]=1});return m})})).then(function(ms){
+   if(g!==GEN)return;CUV.users=us;CUV.ids={};us.forEach(function(u,i){CUV.ids[u.id]=ms[i]});CUV.loading=null;cuvFill()})})
+ .catch(function(e){if(g!==GEN)return;CUV.loading=null;CUV.gen=-1;if(cuvSel()!==null){ss('dtp-cust',null);toast(T('تعذّر تحميل العملاء، فتُعرض كل المركبات: ','Could not load the customers, so every vehicle is shown: ')+(e&&e.message||''),'err')}cuvFill()});
+ return CUV.loading}
+// Whether a Traccar device id is in the chosen view
+function cuvHas(id,c){if(c===undefined)c=cuvSel();if(c===null||!CUV.ids)return true;if(c!=='none')return !!(CUV.ids[c]&&CUV.ids[c][id]);
+ for(var k in CUV.ids)if(CUV.ids[k][id])return false;return true}
+// The vehicles to show from a live list: the list itself, or null while the customers are still loading (nothing is shown
+// from a list that is not narrowed yet)
+function cuvScope(list){var c=cuvSel();if(c===null||S.via!=='session')return list;
+ if(!S.user){if(CUV.who===GEN)return list;CUV.who=GEN;whoAmI().then(function(){liveRefresh()});return null}
+ if(!S.user.admin){ss('dtp-cust',null);return list}
+ if(CUV.gen!==GEN||!CUV.ids){if(CUV.wait!==GEN){CUV.wait=GEN;cuvLoad().then(function(){CUV.wait=-1;liveRefresh()})}return null}
+ if(c!=='none'&&!CUV.ids[c]){ss('dtp-cust',null);cuvFill();return list}
+ return list.filter(function(d){return cuvHas(d.id,c)})}
+// Records owned by a customer account (tickets) or tied to a vehicle (installs), narrowed the same way
+function cuvRecs(l,by){var c=cuvSel();if(!cuvOn()||c===null||!CUV.ids)return l;
+ return l.filter(function(r){if(by==='user'){var u=r.userId;return c==='none'?!(u!=null&&CUV.ids[u]):u===c}return r.deviceId!=null&&cuvHas(r.deviceId,c)})}
+function cuvName(c){if(c==='none')return T('مركبات بلا عميل','Vehicles with no customer');var u=(CUV.users||[]).find(function(x){return x.id===c});return u?(u.name||u.email||('#'+u.id)):''}
+function cuvFill(){var s=$('#cuvSel');if(!s)return;var on=cuvOn(),c=cuvSel();if(on&&CUV.gen!==GEN&&!CUV.loading)cuvLoad();
+ var key=[on,GEN,CUV.users?CUV.users.length:-1,c,S.lang].join('|');if(key===CUV.key)return;CUV.key=key;
+ s.style.display=on?'':'none';if(!on)return;
+ s.innerHTML='<option value="">'+esc(T('كل العملاء','All customers'))+'</option>'+(CUV.users||[]).map(function(u){return '<option value="'+u.id+'">'+esc(u.name||u.email||('#'+u.id))+'</option>'}).join('')+
+  '<option value="none">'+esc(T('مركبات بلا عميل','Vehicles with no customer'))+'</option>'+(CUV.users||c===null?'':'<option value="'+esc(String(c))+'">'+esc(T('جارٍ التحميل…','Loading…'))+'</option>');
+ s.value=c===null?'':String(c);s.classList.toggle('on',c!==null);s.title=c===null?T('عرض المنصة لعميل واحد','Show the platform for one customer'):T('العرض الآن: ','Showing now: ')+cuvName(c)}
 function fromVehicle(v){
  var p=v.position||{},io=p.io||{},a=p.raw||{},ain=io.analogInput1,ins=io.inputs||{},outs=io.outputs||{};
  var d={id:v.id,name:v.name,imei:v.imei||null,model:v.deviceModel||'',category:v.category||null,phone:v.sim&&v.sim.phone||'',sim:v.sim||null,
@@ -1413,7 +1449,7 @@ function liveRefresh(){
    if(!r.ok){if(r.status===403&&S.via==='session')dropLive();throw new Error(r.status===403&&j.error?String(j.error):T('تعذر الاتصال بسيرفر التتبع','Cannot reach tracking server')+' ('+r.status+')')}
    if(!j.account||j.account.id==null)throw new Error(T('تعذر التحقق من الحساب','Could not confirm the account'));
    if(setOwner('u'+j.account.id))return;
-   S.via='session';if(!S.user)whoAmI();liveDone((j.vehicles||[]).map(fromVehicle))})
+   S.via='session';if(!S.user&&cuvSel()===null)whoAmI();var sc=cuvScope((j.vehicles||[]).map(fromVehicle));if(sc)liveDone(sc)})
  },function(){throw new Error(T('تعذر الوصول للخادم. تحقق من الاتصال بالإنترنت','Server unreachable. Check the internet connection'))}).catch(fail);
 }
 function keyRefresh(g){if(g==null)g=GEN;
@@ -1430,11 +1466,11 @@ function signIn(email,password){
    if(r.status===401)throw new Error(T('البريد أو كلمة المرور غير صحيحة','Wrong email or password'));
    if(r.status===429)throw new Error(T('محاولات دخول كثيرة. حاول بعد ربع ساعة','Too many sign-in attempts. Try again in 15 minutes'));
    if(!r.ok)throw new Error(T('تعذر تسجيل الدخول','Could not sign in')+' ('+r.status+')');
-   newGen();S.user={name:j.name||'',email:j.email||email,admin:!!j.administrator};S.via='session';S.useKey=false;S.key='';ss('dtp-key',null);ss('dtp-keymode',null);dropLive()})});
+   newGen();ss('dtp-cust',null);S.user={name:j.name||'',email:j.email||email,admin:!!j.administrator};S.via='session';S.useKey=false;S.key='';ss('dtp-key',null);ss('dtp-keymode',null);dropLive()})});
 }
 // A sign-out the server never got leaves the account signed in, so the page says so and stays as it is (review finding 66).
 function signOut(){var out=T('لم يتم تسجيل الخروج. تحقق من الاتصال وحاول مرة أخرى','You are still signed in. Check the connection and try again');
- return fetch(SESS,{method:'DELETE',credentials:'same-origin',cache:'no-store'}).then(function(r){if(!r.ok&&r.status!==401)throw new Error(out)},function(){throw new Error(out)}).then(function(){newGen();ss('dtp-ended',null);S.via=null;S.user=null;S.conn='idle';S.connMsg='';dropLive();badgeSrc();setOwner('none')})}
+ return fetch(SESS,{method:'DELETE',credentials:'same-origin',cache:'no-store'}).then(function(r){if(!r.ok&&r.status!==401)throw new Error(out)},function(){throw new Error(out)}).then(function(){newGen();ss('dtp-ended',null);ss('dtp-cust',null);S.via=null;S.user=null;S.conn='idle';S.connMsg='';dropLive();badgeSrc();setOwner('none')})}
 function mergeLive(list){
  var seen={};
  list.forEach(function(d){var id='L'+d.id;seen[id]=1;var u=byId[id];
@@ -1543,7 +1579,7 @@ function refreshAll(){badges();badgeSrc();if(['reports','settings','replay','ins
 function unack(){var n=0;for(var i=0;i<events.length;i++)if(!events[i].ack&&events[i].sev!=='info')n++;return n}
 function badges(){var n=unack(),a=$('#navAl'),b=$('#bellN'),e=$('#navEq'),f=faults().length;if(a){a.hidden=!n;a.textContent=n>99?'99+':n}if(b){b.hidden=!n;b.textContent=n>99?'99+':n}if(e){e.hidden=!f;e.textContent=f}}
 function badgeSrc(){var b=$('#srcBadge');if(!b)return;var c=S.source==='demo'?'demo':(S.conn==='ok'?'live':'err');b.className='src '+c;
- $('.t',b).textContent=S.source==='demo'?T('بيانات محاكاة','Demo data'):(S.conn==='ok'?T('مباشر · ','Live · ')+fT(S.lastSync):(S.conn==='err'?T('غير متصل','Disconnected'):T('جارٍ الاتصال…','Connecting…')));b.title=S.connMsg||''}
+ cuvFill();$('.t',b).textContent=S.source==='demo'?T('بيانات محاكاة','Demo data'):(S.conn==='ok'?T('مباشر · ','Live · ')+fT(S.lastSync):(S.conn==='err'?T('غير متصل','Disconnected'):T('جارٍ الاتصال…','Connecting…')));b.title=S.connMsg||''}
 
 /* ---------- Charts ---------- */
 function donut(segs,center,sub){var tot=segs.reduce(function(a,s){return a+s.v},0)||1,R0=52,C=2*Math.PI*R0,off=0;
@@ -2316,6 +2352,8 @@ $('#gres').addEventListener('click',function(){$('#gres').classList.remove('on')
 $('#bell').addEventListener('click',function(){var d=$('#dd'),on=!d.classList.contains('on');d.classList.toggle('on',on);this.setAttribute('aria-expanded',on);if(on){var l=events.filter(function(e){return !e.ack&&e.sev!=='info'}).slice(0,10);
  d.innerHTML='<div class="hd">'+T('الإشعارات','Notifications')+'<button class="btn sm" type="button" id="ddAll">'+T('تعليم الكل كمقروء','Mark all read')+'</button></div>'+(l.length?l.map(function(e){var u=byId[e.unit];return '<div class="li" data-ev="'+e.id+'"><span class="chip sv-'+e.sev+'">'+evName(e.type)+'</span><div style="flex:1;min-width:0"><b>'+esc(u?u.name:'')+'</b><div class="small muted">'+evText(e)+' · '+ago(e.t)+'</div></div></div>'}).join(''):'<div class="empty">'+T('لا توجد إشعارات جديدة','No new notifications')+'</div>')+'<div style="padding:8px"><button class="btn sm" type="button" data-go="alerts" style="width:100%;justify-content:center">'+T('كل التنبيهات','All alerts')+'</button></div>';
  $('#ddAll').onclick=function(ev){ev.stopPropagation();events.forEach(function(x){x.ack=true});badges();d.classList.remove('on')}}});
+$('#cuvSel').addEventListener('change',function(){var v=this.value;ss('dtp-cust',v===''?null:v);CUV.key='';dropLive();cuvFill();liveRefresh();
+ if(S.view==='support'||S.view==='onboard')render(S.view,true);toast(v===''?T('تُعرض كل المركبات','Every vehicle is shown'):T('العرض الآن: ','Showing now: ')+cuvName(v==='none'?'none':+v))});
 $('#miniBtn').addEventListener('click',function(){$('#app').classList.toggle('mini');setTimeout(function(){Object.keys(maps).forEach(function(k){maps[k].invalidateSize()})},80)});
 $('#fsBtn').addEventListener('click',function(){try{if(!document.fullscreenElement)document.documentElement.requestFullscreen();else document.exitFullscreen()}catch(e){}});
 $('#themeBtn').addEventListener('click',function(){setTheme(THEMES[(THEMES.indexOf(S.theme)+1)%THEMES.length])});
@@ -2990,7 +3028,7 @@ function rOnboard(full){var el=$('#v-onboard');
   '<div class="card" style="margin-top:16px"><h3>'+T('قائمة فحص الفني','Installer checklist')+'</h3><ul>'+OBCHECK.map(function(c){return '<li>'+T(c[0],c[1])+'</li>'}).join('')+'</ul></div>';return}
  var c=obLoad(full),gate=srvGate(c);if(gate||!c.data){el.innerHTML=gate;return}
  var ed=c.data,today=new Date().toISOString().slice(0,10),made=null;
- var log=function(){var l=(ed.installs||[]).slice(0,10);if(!ed.installs)return '<div class="note">'+T('تعذر قراءة سجل التركيبات من بيانات الشركة.','The install log could not be read from the company data.')+'</div>';
+ var log=function(){var l=cuvRecs(ed.installs||[],'device').slice(0,10);if(!ed.installs)return '<div class="note">'+T('تعذر قراءة سجل التركيبات من بيانات الشركة.','The install log could not be read from the company data.')+'</div>';
   return l.length?'<div class="tw"><table><thead><tr><th>'+T('التاريخ','Date')+'</th><th>'+T('الوحدة','Unit')+'</th><th>'+T('الفحص','Checklist')+'</th><th>'+T('الصور','Photos')+'</th><th>'+T('الفني','Installer')+'</th></tr></thead><tbody>'+
    l.map(function(x){return '<tr><td>'+esc(String(x.date||'').slice(0,10))+'</td><td>'+esc(x.name||'')+'</td><td>'+num(x.done)+'/'+OBCHECK.length+'</td><td>'+num(x.photos)+'</td><td>'+esc(x.installer||'—')+'</td></tr>'}).join('')+'</tbody></table></div>':'<p class="small muted">'+T('لا توجد تركيبات مسجلة.','No installs recorded.')+'</p>'};
  el.innerHTML='<div class="grid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px">'+
@@ -3156,7 +3194,7 @@ function rSupport(full){var demo=S.source==='demo',live=!demo,adm=tkAdmin();
  if(live&&S.via!=='session'){$('#v-support').innerHTML=srvGate({});return}
  if(adm)tkUsers();
  if(live&&(full||TK.gen!==GEN)&&!(TK.loading&&TK.gen===GEN))tkLoad(false);
- var L=demo?(arr(ls(MK('dtp-tickets')))||[]).slice().reverse():TK.list,f=$('#tkF'),keep=f&&!full?new FormData(f):null;
+ var L=demo?(arr(ls(MK('dtp-tickets')))||[]).slice().reverse():cuvRecs(TK.list,'user'),f=$('#tkF'),keep=f&&!full?new FormData(f):null;
  var h='<div class="grid" style="gap:16px"><div class="card"><h3>'+T('تذكرة دعم جديدة','New support ticket')+(demo?'<small>'+T('وضع المحاكاة: تُحفظ في هذا المتصفح فقط ولا تصل لفريق الدعم','Simulation: kept in this browser only, not sent to the support team')+'</small>':'')+'</h3><form id="tkF" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px">'+
   (adm?'<label class="f" style="grid-column:1/-1">'+T('العميل','Customer')+'<select name="cu" id="tkCu"><option value="">'+esc(T('حسابي أنا','My own account'))+'</option>'+(TKU.list||[]).map(function(u){return '<option value="'+esc(u.id)+'">'+esc(u.name||u.email||('#'+u.id))+'</option>'}).join('')+'</select>'+(TKU.loading?'<small class="muted">'+T('جارٍ تحميل العملاء…','Loading customers…')+'</small>':'<small class="muted">'+T('التذكرة تُحفظ في حساب العميل وشركته، ويراها هو وفريق الدعم.','The ticket is kept under the customer\'s account and company, and both they and the support team see it.')+'</small>')+'</label>':'')+
   '<label class="f">'+T('الاسم','Name')+'<input type="text" name="name" required maxlength="120" value="'+esc(S.user&&S.user.name||'')+'"></label><label class="f">'+T('الجوال','Phone')+'<input type="text" name="phone" maxlength="60" dir="ltr"></label>'+
