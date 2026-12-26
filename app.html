@@ -2081,6 +2081,66 @@ function rCam(){
  if($('#cWo'))$('#cWo').onclick=function(){wos.push({id:nextWo(),unit:e.unit,title:T('متابعة سائق: ','Driver follow-up: ')+T(e.ar,e.en),pr:e.sev==='crit'?'high':'med',status:'open',created:Date.now(),cost:0});ls(WOK(),wos);toast(T('تم إنشاء أمر متابعة في الصيانة','Follow-up created in Maintenance'),'ok')};
 }
 
+/* ---------- Company settings and server backup (old settings screen), for a signed-in account ---------- */
+// The same company store values as the old screen: the invoice seller's details, the GPS server and SIM APN the setup
+// text uses, daily work hours and the low-voltage limit. Only a system administrator reads and saves them (the server
+// keeps them for administrators only). The backup holds what this account can see on the server; restoring one only
+// adds missing records and never overwrites, and only an administrator may restore, as before.
+var SETF=[['sellerName','اسم المنشأة (للفواتير)','Business name (for invoices)',160],['vatNo','الرقم الضريبي (15 رقم)','VAT number (15 digits)',15],['crNo','السجل التجاري','Commercial registration',30],
+ ['gpsHost','عنوان خادم GPS (للأجهزة)','GPS server address (for devices)',200],['apn','APN الشريحة','SIM APN',100]];
+var SETBK=['workOrders','tickets','invoices','installs','inspections','leads','loads','calibrations'];
+function setCheck(v){var e=[];if(v.vatNo&&!/^\d{15}$/.test(v.vatNo))e.push(T('الرقم الضريبي 15 رقم','The VAT number is 15 digits'));
+ if(/^\w+:\/\//.test(v.gpsHost)||/[\s\/]/.test(v.gpsHost))e.push(T('عنوان الخادم اسم أو رقم فقط، بدون http:// أو /','The server address is a name or IP only, without http:// or /'));
+ if(!(v.workHours>=1&&v.workHours<=24))e.push(T('ساعات العمل من 1 إلى 24','Work hours are 1 to 24'));if(!(v.lowVoltage>=5&&v.lowVoltage<=30))e.push(T('حد الجهد من 5 إلى 30 فولت','The voltage limit is 5 to 30 V'));return e}
+function stGet(q){return fetch('api/store'+(q||''),{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}}).then(function(r){return r.json().catch(function(){return {}}).then(function(j){
+ if(!r.ok)throw new Error(r.status===401?T('انتهت جلسة الدخول. سجّل الدخول مرة أخرى من الإعدادات','Your session has ended. Sign in again in Settings'):r.status===503?T('قاعدة بيانات الشركات غير مُعدّة على الخادم بعد.','The company database is not set up on the server yet.'):j.error?String(j.error).slice(0,160):T('تعذّر التحميل','Could not load')+' ('+r.status+')');return j})})}
+function addPhone(){var g=$('#v-settings .grid');if(!g)return;var d=document.createElement('div');d.className='card';
+ d.innerHTML='<h3>'+T('التطبيق على الجوال','On your phone')+'</h3><p class="small muted">'+T('افتح المنصة من متصفح الجوال، ثم اختر "إضافة إلى الشاشة الرئيسية" لتثبيتها كتطبيق.','Open the platform in your phone\'s browser, then choose "Add to Home Screen" to install it as an app.')+'</p>';g.appendChild(d)}
+function addServer(){var g=$('#v-settings .grid');if(!g||S.source!=='live'||S.via!=='session')return;var adm=!!(S.user&&S.user.admin),gen=GEN;
+ if(adm){var c=document.createElement('div');c.className='card';c.id='setCo';c.innerHTML='<h3>'+T('إعدادات الشركة والخادم','Company and server settings')+'</h3><div class="empty">'+T('جارٍ التحميل…','Loading…')+'</div>';g.appendChild(c);
+  stGet('?days=1').then(function(j){if(gen!==GEN||!$('#setCo'))return;var v=j.settings||{};
+   c.innerHTML='<h3>'+T('إعدادات الشركة والخادم','Company and server settings')+'</h3><form id="setF"><div class="fgrid">'+SETF.map(function(f){return '<label class="f">'+T(f[1],f[2])+'<input type="text" name="'+f[0]+'" maxlength="'+f[3]+'"'+(f[0]==='sellerName'||f[0]==='crNo'?'':' dir="ltr"')+' value="'+esc(v[f[0]]==null?'':String(v[f[0]]))+'"'+(f[0]==='gpsHost'?' placeholder="gps.example.com"':f[0]==='apn'?' placeholder="'+esc(T('من مشغّل الشبكة','From the network operator'))+'"':'')+'></label>'}).join('')+
+    '<label class="f">'+T('ساعات العمل اليومية (للاستغلال)','Daily work hours (for utilization)')+'<input type="number" name="workHours" min="1" max="24" step="1" value="'+esc(String(v.workHours==null?10:v.workHours))+'"></label>'+
+    '<label class="f">'+T('حد الجهد المنخفض (فولت)','Low voltage limit (V)')+'<input type="number" name="lowVoltage" min="5" max="30" step="0.1" value="'+esc(String(v.lowVoltage==null?11.5:v.lowVoltage))+'"></label></div>'+
+    '<p class="small muted">'+T('عنوان الخادم والـ APN يظهران في رسائل إعداد الأجهزة. حفظهما هنا لا يغيّر أي جهاز ولا إعدادات Traccar.','The server address and APN appear in the device setup text. Saving them here changes no device and no Traccar setting.')+'</p>'+
+    '<div class="small" id="setErr" style="color:var(--crit);margin:6px 0" aria-live="polite"></div><button class="btn p" type="submit" id="setSave">'+T('حفظ','Save')+'</button></form>';
+   $('#setF').onsubmit=function(e){e.preventDefault();var fd=new FormData(this),r={},b=$('#setSave');SETF.forEach(function(f){r[f[0]]=String(fd.get(f[0])||'').trim()});r.vatNo=r.vatNo.replace(/\s/g,'');r.workHours=+fd.get('workHours');r.lowVoltage=+fd.get('lowVoltage');
+    var er=setCheck(r);$('#setErr').textContent=er.join(' · ');if(er.length)return;b.disabled=true;
+    stPost([{c:'settings',r:r}]).then(function(){if(gen!==GEN)return;b.disabled=false;SRV.onboard=null;SRV.devedit=null;toast(T('تم الحفظ','Saved'),'ok')},function(err){b.disabled=false;$('#setErr').textContent=err.message})}},
+   function(err){if(gen===GEN&&$('#setCo'))c.innerHTML='<h3>'+T('إعدادات الشركة والخادم','Company and server settings')+'</h3><div class="note">'+esc(err.message)+'</div>'})}
+ var d=document.createElement('div');d.className='card';d.id='setBk';
+ d.innerHTML='<h3>'+T('نسخة احتياطية من الخادم','Server backup')+'</h3><p class="small muted" style="margin-bottom:10px">'+T('أوامر العمل والفحوصات والتركيبات والتذاكر والفواتير والحمولات والمعايرات المحفوظة على الخادم، كما يراها حسابك.','Work orders, inspections, installs, tickets, invoices, loads and calibrations kept on the server, as your account sees them.')+
+  (adm?' '+T('الاستعادة تضيف السجلات الناقصة فقط ولا تغيّر الموجود.','Restoring only adds missing records and never changes existing ones.'):'')+'</p><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" type="button" id="setDl">'+T('تنزيل نسخة احتياطية','Download a backup')+'</button>'+
+  (adm?'<label class="btn" style="cursor:pointer">'+T('استعادة نسخة','Restore a backup')+'<input type="file" id="setUp" accept=".json" hidden></label>':'')+'</div><div class="small" id="setBkMsg" style="margin-top:8px" aria-live="polite"></div>';
+ g.appendChild(d);var msg=$('#setBkMsg');
+ // Records the old platform kept in this browser before the server store existed: an administrator moves them, as before
+ var old=null;if(adm){try{old=JSON.parse(localStorage.getItem('bsr_data_v1'))}catch(e){old=null}}
+ var oldN=old&&typeof old==='object'?['workOrders','inspections','installs','tickets','invoices','leads'].reduce(function(n,k){return n+(Array.isArray(old[k])?old[k].length:0)},0):0;
+ if(oldN){var p=document.createElement('p');p.className='note';p.style.marginTop='10px';p.innerHTML=T('يوجد ','There are ')+num(oldN)+T(' سجل قديم في هذا المتصفح من المنصة القديمة لم يُنقل للخادم بعد. ',' old records in this browser from the old platform, not moved to the server yet. ')+'<button class="btn sm" type="button" id="setMig">'+T('نقلها للخادم','Move them to the server')+'</button>';d.appendChild(p);
+  $('#setMig').onclick=function(){var b=this;confirmBox(T('نقل السجلات القديمة','Move the old records'),T('نقل ','Move ')+num(oldN)+T(' سجل من هذا المتصفح إلى الخادم؟ تأكد أنها بيانات حقيقية وليست من الوضع التجريبي. الموجود على الخادم لا يتغيّر.',' records from this browser to the server? Make sure it is real data, not from the demo mode. What is on the server stays as it is.'),T('نقل','Move'),function(){b.disabled=true;
+   fetch('api/store',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({op:'import',data:old})})
+    .then(function(r){return r.json().catch(function(){return {}}).then(function(j){if(!r.ok)throw new Error(j.error?String(j.error).slice(0,160):T('لم يتم النقل','Not moved')+' ('+r.status+')');return j})})
+    .then(function(j){try{localStorage.setItem('bsr_data_v1_moved',JSON.stringify(old));localStorage.removeItem('bsr_data_v1')}catch(e){} // the old copy stays under another name, as in the old screen
+     msg.style.color='var(--mv)';msg.textContent=T('أُضيف ','Added ')+num(j.added||0)+T('، موجود مسبقًا ',', already there ')+num(j.skipped||0)+(j.invalid?T('، غير صالح ',', invalid ')+num(j.invalid):'');p.remove();SRV.onboard=null;SRV.devedit=null;TK.gen=-1},
+     function(err){b.disabled=false;msg.style.color='var(--crit)';msg.textContent=T('لم يتم النقل: ','Not moved: ')+err.message})})}}
+ $('#setDl').onclick=function(){var b=this;b.disabled=true;msg.style.color='';msg.textContent=T('جارٍ تحميل كل السجلات…','Loading every record…');
+  stGet('?days=1').then(function(j){var out={app:'baseera',from:'server',t:new Date().toISOString(),settings:j.settings||null,plans:j.plans||null,customerPlans:j.customerPlans||null};
+   var page=function(c,before,acc,n){if(n>200)throw new Error(T('النسخة لم تكتمل: سجلات كثيرة جدًا','The backup is incomplete: too many records'));return stGet('?c='+c+(before?'&before='+encodeURIComponent(before):'')).then(function(x){acc=acc.concat(x.records||[]);return x.more&&x.next?page(c,x.next,acc,n+1):acc})};
+   return SETBK.reduce(function(p,c){return p.then(function(){return page(c,null,[],0).then(function(l){out[c]=l})})},Promise.resolve()).then(function(){return out})})
+  .then(function(out){if(gen!==GEN)return;var s=JSON.stringify(out,null,1),bl=new Blob([s],{type:'application/json'}),u=URL.createObjectURL(bl),a=document.createElement('a');a.href=u;a.download='baseera-server-backup-'+ymd(Date.now())+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},1500);
+   b.disabled=false;msg.textContent=T('تم تنزيل النسخة: ','Backup downloaded: ')+SETBK.reduce(function(n,c){return n+out[c].length},0)+T(' سجل',' records')},
+   function(err){b.disabled=false;msg.style.color='var(--crit)';msg.textContent=err.message})};
+ var up=$('#setUp');if(up)up.onchange=function(){var f=this.files[0],inp=this;if(!f)return;msg.style.color='';
+  if(f.size>20e6){msg.style.color='var(--crit)';msg.textContent=T('الملف كبير جدًا','File too large');inp.value='';return}
+  f.text().then(function(t){var o;try{o=JSON.parse(t)}catch(e){throw new Error(T('ملف غير صالح','Invalid file'))}if(!o||typeof o!=='object'||!SETBK.some(function(k){return Array.isArray(o[k])}))throw new Error(T('ملف غير صالح','Invalid file'));
+   var n=SETBK.reduce(function(s,k){return s+(Array.isArray(o[k])?o[k].length:0)},0);
+   confirmBox(T('استعادة نسخة على الخادم','Restore a backup on the server'),T('ستُضاف السجلات الناقصة من النسخة (','Missing records from the backup (')+n+T(' سجل) إلى الخادم، ولن يتغيّر الموجود. تأكد أنها بيانات حقيقية وليست من وضع المحاكاة.',' records) will be added to the server, and existing ones stay as they are. Make sure it is real data, not from the simulation.'),T('استعادة','Restore'),function(){
+    msg.textContent=T('جارٍ الاستعادة…','Restoring…');fetch('api/store',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({op:'import',data:o})})
+     .then(function(r){return r.json().catch(function(){return {}}).then(function(j){if(!r.ok)throw new Error(j.error?String(j.error).slice(0,160):T('تعذرت الاستعادة','Could not restore')+' ('+r.status+')');return j})})
+     .then(function(j){if(gen!==GEN)return;msg.style.color='var(--mv)';msg.textContent=T('أُضيف ','Added ')+num(j.added||0)+T('، موجود مسبقًا ',', already there ')+num(j.skipped||0)+(j.invalid?T('، غير صالح ',', invalid ')+num(j.invalid):'');SRV.onboard=null;SRV.devedit=null;TK.gen=-1},
+      function(err){msg.style.color='var(--crit)';msg.textContent=err.message})})})
+  .catch(function(err){msg.style.color='var(--crit)';msg.textContent=err.message}).then(function(){inp.value=''})}}
+
 /* ---------- Backup / restore ---------- */
 var BKEYS=['dtp-set','dtp-rules','dtp-geo','dtp-plans','dtp-wo','dtp-svc','dtp-assets','dtp-insp','dtp-fx'];
 function addBackup(){var g=$('#v-settings .grid');if(!g)return;var d=document.createElement('div');d.className='card';
@@ -2202,7 +2262,7 @@ function rSettings(){
  h+='<div class="card"><h3>'+T('المستخدمون والصلاحيات','Users & roles')+'<small>'+T('نموذج — يتطلب خادم مصادقة','Preview — requires an auth backend')+'</small></h3><div class="tw"><table><thead><tr><th>'+T('الدور','Role')+'</th><th>'+T('الخريطة','Map')+'</th><th>'+T('التقارير','Reports')+'</th><th>'+T('الصيانة','Maint.')+'</th><th>'+T('الأوامر','Commands')+'</th><th>'+T('الإعدادات','Settings')+'</th></tr></thead><tbody>'+
  [[T('مدير النظام','Administrator'),1,1,1,1,1],[T('مشرف التشغيل','Dispatcher'),1,1,0,1,0],[T('مسؤول الصيانة','Maintenance'),1,1,1,0,0],[T('عميل (عرض فقط)','Customer (view)'),1,1,0,0,0]].map(function(r){return '<tr><td><b>'+r[0]+'</b></td>'+r.slice(1).map(function(v){return '<td>'+(v?'<span style="color:var(--mv)">✓</span>':'<span class="muted">—</span>')+'</td>'}).join('')+'</tr>'}).join('')+'</tbody></table></div></div>';
  h+='<div class="card"><h3>'+T('حول المنصة','About')+'</h3><div class="small" style="line-height:2">'+T('منصة بصيرة · الإصدار 5.0','Baseera Platform · v5.0')+'<br>'+T('الخرائط: OpenStreetMap، CARTO، Esri','Maps: OpenStreetMap, CARTO, Esri')+'<br>'+T('محرك الخرائط: Leaflet 1.9.4','Map engine: Leaflet 1.9.4')+'<br>'+T('أجهزة التتبع المدعومة عبر Traccar','GPS trackers supported through Traccar')+'</div></div></div>';
- $('#v-settings').innerHTML=h;addBackup();
+ $('#v-settings').innerHTML=h;addBackup();addServer();addPhone();
  $('#sLang').value=S.lang;$('#sTheme').value=S.theme;$('#sLayer').value=S.layer;var ss2=$('#sSim');if(ss2)ss2.value=String(S.simx);
  $$('[data-src]').forEach(function(b){b.onclick=function(){setSource(b.dataset.src)}});
  $('#sLang').onchange=function(){setLang(this.value)};$('#sTheme').onchange=function(){setTheme(this.value)};$('#sLayer').onchange=function(){S.layer=this.value;saveSet()};
