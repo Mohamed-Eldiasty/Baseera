@@ -418,6 +418,32 @@ test('one customer view: an administrator signed in narrows the vehicles and rec
   assert.match(doc, /customer picker/);
 });
 
+test('geofences: read from and saved in Traccar for a signed-in account, as the old screen; the browser list for the key alone', () => {
+  const r0 = app.indexOf('var GTR='), r = app.slice(r0, app.indexOf('function initGeo(', r0));
+  assert.ok(r0 > 0);
+  assert.match(r, /function geoLive\(\)\{return S\.source==='live'&&S\.via==='session'\}/);
+  assert.match(r, /trJson\('\/geofences'\)/);
+  assert.match(r, /trJson\('\/geofences',\{method:'POST',body:gtrBody\(g,null\)\}\)/);
+  assert.match(r, /trJson\('\/permissions',\{method:'POST',body:\{deviceId:id,geofenceId:tid\}\}\)/);
+  assert.match(r, /u\.devId!=null&&cuvHas\(u\.devId\)/, 'only the vehicles in view, by their Traccar id');
+  assert.match(app, /trJson\('\/geofences\/'\+z\.tid,\{method:'DELETE'\}\)/);
+  assert.match(app, /trJson\('\/geofences\/'\+g\.tid,\{method:'PUT',body:gtrBody\(g,g\.raw\)\}\)/);
+  assert.match(app, /S\.lastSync=Date\.now\(\);gtrSync\(\);geoCheck\(\);/, 'entry and exit checks run on the Traccar list');
+  assert.match(app, /SAMPLE_IN_LIVE\[S\.view\]&&!\(S\.view==='geo'&&geoLive\(\)\)/, 'the sample notice stays for the browser list only');
+  // Traccar's text form both ways: latitude first, ring closed, the closing point dropped when read
+  const ctx = { okGeo: g => g.kind === 'c' ? isFinite(g.lat) && isFinite(g.lon) && isFinite(g.r) : Array.isArray(g.pts) && g.pts.length > 2 };
+  vm.createContext(ctx);
+  vm.runInContext(r.slice(r.indexOf('function gtrParse('), r.indexOf('function gtrLocal(')), ctx);
+  assert.equal(vm.runInContext("gtrWkt({kind:'c',lat:24.7,lon:46.6,r:900.4})", ctx), 'CIRCLE (24.700000 46.600000, 900)');
+  assert.equal(vm.runInContext("gtrWkt({kind:'p',pts:[[1,2],[3,4],[5,6]]})", ctx), 'POLYGON((1.000000 2.000000, 3.000000 4.000000, 5.000000 6.000000, 1.000000 2.000000))');
+  assert.equal(vm.runInContext("JSON.stringify(gtrParse({id:7,name:'A',area:'POLYGON((1 2, 3 4, 5 6, 1 2))'}).pts)", ctx), '[[1,2],[3,4],[5,6]]');
+  assert.equal(vm.runInContext("gtrParse({id:8,name:'B',area:'CIRCLE (24.7 46.6, 900)',attributes:{alertExit:false}}).aout", ctx), false);
+  assert.equal(vm.runInContext("gtrParse({id:9,name:'C',area:'LINESTRING (1 2, 3 4)'})", ctx), null, 'another shape is not drawn');
+  // Moving the browser list asks first and keeps whatever did not save
+  assert.match(app, /if\(t\.id==='gMove'&&GTR\.on&&!GTR\.busy\)\{var lst=gtrLocal\(\);if\(lst\.length\)confirmBox\(/);
+  assert.match(app, /ls\('dtp-geo',left\)/);
+});
+
 test('maintenance: work orders, inspections, Traccar plans and reliability for a signed-in account, as the old screen', () => {
   const r0 = app.indexOf('var MTL='), r = app.slice(r0, app.indexOf('function rMaint(full){', r0));
   assert.ok(r0 > 0);
@@ -496,7 +522,7 @@ test('old links: every screen the migration map marks Moved opens in the unified
   const moved = [...doc.matchAll(/^\| [^|]*\(`(\w+)`\) \| [^|]* \| Moved \|/gm)].map(m => m[1]).sort();
   const list = legacy.match(/const MOVED = \[([^\]]*)\]/)[1].match(/'(\w+)'/g).map(x => x.slice(1, -1)).sort();
   assert.equal(JSON.stringify(list), JSON.stringify(moved));
-  assert.equal(moved.length, 13);
+  assert.equal(moved.length, 14);
   assert.match(legacy, /if \(MOVED\.includes\(k\) && B\.modernLink\(k\)\) \{ location\.replace\(B\.modernLink\(k\)\); return; \}/, 'replace, so Back does not loop');
   const ctx = { B: {} }; vm.createContext(ctx); vm.runInContext(legacy.slice(legacy.indexOf('  const MODERN = {'), legacy.indexOf('  function modernNote(')), ctx);
   for (const k of moved) assert.ok(ctx.B.modernLink(k), k + ' has a place in the unified platform');
