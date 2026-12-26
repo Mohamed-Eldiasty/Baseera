@@ -988,7 +988,8 @@ html[dir="rtl"] .it.sel{box-shadow:inset -3px 0 0 var(--acc)}
         <div class="rpv">
           <div class="rpbar">
             <label class="f"><span class="ar">المركبة</span><span class="en">Unit</span><select id="rpU"></select></label>
-            <label class="f"><span class="ar">التاريخ</span><span class="en">Date</span><input type="date" id="rpD"></label>
+            <label class="f"><span class="ar">من</span><span class="en">From</span><input type="date" id="rpD"></label>
+            <label class="f"><span class="ar">إلى</span><span class="en">To</span><input type="date" id="rpD2"></label>
             <button class="btn p" type="button" id="rpLoad"><svg class="i" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg><span class="ar">تحميل المسار</span><span class="en">Load track</span></button>
             <span class="muted small" id="rpMsg" aria-live="polite"></span>
           </div>
@@ -1435,7 +1436,7 @@ function fromVehicle(v){
 // [time, lat, lon, speedKmh, course, ignition], only fixes the device marked valid; returned in the replay's own shape.
 function vehRoute(id,from,to){var g=GEN;return fetch(VEH+'?id='+encodeURIComponent(id)+'&from='+encodeURIComponent(new Date(from).toISOString())+'&to='+encodeURIComponent(new Date(to).toISOString()),{credentials:'same-origin',cache:'no-store'}).then(function(r){
  return r.json().catch(function(){return {}}).then(function(j){if(g!==GEN)throw new Error(T('تغير الحساب','The account changed'));if(r.status===401)throw new Error(T('انتهت جلسة الدخول. سجّل الدخول مرة أخرى من الإعدادات','Your session has ended. Sign in again in Settings'));if(!r.ok)throw new Error(j.error?String(j.error):T('تعذر تحميل المسار','Could not load the route')+' ('+r.status+')');
-  return (j.points||[]).map(function(x){return {t:Date.parse(x[0]),lat:x[1],lon:x[2],spd:x[3]||0,ign:x[5]}})})})}
+  var a=(j.points||[]).map(function(x){return {t:Date.parse(x[0]),lat:x[1],lon:x[2],spd:x[3]||0,ign:x[5]}});if(j.thinned)a.thin={total:j.total,count:j.count};return a})})}
 function liveDone(list){mergeLive(list);S.conn='ok';S.connMsg='';S.lastSync=Date.now();gtrSync();geoCheck();refreshAll()}
 function liveRefresh(){
  if(S.source!=='live')return Promise.resolve();
@@ -1692,7 +1693,7 @@ function rDrawer(){var d=$('#drawer');var u=byId[S.sel];d.parentNode.classList.t
  (isDemo?'<div class="small muted" style="margin-top:8px">'+T('الأوامر في النسخة التجريبية محاكاة فقط.','Commands in demo mode are simulated only.')+'</div>':'<div class="small muted" style="margin-top:8px">'+T('الأوامر عن بعد معطلة في الوضع المباشر حتى إضافة صلاحيات وتوثيق آمن.','Remote commands are disabled in live mode until secure authorization is added.')+'</div>')+'</div>';
  $('#dClose').onclick=function(){S.sel=null;S.follow=false;rDrawer();rList();updMarkers()};
  $('#dFollow').onclick=function(){S.follow=!S.follow;rDrawer();updMarkers()};
- $('#dReplay').onclick=function(){rpSel=u.id;go('replay');$('#rpU').value=u.id;$('#rpD').value=ymd(Date.now());rpLoad()};
+ $('#dReplay').onclick=function(){rpSel=u.id;go('replay');$('#rpU').value=u.id;$('#rpD').value=$('#rpD2').value=ymd(Date.now());rpLoad()};
  $('#dRep').onclick=function(){repPreset={type:'summary',unit:u.id};go('reports')};
  $('#dCopy').onclick=function(){if(u.lat==null)return;copyText('https://maps.google.com/?q='+u.lat.toFixed(6)+','+u.lon.toFixed(6))};
  $('#dCut').onclick=function(){if(S.source!=='demo')return;if(u.cut){u.cut=false;addEv(u,'cmd',{txt:T('إعادة تشغيل المحرك','Engine restored')},true);toast(T('تم إرسال أمر إعادة التشغيل','Restore command sent'),'ok');rDrawer();return}
@@ -1703,12 +1704,16 @@ function copyText(t){var done=function(){toast(T('تم النسخ','Copied')+': 
 function fallbackCopy(t,done){var a=document.createElement('textarea');a.value=t;a.style.position='absolute';a.style.opacity='0';document.body.appendChild(a);a.select();try{document.execCommand('copy');done()}catch(e){toast(t,'info')}a.remove()}
 
 /* ---------- Replay ---------- */
-var rp={pts:[],i:0,timer:null,layer:null,mk:null},rpSel=null;
+var rp={pts:[],i:0,timer:null,layer:null,mk:null},rpSel=null,rpDL=null;
 function initReplay(){if(maps.replay||!HASL)return;maps.replay=newMap('mapReplay');rp.layer=L.layerGroup().addTo(maps.replay);
- $('#rpD').value=ymd(Date.now());$('#rpD').max=ymd(Date.now());
+ $('#rpD').value=$('#rpD2').value=ymd(Date.now());$('#rpD').max=$('#rpD2').max=ymd(Date.now());
  $('#rpLoad').onclick=rpLoad;$('#rpPlay').onclick=function(){rp.timer?rpStop():rpPlay()};
  $('#rpRange').addEventListener('input',function(){rp.i=clamp(this.value,0,Math.max(0,rp.pts.length-1))|0;rpDraw()});rpBtn();}
-function rpUnits(){var s=$('#rpU');var cur=s.value||rpSel||(units[0]&&units[0].id);s.innerHTML=sortUnits(units.slice()).map(function(u){return '<option value="'+u.id+'">'+esc(u.name)+'</option>'}).join('');if(cur&&byId[cur])s.value=cur;if(!rp.pts.length)$('#rpSide').innerHTML='<div class="empty">'+T('اختر مركبة وتاريخًا ثم اضغط تحميل المسار','Pick a unit and date, then load the track')+'</div>';rpBtn()}
+/* An old route history link (platform.html#history?d=ID) leaves the Traccar id in this tab's session storage; the vehicle's
+   route for today loads once the vehicle is in the list. */
+function rpLink(){try{var d=sessionStorage.getItem('bsr_replay');if(d!=null){sessionStorage.removeItem('bsr_replay');if(/^\d{1,10}$/.test(d))rpDL='L'+d}}catch(e){}}
+function rpUnits(){rpLink();var s=$('#rpU');var cur=s.value||rpSel||(units[0]&&units[0].id);if(rpDL&&byId[rpDL])cur=rpDL;s.innerHTML=sortUnits(units.slice()).map(function(u){return '<option value="'+u.id+'">'+esc(u.name)+'</option>'}).join('');if(cur&&byId[cur])s.value=cur;
+ if(rpDL&&byId[rpDL]){rpDL=null;rpSel=cur;if($('#rpD')){$('#rpD').value=$('#rpD2').value=ymd(Date.now());setTimeout(rpLoad,0)}}if(!rp.pts.length)$('#rpSide').innerHTML='<div class="empty">'+T('اختر مركبة وتاريخًا ثم اضغط تحميل المسار','Pick a unit and date, then load the track')+'</div>';rpBtn()}
 function rpBtn(){var e=$('#rpPlayT');if(e)e.innerHTML=rp.timer?ic('pause')+' '+T('إيقاف مؤقت','Pause'):ic('play')+' '+T('تشغيل','Play')}
 function genTrack(u,dstr){if(!u.rk||!ROUTES[u.rk])return [];var r=rng(hash(u.id+dstr)),ty=TYPES[u.type]||TYPES.device,route=ROUTES[u.rk],t=dayStart(dstr)+6*3600000+Math.floor(r()*3600000),end=dayStart(dstr)+19*3600000,pts=[],d=r()*route.len,dir=1,mode='drive',left=1800,spd=0,tgt=pickTgt(u,r),now=Date.now();
  if(u.dead)end=Math.min(end,u.last);
@@ -1718,11 +1723,18 @@ function genTrack(u,dstr){if(!u.rk||!ROUTES[u.rk])return [];var r=rng(hash(u.id+
   var dist=spd*30/3600;if(route.loop)d=(d+dist)%route.len;else{d+=dir*dist;if(d>route.len){d=2*route.len-d;dir=-1}if(d<0){d=-d;dir=1}}
   var p=posAt(route,d);pts.push({t:t,lat:p[0],lon:p[1],spd:Math.round(spd),ign:mode!=='stop'});t+=30000}
  return pts}
-function rpLoad(){rpStop();var u=byId[$('#rpU').value],ds=$('#rpD').value,msg=$('#rpMsg');if(!u||!ds){msg.textContent=T('اختر مركبة وتاريخًا','Choose a unit and a date');return}
- if(dayStart(ds)>Date.now()){msg.textContent=T('لا يمكن اختيار تاريخ مستقبلي','Future dates are not allowed');return}
- msg.textContent=T('جارٍ التحميل…','Loading…');
- var p=S.source==='demo'?Promise.resolve(genTrack(u,ds)):S.via==='session'?vehRoute(u.devId,dayStart(ds),dayStart(ds)+86400000):api({action:'route',deviceId:u.devId,from:new Date(dayStart(ds)).toISOString(),to:new Date(dayStart(ds)+86400000).toISOString()}).then(function(j){return (j.points||[]).map(function(x){return {t:Date.parse(x.time),lat:x.lat,lon:x.lon,spd:x.speedKmh||0,ign:x.ignition}})});
- p.then(function(pts){rp.pts=pts.filter(function(x){return x.lat!=null&&isFinite(x.t)});rp.i=0;rp.unit=u;msg.textContent=rp.pts.length?num(rp.pts.length)+T(' نقطة',' points'):T('لا توجد بيانات لهذا اليوم','No data for this day');rpBuild()}).catch(function(e){msg.textContent=e.message;rp.pts=[];rpBuild()})}
+function rpLoad(){rpStop();var u=byId[$('#rpU').value],ds=$('#rpD').value,ds2=$('#rpD2')&&$('#rpD2').value||ds,msg=$('#rpMsg');if(!u||!ds){msg.textContent=T('اختر مركبة وتاريخًا','Choose a unit and a date');return}
+ if(dayStart(ds)>Date.now()||dayStart(ds2)>Date.now()){msg.textContent=T('لا يمكن اختيار تاريخ مستقبلي','Future dates are not allowed');return}
+ if(dayStart(ds2)<dayStart(ds)){msg.textContent=T('تاريخ النهاية قبل تاريخ البداية','The end date is before the start date');return}
+ // Seven days at most, as /api/vehicles allows (review finding 2: a busy week is already thinned to stay under Vercel's limit)
+ var nd=Math.round((dayStart(ds2)-dayStart(ds))/864e5)+1;if(nd>7){msg.textContent=T('الحد الأقصى 7 أيام','Seven days at most');return}
+ var from=dayStart(ds),to=Math.min(dayStart(ds2)+864e5,Date.now());
+ msg.textContent=T('جارٍ التحميل…','Loading…');var thin=null;
+ var p=S.source==='demo'?Promise.resolve([].concat.apply([],Array.apply(null,Array(nd)).map(function(_,k){return genTrack(u,ymd(from+k*864e5+43200000))})))
+  :S.via==='session'?vehRoute(u.devId,from,to).then(function(a){thin=a.thin||null;return a})
+  :api({action:'route',deviceId:u.devId,from:new Date(from).toISOString(),to:new Date(to).toISOString()}).then(function(j){if(j.thinned)thin={total:j.total,count:j.count};return (j.points||[]).map(function(x){return {t:Date.parse(x.time),lat:x.lat,lon:x.lon,spd:x.speedKmh||0,ign:x.ignition}})});
+ p.then(function(pts){rp.pts=pts.filter(function(x){return x.lat!=null&&isFinite(x.t)});rp.i=0;rp.unit=u;
+  msg.textContent=rp.pts.length?num(rp.pts.length)+T(' نقطة',' points')+(thin?T(' (المسار فيه ',' (the route has ')+num(thin.total)+T(' نقطة، معروض منها '," points, shown evenly: ")+num(thin.count)+T(' بالتساوي)',')'):''):nd>1?T('لا توجد بيانات في هذه الفترة','No data in this period'):T('لا توجد بيانات لهذا اليوم','No data for this day');rpBuild()}).catch(function(e){msg.textContent=e.message;rp.pts=[];rpBuild()})}
 function rpBuild(){var m=maps.replay;if(!m)return;m.invalidateSize();rp.layer.clearLayers();rp.mk=null;var P=rp.pts,u=rp.unit,lim=u?limitFor(u):999;
  $('#rpRange').max=Math.max(0,P.length-1);$('#rpRange').value=0;$('#rpRange').disabled=!P.length;$('#rpPlay').disabled=!P.length;
  if(!P.length){$('#rpSide').innerHTML='<div class="empty">'+T('لا توجد بيانات','No data')+'</div>';$('#rpInfo').textContent='—';return}
@@ -4035,7 +4047,7 @@ function rAccounts(full){var demo=S.source==='demo',c=demo?{data:acDemo()}:srvLo
 /* ---------- Overrides ---------- */
 var _render=render;
 render=function(v,full){switch(v){case 'trips':rTrips();break;case 'cold':rCold();break;case 'wasl':rWasl();break;case 'rental':rRental();break;case 'billing':rBilling(full);break;case 'integ':rInteg();break;case 'tco':rTco();break;case 'driverapp':rDriverApp();break;case 'insights':rInsights();break;case 'sims':rSims();break;case 'devices':rDevices(full);break;case 'ready':rReady(full);break;case 'audit':rAudit(full);break;case 'support':rSupport(full);break;case 'companies':rCompanies(full);break;case 'registry':rRegistry(full);break;case 'accounts':rAccounts(full);break;case 'customers':rCustomers(full);break;case 'onboard':rOnboard(full);break;default:_render(v,full)}};
-refreshAll=function(){badges();badgeSrc();var still=['ready','audit','support','companies','registry','accounts','customers','onboard','reports','settings','replay','insp','cam','equip','assets','analytics','wasl','rental','billing','integ','tco','driverapp','insights','cold'];if(still.indexOf(S.view)<0&&!(S.view==='maint'&&S.source==='live'&&(mlTab==='ins'||$('#modal').classList.contains('on'))))render(S.view,false);else if(S.view==='analytics'&&S.source==='live'&&$('#anSrv')&&AN2.uk!==atKey())rAnalytics();else if(S.view==='reports')repSync();else if(S.view==='equip'&&S.source==='live'&&$('#eqLive')&&EQ.k!==eqKey()&&!$('#modal').classList.contains('on')&&(!document.activeElement||document.activeElement.id!=='eT'))rEquip();else if(S.view==='assets'&&!$('#modal').classList.contains('on')&&document.activeElement&&document.activeElement.id!=='aQq'&&document.activeElement.tagName!=='SELECT')rAssets()};
+refreshAll=function(){badges();badgeSrc();var still=['ready','audit','support','companies','registry','accounts','customers','onboard','reports','settings','replay','insp','cam','equip','assets','analytics','wasl','rental','billing','integ','tco','driverapp','insights','cold'];if(still.indexOf(S.view)<0&&!(S.view==='maint'&&S.source==='live'&&(mlTab==='ins'||$('#modal').classList.contains('on'))))render(S.view,false);else if(S.view==='analytics'&&S.source==='live'&&$('#anSrv')&&AN2.uk!==atKey())rAnalytics();else if(S.view==='reports')repSync();else if(S.view==='replay'&&$('#rpU')&&($('#rpU').options.length!==units.length||rpDL&&byId[rpDL]))rpUnits();else if(S.view==='equip'&&S.source==='live'&&$('#eqLive')&&EQ.k!==eqKey()&&!$('#modal').classList.contains('on')&&(!document.activeElement||document.activeElement.id!=='eT'))rEquip();else if(S.view==='assets'&&!$('#modal').classList.contains('on')&&document.activeElement&&document.activeElement.id!=='aQq'&&document.activeElement.tagName!=='SELECT')rAssets()};
 var _tripsTick=0;
 document.addEventListener('click',function(e){var tr=e.target.closest('[data-trip]');if(tr&&TR){var t=TR.list.find(function(x){return x.id===tr.dataset.trip});if(t)tripModal(t);return}var wc=e.target.closest('[data-wchk]');if(wc&&byId[wc.dataset.wchk]){waslCheck(byId[wc.dataset.wchk])}});
 document.addEventListener('keydown',function(e){if(e.key==='Enter'){var c=e.target.closest&&e.target.closest('.kbcard[data-trip]');if(c)c.click()}});
