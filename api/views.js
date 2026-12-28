@@ -3,11 +3,13 @@
 //   /api/analytics  -> _view-analytics.js   (phase 6)
 //   /api/accounts   -> _view-accounts.js    (phase 7)
 //   /api/readiness  -> _view-readiness.js   (phase 8)
+//   /api/share      -> _view-share.js       (tracking links)
 import analytics from './_view-analytics.js';
 import accounts from './_view-accounts.js';
 import readiness from './_view-readiness.js';
+import share from './_view-share.js';
 
-const VIEWS = { analytics, accounts, readiness };
+const VIEWS = { analytics, accounts, readiness, share };
 
 export default async function handler(req, res) {
   const name = String(req.query?.view || (req.url || '').split('?')[0].split('/').pop());

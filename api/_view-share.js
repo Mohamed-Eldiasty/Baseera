@@ -1,0 +1,107 @@
+// Tracking links (item 5 of the comparison workbook): one vehicle, for 1 hour, 1 day or 3 days, shown to anyone with the link.
+//   POST {op:'create', deviceId, hours: 1|24|72}  [company admin]  -> { token, id, expiresAt }  the token is shown this once only
+//   GET                                             [company staff]  -> the company's links, without tokens
+//   POST {op:'revoke', id}                          [company admin]  -> the link stops at once (audited, as every change)
+//   POST {op:'view', t}                             [anyone]         -> { lat, lon, fixTime, lastUpdate, expiresAt } and nothing else
+// The token is 32 random bytes. Only its SHA-256 is stored (as the record id), so a database copy opens no link, and it travels
+// in the page's #fragment and a POST body, never in a URL the server or Vercel logs. The vehicle's place is read on the server
+// with the Traccar administrator account, which never reaches the browser. A link dies when it expires, when it is revoked, and
+// when the vehicle leaves the company in the device registry. Stored in business_records as 'shares' (db/migrations/011_shares.sql).
+import { createHash, randomBytes } from 'node:crypto';
+import { adminAuth, adminGet, base, readBody } from './_lib.js';
+import { storeReady, transaction } from './_store.js';
+import { Bad, fail, traccarRead } from './_auth.js';
+import { blockedBy, roleOf } from './_roles.js';
+
+export const HOURS = [1, 24, 72];
+const VIEW_LIMIT = 120, VIEW_WINDOW = 900, MAX_LIVE = 200;
+export const hashOf = token => createHash('sha256').update('baseera-share|' + token).digest('hex');
+const visitor = req => 'share-view:' + createHash('sha256').update('baseera|' + String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || 'local').split(',')[0].trim().slice(0, 60)).digest('hex').slice(0, 32);
+const live = (s, now) => !s.revokedAt && Date.parse(s.expiresAt) > now;
+const pub = s => ({ id: s.id, deviceId: s.deviceId, vehicle: s.vehicle, hours: s.hours, createdAt: s.createdAt, expiresAt: s.expiresAt, revokedAt: s.revokedAt ?? null, createdBy: s.createdBy });
+
+async function view(req, res, b) {
+  const t = typeof b.t === 'string' && /^[A-Za-z0-9_-]{43}$/.test(b.t) ? b.t : null;
+  const gone = () => res.status(404).json({ error: 'الرابط غير صالح أو انتهت مدته' });
+  if (!t) return gone();
+  const now = Date.now();
+  const s = await transaction(null, async x => {
+    if (await x.hit(visitor(req), VIEW_WINDOW) > VIEW_LIMIT) throw new Bad('محاولات كثيرة، حاول بعد قليل', 429);
+    const s = await x.get('shares', hashOf(t));
+    if (!s || !live(s, now)) return null;
+    // the vehicle must still be the company's in the registry
+    const reg = (await x.rows('devices', { traccarId: s.deviceId })).find(d => d.tenantId != null);
+    return reg?.tenantId === s.tenantId ? s : null;
+  });
+  if (!s) return gone();
+  if (!adminAuth()) throw new Bad('روابط التتبع غير مفعّلة على الخادم', 503);
+  let p;
+  try { [p] = await adminGet('/positions?deviceId=' + s.deviceId); } catch (e) { console.error('share position:', e.message.split(' -> ')[1] || 'error'); throw new Bad('تعذّر قراءة موقع المركبة الآن', 502); }
+  let d = null; try { [d] = await adminGet('/devices?id=' + s.deviceId); } catch { /* the place is enough */ }
+  const fixed = p && p.valid !== false && Number.isFinite(p.latitude) && Number.isFinite(p.longitude) && !(p.latitude === 0 && p.longitude === 0);
+  return res.status(200).json({ lat: fixed ? p.latitude : null, lon: fixed ? p.longitude : null, fixTime: fixed ? p.fixTime ?? null : null,
+    lastUpdate: d?.lastUpdate ?? p?.serverTime ?? null, expiresAt: s.expiresAt });
+}
+
+async function staff(req) {
+  const me = await traccarRead(req, '/session');
+  if (!me?.id) throw new Bad('Unauthorized', 401);
+  const co = me.administrator ? null : await transaction(me.id, t => t.membership(me.id));
+  const why = blockedBy(co); if (why) throw new Bad(why, 403);
+  return { me, role: roleOf(me, co), own: co?.tenantId ?? null };
+}
+const adminOnly = ({ me, role, own }) => {
+  if (me.administrator || own == null) throw new Bad('روابط التتبع تُنشأ من حساب الشركة', 403);
+  if (role !== 'tenant_admin') throw new Bad('مدير الشركة فقط يُنشئ روابط التتبع ويلغيها', 403);
+};
+
+export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!base()) return res.status(503).json({ error: 'TRACCAR_URL is not configured' });
+  if (!storeReady()) return res.status(503).json({ error: 'store-not-configured' });
+  try {
+    const b = req.method === 'POST' ? await readBody(req) : {};
+    if (req.method === 'POST' && b?.op === 'view') return await view(req, res, b);
+    const w = await staff(req), { me, own } = w;
+    if (req.method === 'GET') {
+      if (own == null && !me.administrator) return res.status(200).json({ links: [], canCreate: false });
+      const list = await transaction(me.id, t => t.all('shares', me.administrator ? undefined : { tenant: own, owners: [] }));
+      return res.status(200).json({ canCreate: !me.administrator && w.role === 'tenant_admin', hours: HOURS,
+        links: list.sort((a, c) => String(c.createdAt).localeCompare(String(a.createdAt))).slice(0, 500).map(s => ({ ...pub(s), active: live(s, Date.now()) })) });
+    }
+    if (req.method !== 'POST') throw new Bad('Method not allowed', 405);
+    adminOnly(w);
+    if (b?.op === 'create') {
+      const deviceId = Number(b.deviceId), hours = Number(b.hours);
+      if (!Number.isSafeInteger(deviceId) || deviceId <= 0) throw new Bad('invalid deviceId');
+      if (!HOURS.includes(hours)) throw new Bad('المدة ساعة أو يوم أو 3 أيام');
+      const dev = (await traccarRead(req, '/devices')).find(d => d.id === deviceId);
+      if (!dev) throw new Bad('المركبة غير موجودة في حسابك', 404);
+      const token = randomBytes(32).toString('base64url'), id = hashOf(token), now = Date.now();
+      const s = { id, deviceId, vehicle: String(dev.name || '').slice(0, 120), hours, tenantId: own, createdBy: me.id,
+        createdAt: new Date(now).toISOString(), expiresAt: new Date(now + hours * 3600000).toISOString(), revokedAt: null, date: new Date(now).toISOString() };
+      await transaction(me.id, async t => {
+        const reg = (await t.rows('devices', { traccarId: deviceId })).find(d => d.tenantId != null);
+        if (reg?.tenantId !== own) throw new Bad('هذه المركبة ليست مسجلة لشركتك في سجل الأجهزة', 409);
+        const mine = await t.all('shares', { tenant: own, owners: [] });
+        if (mine.filter(x => live(x, now)).length >= MAX_LIVE) throw new Bad('عدد الروابط السارية وصل للحد الأقصى، ألغِ بعضها', 409);
+        await t.set('shares', id, s, { device: deviceId, tenant: own });
+      }).catch(e => { if (e.code === '23514') throw new Bad('جدول الروابط غير منشأ (شغّل db/migrations 011)', 502); throw e; });
+      return res.status(200).json({ ok: true, token, link: { ...pub(s), active: true } });
+    }
+    if (b?.op === 'revoke') {
+      const id = typeof b.id === 'string' && /^[0-9a-f]{64}$/.test(b.id) ? b.id : null;
+      if (!id) throw new Bad('invalid id');
+      const out = await transaction(me.id, async t => {
+        const prev = await t.get('shares', id);
+        if (!prev || await t.tenantOf('shares', id) !== own) throw new Bad('غير موجود', 404);
+        if (prev.revokedAt) return prev;
+        const r = { ...prev, revokedAt: new Date().toISOString(), revokedBy: me.id };
+        await t.set('shares', id, r, { device: prev.deviceId, tenant: own }, prev);
+        return r;
+      });
+      return res.status(200).json({ ok: true, link: pub(out) });
+    }
+    throw new Bad('unknown op');
+  } catch (e) { return fail(res, e, 'share'); }
+}

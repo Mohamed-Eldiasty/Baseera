@@ -66,6 +66,8 @@ export async function startTraccar() {
       if (server.slow) await new Promise(r => setTimeout(r, server.slow));
       if (server.broken) return send(500, {});
       const q = u.searchParams, dev = +q.get('deviceId');
+      // Without a period, as Traccar: the latest position of that device
+      if (dev && !q.get('from')) return me.devices.includes(dev) ? send(200, POSITIONS.filter(p => p.deviceId === dev)) : send(403, {});
       if (dev) return me.devices.includes(dev) ? send(200, HISTORY.filter(p => p.fixTime >= q.get('from') && p.fixTime < q.get('to'))) : send(403, {});
       const mine = POSITIONS.filter(p => me.devices.includes(p.deviceId));
       return send(200, q.get('id') ? mine.filter(p => p.id === +q.get('id')) : mine);
