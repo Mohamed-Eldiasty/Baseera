@@ -78,10 +78,10 @@ export default async function handler(req, res) {
         const w = span(q, HISTORY_DAYS);
         const raw = await tc(req, `/positions?deviceId=${id}&from=${encodeURIComponent(w.from)}&to=${encodeURIComponent(w.to)}`);
         if (q.detail) {
-          const all = Array.isArray(raw) ? raw : [], points = all.slice(0, MAX_DETAIL).map(p => positionFrom(p, extra));
+          const all = Array.isArray(raw) ? raw : [], points = all.slice(0, MAX_DETAIL).map(p => positionFrom(p, extra, d.model));
           return res.status(200).json({ id, ...w, count: points.length, total: all.length, truncated: all.length > MAX_DETAIL, points });
         }
-        return res.status(200).json({ id, ...w, ...compactTrack((Array.isArray(raw) ? raw : []).map(p => positionFrom(p, extra)), MAX_POINTS) });
+        return res.status(200).json({ id, ...w, ...compactTrack((Array.isArray(raw) ? raw : []).map(p => positionFrom(p, extra, d.model)), MAX_POINTS) });
       }
       const [p] = await tc(req, `/positions?id=${Number(d.positionId) || 0}`).catch(e => { if (e.code === 401) throw e; return []; });
       return res.status(200).json(withWeight(vehicleFrom(d, d.positionId && p?.deviceId === id ? p : null, now, extra), await calibrationsFor(me, co, [d])));
