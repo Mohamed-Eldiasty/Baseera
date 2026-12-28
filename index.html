@@ -330,7 +330,7 @@ table.cmp td:nth-child(3){color:var(--mut)}
       <div class="center reveal">
         <div class="eyebrow"><span class="ar">منصة واحدة متكاملة</span><span class="en">One complete platform</span></div>
         <h2 class="t"><span class="ar">أكثر من 25 وحدة تشغيلية في منصة واحدة</span><span class="en">25+ operational modules in one platform</span></h2>
-        <p class="lead"><span class="ar">من التتبع المباشر إلى إدارة الرحلات والفوترة والامتثال في مكان واحد وباللغة العربية. التتبع والتقارير تعمل الآن، وبقية الوحدات معروضة كمعاينة ببيانات تجريبية.</span><span class="en">From live tracking to trips, billing and compliance in one place, in Arabic and English. Tracking and reports work today; the other modules are shown as a preview with sample data.</span></p>
+        <p class="lead"><span class="ar">من التتبع المباشر إلى إدارة الرحلات والفوترة والامتثال في مكان واحد وباللغة العربية. التتبع والتقارير تعمل الآن، وبقية الوحدات معروضة كمعاينة ببيانات تجريبية، والكاميرات والتكاملات قريبًا.</span><span class="en">From live tracking to trips, billing and compliance in one place, in Arabic and English. Tracking and reports work today; the other modules are shown as a preview with sample data, and cameras and integrations are coming soon.</span></p>
       </div>
       <div class="mods reveal" id="home-mod"></div>
       <div class="center" style="margin-top:26px"><button class="btn p" type="button" data-go="platform"><span class="ar">جرّب المنصة الآن</span><span class="en">Try the platform now</span></button></div>
@@ -490,7 +490,7 @@ table.cmp td:nth-child(3){color:var(--mut)}
         <div class="f"><label for="c-price"><span class="ar">سعر لتر الديزل (ر.س)</span><span class="en">Diesel price per L (SAR)</span></label><input id="c-price" type="number" min="0" max="20" step="0.01" value="1.66"></div>
         <div class="f"><label for="c-maint"><span class="ar">تكلفة الصيانة لكل مركبة شهريًا (ر.س)</span><span class="en">Maintenance per vehicle / month (SAR)</span></label><input id="c-maint" type="number" min="0" max="100000" value="1200"></div>
         <div class="f"><label for="c-idle"><span class="ar">نسبة الخمول الحالية %</span><span class="en">Current idling %</span></label><input id="c-idle" type="number" min="0" max="80" value="20"></div>
-        <div class="f"><label for="c-sub"><span class="ar">الاشتراك لكل مركبة شهريًا (ر.س)</span><span class="en">Subscription per vehicle / month (SAR)</span></label><input id="c-sub" type="number" min="0" max="2000" value="75"></div>
+        <div class="f"><label for="c-sub"><span class="ar">الاشتراك لكل مركبة شهريًا (ر.س)</span><span class="en">Subscription per vehicle / month (SAR)</span></label><input id="c-sub" type="number" min="0" max="2000" value="" aria-describedby="c-subh"><small class="muted" id="c-subh"><span class="ar">اتركها فارغة إن لم يصلك عرض سعر بعد.</span><span class="en">Leave it empty if you have no quote yet.</span></small></div>
       </div>
       <details style="margin-top:6px"><summary><span class="ar">افتراضات التوفير</span><span class="en">Savings assumptions</span></summary>
         <div class="two" style="margin-top:12px">
@@ -504,7 +504,7 @@ table.cmp td:nth-child(3){color:var(--mut)}
     </form>
     <div class="card cres" style="transform:none" aria-live="polite">
       <h3><span class="ar">التوفير المتوقع</span><span class="en">Estimated savings</span></h3>
-      <div class="big" id="c-month">—</div><div class="muted"><span class="ar">صافي التوفير الشهري بعد الاشتراك</span><span class="en">Net monthly savings after subscription</span></div>
+      <div class="big" id="c-month">—</div><div class="muted" id="c-mlbl"></div>
       <div class="cgrid2" id="c-grid"></div>
       <div class="bars" id="c-bars"></div>
       <p class="muted" style="font-size:13px;margin-top:10px"><span class="ar">تقدير استرشادي مبني على الافتراضات أعلاه، والنتائج الفعلية تختلف حسب طبيعة التشغيل.</span><span class="en">Indicative estimate based on the assumptions above; actual results vary by operation.</span></p>
@@ -528,10 +528,10 @@ table.cmp td:nth-child(3){color:var(--mut)}
     </div>
     <h2 class="t" style="margin:50px 0 18px;font-size:28px"><span class="ar">خارطة الطريق</span><span class="en">Roadmap</span></h2>
     <div class="steps">
-      <div class="step"><h3><span class="ar">متاح الآن</span><span class="en">Available now</span></h3><p><span class="ar">التتبع المباشر وإعادة المسار، السياج الجغرافي، التقارير وتصديرها، واجهة عربية وإنجليزية.</span><span class="en">Live tracking and replay, geofencing, reports and export, Arabic and English interface.</span></p></div>
+      <div class="step"><h3><span class="ar">متاح الآن</span><span class="en">Available now</span></h3><p><span class="ar">التتبع المباشر وإعادة المسار، السياج الجغرافي، التقارير وتصديرها، واجهة عربية وإنجليزية، وحساب لكل شركة يضيف فريق بصيرة مستخدميه وصلاحياتهم.</span><span class="en">Live tracking and replay, geofencing, reports and export, Arabic and English interface, and an account for each company whose users and roles the Baseera team adds.</span></p></div>
       <div class="step"><h3><span class="ar">معاينة الآن</span><span class="en">In preview now</span></h3><p><span class="ar">الرحلات، الصيانة وأوامر العمل، الفحص الرقمي، الامتثال، التأجير، الفوترة، تكلفة الملكية والأطنان، ببيانات تجريبية حتى الإطلاق.</span><span class="en">Trips, maintenance and work orders, inspections, compliance, rental, billing, cost of ownership and tonnage, on sample data until launch.</span></p></div>
       <div class="step"><h3><span class="ar">بعد الاعتماد</span><span class="en">After approval</span></h3><p><span class="ar">الربط الرسمي مع وصل، والفوترة الإلكترونية عبر فاتورة، وتكامل "تم".</span><span class="en">Official Wasl link, FATOORA e-invoicing and Tamm integration.</span></p></div>
-      <div class="step"><h3><span class="ar">لاحقًا</span><span class="en">Later</span></h3><p><span class="ar">حسابات منفصلة لكل عميل، وتطبيق السائق على المتاجر، وواجهة API، وتحسين المسارات بالذكاء الاصطناعي.</span><span class="en">Per-customer accounts, store-published driver app, customer API and AI route optimization.</span></p></div>
+      <div class="step"><h3><span class="ar">لاحقًا</span><span class="en">Later</span></h3><p><span class="ar">تطبيق السائق على المتاجر، وواجهة API، وتحسين المسارات بالذكاء الاصطناعي.</span><span class="en">Store-published driver app, customer API and AI route optimization.</span></p></div>
     </div>
   </div></section>
 </div>
@@ -626,6 +626,7 @@ table.cmp td:nth-child(3){color:var(--mut)}
   </div>
 </footer>
 
+<script src="/assets/prices.js"></script>
 <script>
 (function(){
   /* ===== CONFIG: fill with verified company details ===== */
@@ -680,7 +681,7 @@ table.cmp td:nth-child(3){color:var(--mut)}
 
   var SOL=[
     {i:"pin",ar:"تتبع المركبات المباشر",en:"Live Vehicle Tracking",dar:"موقع وسرعة واتجاه كل مركبة لحظيًا مع سجل كامل للرحلات.",den:"Real-time position, speed and heading with full trip history.",f:[["إعادة تشغيل الرحلات","Trip replay"],["السياج الجغرافي","Geofencing"],["تنبيهات فورية","Instant alerts"]]},
-    {i:"truck",ar:"إدارة الأساطيل",en:"Fleet Management",dar:"لوحة واحدة لكل أصولك: الحالة، الاستغلال، والتكاليف.",den:"One dashboard for all assets: status, utilization and cost.",f:[["سجل الأصول","Asset register"],["تقارير الاستغلال","Utilization reports"],["مؤشرات الأداء","KPI dashboards"]]},
+    {i:"truck",ar:"إدارة الأساطيل",en:"Fleet Management",dar:"لوحة واحدة لكل أصولك: الحالة والاستغلال، والتكاليف معاينة.",den:"One dashboard for all assets: status and utilization, with cost as a preview.",f:[["سجل الأصول","Asset register"],["تقارير الاستغلال","Utilization reports"],["مؤشرات الأداء","KPI dashboards"]]},
     {i:"excav",ar:"مراقبة المعدات الثقيلة",en:"Heavy Equipment Monitoring",dar:"ساعات التشغيل والخمول للمعدات في المواقع، وأكواد الأعطال كما يرسلها الجهاز.",den:"Engine hours and idling for on-site equipment, and fault codes as the device sends them.",f:[["ساعات التشغيل","Engine hours"],["أكواد الأعطال J1939","J1939 fault codes"],["الدورات والإنتاجية","Cycles & payload","s"]]},
     {i:"gear",st:"p",ar:"الصيانة الوقائية",en:"Preventive Maintenance",dar:"جدولة الصيانة حسب الكيلومترات أو الساعات وأوامر عمل منظمة.",den:"Service scheduling by km or hours with organized work orders.",f:[["خطط الصيانة","Service plans"],["أوامر العمل","Work orders"],["سجل الصيانة","Service history"]]},
     {i:"insp",st:"p",ar:"الفحص الرقمي",en:"Digital Inspections",dar:"قائمة فحص يومية قبل التشغيل تتحول بنودها غير السليمة إلى أوامر عمل.",den:"Daily pre-start checklists; failed items become work orders.",f:[["قائمة فحص من الجوال","Mobile checklist"],["أوامر عمل تلقائية","Automatic work orders"],["سجل الفحوصات","Inspection log"]]},
@@ -707,15 +708,15 @@ table.cmp td:nth-child(3){color:var(--mut)}
     {c:"track",i:"chip",ar:"جهاز تتبع للمركبات الخفيفة",en:"Light Vehicle Tracker",dar:"جهاز مدمج للتتبع والتنبيهات الأساسية.",den:"Compact device for tracking and core alerts.",tag:"GPS"},
     {c:"track",i:"truck",ar:"جهاز تتبع مع قراءة CAN",en:"CAN-Reading Tracker",dar:"لقراءة بيانات المحرك في الشاحنات والمعدات حيث تتوفر.",den:"Reads engine data on trucks and equipment where supported.",tag:"CAN"},
     {c:"track",i:"excav",ar:"جهاز للمعدات الثقيلة",en:"Heavy Equipment Tracker",dar:"تصميم متين لبيئات العمل القاسية وساعات التشغيل.",den:"Rugged design for harsh sites and engine hours.",tag:"Rugged"},
-    {c:"sensor",i:"fuel",ar:"حساس مستوى الوقود",en:"Fuel Level Sensor",dar:"قياس مستوى الخزان ورصد التعبئة والسحب.",den:"Measures tank level, refuels and drains.",tag:"Sensor"},
+    {c:"sensor",i:"fuel",ar:"حساس مستوى الوقود",en:"Fuel Level Sensor",dar:"قياس مستوى الخزان، ورصد التعبئة والسحب في المنصة معاينة.",den:"Measures tank level; refuel and drain detection in the platform is a preview.",tag:"Sensor"},
     {c:"sensor",i:"temp",ar:"حساس الحرارة",en:"Temperature Sensor",dar:"لمركبات التبريد ونقل الأغذية والأدوية.",den:"For reefer, food and pharma transport.",tag:"Sensor"},
     {c:"safety",i:"user",ar:"قارئ تعريف السائق",en:"Driver ID Reader",dar:"ربط الرحلات بالسائق عبر بطاقة أو مفتاح، والربط داخل المنصة قريبًا.",den:"Links trips to drivers via card or key; linking inside the platform is coming soon.",tag:"Driver"},
     {c:"safety",i:"cam",ar:"كاميرا داش كام",en:"Dashcam",dar:"تسجيل الطريق والأحداث المهمة، والعرض داخل المنصة قريبًا.",den:"Records the road and key events; viewing inside the platform is coming soon.",tag:"Video"},
     {c:"safety",i:"lock",ar:"وحدة إيقاف المحرك",en:"Immobilizer Relay",dar:"إيقاف التشغيل عن بعد وفق ضوابط أمان، والتحكم من المنصة قريبًا.",den:"Remote engine disable with safety rules; control from the platform is coming soon.",tag:"Security"},
     {c:"sensor",i:"weight",ar:"حساس الوزن (المحور)",en:"Axle Weight Sensor",dar:"قياس الحمولة الفعلية للشاحنة بعد معايرته بتذكرتي ميزان.",den:"Measures actual truck payload once calibrated with two weighbridge tickets.",tag:"Load"},
-    {c:"sensor",i:"temp",ar:"حساس حرارة ورطوبة لاسلكي",en:"Wireless Temp & Humidity Tag",dar:"لصناديق التبريد مع سجل وشهادات التزام.",den:"For reefer boxes with logs and compliance certificates.",tag:"BLE"},
-    {c:"sensor",i:"chip",ar:"حساسات ضغط الإطارات TPMS",en:"TPMS Tyre Sensors",dar:"ضغط وحرارة كل إطار وتنبيه فوري عند التسريب.",den:"Pressure and temperature per tyre with instant leak alerts.",tag:"TPMS"},
-    {c:"sensor",i:"lock",ar:"حساس الأبواب",en:"Door Sensor",dar:"تنبيه فتح الباب خارج المواقع المسموحة.",den:"Alerts when doors open outside allowed zones.",tag:"Sensor"},
+    {c:"sensor",i:"temp",ar:"حساس حرارة ورطوبة لاسلكي",en:"Wireless Temp & Humidity Tag",dar:"لصناديق التبريد، وسجل الحرارة وشهادات الالتزام في المنصة معاينة.",den:"For reefer boxes; the temperature log and compliance certificates in the platform are a preview.",tag:"BLE"},
+    {c:"sensor",i:"chip",ar:"حساسات ضغط الإطارات TPMS",en:"TPMS Tyre Sensors",dar:"ضغط وحرارة كل إطار، وعرضها في المنصة معاينة، وتنبيه التسريب قريبًا.",den:"Pressure and temperature per tyre; the platform view is a preview and leak alerts are coming soon.",tag:"TPMS"},
+    {c:"sensor",i:"lock",ar:"حساس الأبواب",en:"Door Sensor",dar:"حالة فتح الباب وإغلاقه، وتنبيه الفتح خارج المواقع المسموحة قريبًا.",den:"Door open and closed state; alerts for doors opened outside allowed zones are coming soon.",tag:"Sensor"},
     {c:"safety",i:"cam",ar:"كاميرا ذكاء اصطناعي DMS/ADAS",en:"AI Dashcam DMS/ADAS",dar:"رصد النعاس واستخدام الجوال والتحذير من الاصطدام، والعرض داخل المنصة قريبًا.",den:"Detects drowsiness, phone use and collision risk; viewing inside the platform is coming soon.",tag:"AI"},
     {c:"safety",i:"cam",ar:"مسجل فيديو MDVR متعدد الكاميرات",en:"Multi-camera MDVR",dar:"حتى 8 كاميرات للحافلات والشاحنات، والعرض داخل المنصة قريبًا.",den:"Up to 8 cameras for buses and trucks; viewing inside the platform is coming soon.",tag:"Video"},
     {c:"track",i:"battery",ar:"متتبع أصول ببطارية",en:"Battery Asset Tracker",dar:"للمقطورات والمولدات والحاويات بدون مصدر كهرباء.",den:"For trailers, generators and containers without power.",tag:"Asset"},
@@ -740,7 +741,7 @@ table.cmp td:nth-child(3){color:var(--mut)}
   }
   $("#home-sol").innerHTML=SOL.slice(0,6).map(function(s){return solCard(s,true)}).join("");
   $("#sol-all").innerHTML=SOL.map(function(s){return solCard(s,false)}).join("");
-  var INDD=[["عقود ومركبات متاحة ومؤجرة لحظة بلحظة.", "Contracts, available and rented cars in real time."], ["مسارات التوصيل ووقت الوصول وإثبات التسليم.", "Delivery routes, ETA and proof of delivery."], ["مركبات الحقول والمواقع النائية والسلامة.", "Field and remote-site vehicles with safety."], ["مركبات النظافة والصيانة وتغطية الأحياء.", "Cleaning and maintenance fleets, area coverage."], ["أساطيل الجهات وضبط الاستخدام والتكاليف.", "Government fleets, usage control and cost."], ["سرعة الاستجابة ومتابعة الإسعاف لحظيًا.", "Faster response and live ambulance tracking."], ["سلامة الطلاب ومتابعة الحافلات والمسارات.", "Student safety, bus and route monitoring."], ["حرارة الشحنات وشهادات الالتزام.", "Cargo temperature and compliance certificates."], ["ساعات التشغيل والدورات والإنتاجية.", "Engine hours, cycles and productivity."], ["الخلاطات والصهاريج والأطنان المنقولة.", "Mixers, bulk tankers and tons hauled."], ["الصهاريج والمواد الخطرة والمسارات الآمنة.", "Tankers, hazardous cargo and safe routes."], ["نقل آمن ومسارات محددة وتنبيهات فورية.", "Secure transport, set routes and instant alerts."]];
+  var INDD=[["تتبع المركبات المؤجرة لحظة بلحظة، وإدارة العقود معاينة.", "Live tracking of rented cars; contract management is a preview."], ["تتبع مسارات التوصيل، وإدارة الرحلات وإثبات التسليم معاينة.", "Live delivery routes; trip management and proof of delivery are a preview."], ["مركبات الحقول والمواقع النائية والسلامة.", "Field and remote-site vehicles with safety."], ["مركبات النظافة والصيانة وتغطية الأحياء.", "Cleaning and maintenance fleets, area coverage."], ["أساطيل الجهات وضبط الاستخدام، والتكاليف معاينة.", "Government fleets and usage control, with cost as a preview."], ["سرعة الاستجابة ومتابعة الإسعاف لحظيًا.", "Faster response and live ambulance tracking."], ["سلامة الطلاب ومتابعة الحافلات والمسارات.", "Student safety, bus and route monitoring."], ["حرارة الشحنات من الحساس، وشهادات الالتزام معاينة.", "Cargo temperature from the sensor; compliance certificates are a preview."], ["ساعات التشغيل، وعدّ الدورات والإنتاجية معاينة.", "Engine hours; cycle counts and productivity are a preview."], ["تتبع الخلاطات والصهاريج، والأطنان المنقولة معاينة.", "Tracking for mixers and bulk tankers; tons hauled is a preview."], ["الصهاريج والمواد الخطرة والمسارات الآمنة.", "Tankers, hazardous cargo and safe routes."], ["نقل آمن ومسارات محددة وتنبيهات فورية.", "Secure transport, set routes and instant alerts."]];
   $("#ind-list").innerHTML=IND.map(function(x,i){return '<div class="ind reveal ind-s"><div class="bg" style="background-image:var(--ind'+i+')"></div><div class="c"><h3>'+b(x[0],x[1])+'</h3><p>'+b(INDD[i][0],INDD[i][1])+'</p></div></div>'}).join("");
   function devs(f){
     $("#dev-list").innerHTML=DEV.filter(function(d){return f==="all"||d.c===f}).map(function(d){
@@ -754,13 +755,14 @@ table.cmp td:nth-child(3){color:var(--mut)}
   var CMP=[["التتبع المباشر وإعادة المسار","Live tracking & trip replay","l"],["السياج الجغرافي وتنبيهات الدخول والخروج","Geofencing with enter/exit alerts","l"],["التقارير والتصدير إلى Excel وCSV","Reports with Excel & CSV export","l"],["واجهة عربية كاملة ودعم محلي","Full Arabic interface & local support","l"],["تحليلات ومقارنة بالفترة السابقة","Analytics with period comparison","p"],["الصيانة الوقائية وأوامر العمل والفحص الرقمي","Preventive maintenance, work orders & inspections","p"],["معايرة حساس الوزن والأطنان","Weight-sensor calibration & tonnage","p"],["إدارة الرحلات وإثبات التسليم","Trip management & proof of delivery","p"],["سلسلة التبريد وشهادات الالتزام","Cold chain & compliance certificates","p"],["متابعة بطاقات التشغيل والوثائق","Operating card & document tracking","p"],["تكلفة الملكية والتأجير والفوترة","Cost of ownership, rental & billing","p"],["شرح أكواد الأعطال","Fault-code explanations","s"],["رابط تتبع مؤقت لعميلك","Temporary tracking link for your customer","s"],["API وWebhooks وتكامل ERP","API, webhooks & ERP integration","s"],["الربط الرسمي مع وصل (بعد الاعتماد)","Official Wasl link (after approval)","s"]];
   $("#cmp").innerHTML=CMP.map(function(r){return '<tr><td>'+b(r[0],r[1])+'</td><td>'+(r[2]==="l"?b("✓ متاح الآن","✓ Available now"):stg(r[2]))+'</td></tr>'}).join("");
   function calc(){var g=function(id,lo,hi){var v=parseFloat($(id).value);return isFinite(v)?Math.min(hi,Math.max(lo,v)):NaN};
-    var n=g("#c-n",1,100000),fu=g("#c-fuel",0,20000),pr=g("#c-price",0,20),mt=g("#c-maint",0,100000),id=g("#c-idle",0,80),sub=g("#c-sub",0,2000),af=g("#a-fuel",0,40),ai=g("#a-idle",0,100),am=g("#a-maint",0,50),hw=g("#a-hw",0,20000),er=$("#c-err");
+    var n=g("#c-n",1,100000),fu=g("#c-fuel",0,20000),pr=g("#c-price",0,20),mt=g("#c-maint",0,100000),id=g("#c-idle",0,80),sub=$("#c-sub").value.trim()===""?null:g("#c-sub",0,2000),af=g("#a-fuel",0,40),ai=g("#a-idle",0,100),am=g("#a-maint",0,50),hw=g("#a-hw",0,20000),er=$("#c-err");
     if([n,fu,pr,mt,id,sub,af,ai,am,hw].some(function(x){return isNaN(x)})){er.innerHTML=b("أدخل أرقامًا صحيحة في جميع الحقول.","Enter valid numbers in all fields.");return}er.textContent="";
-    var fuelCost=n*fu*pr,sFuel=fuelCost*af/100,sIdle=fuelCost*(id/100)*(ai/100)*(1-af/100),sMaint=n*mt*am/100,gross=sFuel+sIdle+sMaint,subT=n*sub,net=gross-subT,setup=n*hw,pay=net>0?setup/net:null;
+    var fuelCost=n*fu*pr,sFuel=fuelCost*af/100,sIdle=fuelCost*(id/100)*(ai/100)*(1-af/100),sMaint=n*mt*am/100,gross=sFuel+sIdle+sMaint,subT=sub==null?null:n*sub,net=sub==null?gross:gross-subT,setup=n*hw,pay=net>0?setup/net:null;
     var f=function(v){return Math.round(v).toLocaleString("en-US")+(html.lang==="ar"?" ر.س":" SAR")};
-    $("#c-month").textContent=f(net);
-    $("#c-grid").innerHTML=[[b("التوفير السنوي","Annual savings"),f(net*12)],[b("إجمالي التوفير الشهري","Gross monthly savings"),f(gross)],[b("تكلفة الاشتراك الشهرية","Monthly subscription"),f(subT)],[b("استرداد تكلفة الأجهزة","Device payback"),pay==null?b("غير مجدٍ بهذه الافتراضات","Not viable with these inputs"):(pay<1?b("أقل من شهر","Under 1 month"):(Math.ceil(pay)+b(" شهر"," months")))]].map(function(x){return '<div><small>'+x[0]+'</small><b>'+x[1]+'</b></div>'}).join("");
+    $("#c-month").textContent=f(net);$("#c-mlbl").innerHTML=sub==null?b("التوفير الشهري قبل الاشتراك","Monthly savings before the subscription"):b("صافي التوفير الشهري بعد الاشتراك","Net monthly savings after subscription");
+    $("#c-grid").innerHTML=[[b("التوفير السنوي","Annual savings"),f(net*12)],[b("إجمالي التوفير الشهري","Gross monthly savings"),f(gross)],[b("تكلفة الاشتراك الشهرية","Monthly subscription"),subT==null?b("حسب عرض السعر","As quoted"):f(subT)],[sub==null?b("استرداد تكلفة الأجهزة قبل الاشتراك","Device payback before the subscription"):b("استرداد تكلفة الأجهزة","Device payback"),pay==null?b("غير مجدٍ بهذه الافتراضات","Not viable with these inputs"):(pay<1?b("أقل من شهر","Under 1 month"):(Math.ceil(pay)+b(" شهر"," months")))]].map(function(x){return '<div><small>'+x[0]+'</small><b>'+x[1]+'</b></div>'}).join("");
     var mx=Math.max(sFuel,sIdle,sMaint,1);$("#c-bars").innerHTML=[[b("الوقود","Fuel"),sFuel],[b("الخمول","Idling"),sIdle],[b("الصيانة","Maintenance"),sMaint]].map(function(x){return '<div class="br"><span>'+x[0]+'</span><div><i style="width:'+Math.max(2,x[1]/mx*100)+'%"></i></div><b>'+f(x[1])+'</b></div>'}).join("")}
+  (function(){var P=window.BASEERA_PRICES;if(P&&+P.pro>0)$("#c-sub").value=+P.pro})();
   $("#cf").addEventListener("input",calc);$("#cf").addEventListener("submit",function(e){e.preventDefault()});calc();
   $("#lang").addEventListener("click",function(){setTimeout(calc,0)});
   devs("all");

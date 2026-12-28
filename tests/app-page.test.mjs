@@ -334,7 +334,7 @@ test("the simulation's bills, rentals, plans, inspections, trips and integration
   for (const k of ['plans', 'svc', 'insp', 'rent', 'bill', 'int', 'trips'])
     assert.doesNotMatch(rest, new RegExp("ls\\('dtp-" + k + "',"), 'outside the one-time clean-up, nothing writes ' + k + ' to the live key directly');
   assert.match(app, /function genRent\(\)\{if\(RT&&RT\.list\)return;if\(S\.source!=='demo'\)\{RT=\{list:\[\]\};return\}/, 'no generated rentals in live mode');
-  assert.match(app, /function genBill\(\)\{if\(BL&&BL\.cust\)return;if\(S\.source!=='demo'\)\{BL=\{cust:\[\],inv:\[\]\};return\}/, 'no generated customers in live mode');
+  assert.match(app, /function genBill\(\)\{if\(BL&&BL\.cust&&\(S\.source!=='demo'\|\|BL\.px===PXV\)\)return;if\(S\.source!=='demo'\)\{BL=\{cust:\[\],inv:\[\]\};return\}/, 'no generated customers in live mode');
   assert.match(app, /plans=arr\(ls\(MK\('dtp-plans'\)\)\);svcLog=arr\(ls\(MK\('dtp-svc'\)\)\)\|\|\[\];INSP=loadInsp\(\);TR=rec\(ls\(MK\('dtp-trips'\)\),\['list'\]\);RT=rec\(ls\(MK\('dtp-rent'\)\),\['list'\]\);BL=rec\(ls\(MK\('dtp-bill'\)\),\['cust','inv'\]\);IN=loadIN\(\);DOCX=rec\(ls\(MK\('dtp-docs'\)\)\)\|\|\{\};/, 'switching source reloads each list from its own key');
 });
 

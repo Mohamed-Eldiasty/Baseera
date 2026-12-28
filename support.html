@@ -32,4 +32,4 @@ document.querySelectorAll('form[data-type]').forEach(f=>f.addEventListener('subm
   if(!r.ok)throw new Error(j.error||r.status);f.reset();optLang();m.style.color='#1f8a4c';m.textContent=t('✅ تم الاستلام. رقم الطلب: ','✅ Received. Request number: ')+j.id+t(' — سنتواصل معك قريبًا.',' — we will contact you soon.')}
  catch(err){m.style.color='#c62828';m.textContent=t('تعذّر الإرسال، حاول مرة أخرى أو تواصل معنا على 055 619 2129.','Could not send. Try again or call us on 055 619 2129.')}finally{bt.disabled=false}}));
 </script>
-<script src="/assistant.js" defer></script></body></html>
+<script src="/assets/prices.js" defer></script><script src="/assistant.js" defer></script></body></html>
