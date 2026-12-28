@@ -8,7 +8,7 @@
 // with the Traccar administrator account, which never reaches the browser. A link dies when it expires, when it is revoked, and
 // when the vehicle leaves the company in the device registry. Stored in business_records as 'shares' (db/migrations/011_shares.sql).
 import { createHash, randomBytes } from 'node:crypto';
-import { adminAuth, adminGet, base, readBody } from './_lib.js';
+import { adminAuth, base, readBody } from './_lib.js';
 import { storeReady, transaction } from './_store.js';
 import { Bad, fail, traccarRead } from './_auth.js';
 import { blockedBy, roleOf } from './_roles.js';
@@ -34,13 +34,27 @@ async function view(req, res, b) {
     return reg?.tenantId === s.tenantId ? s : null;
   });
   if (!s) return gone();
-  if (!adminAuth()) throw new Bad('روابط التتبع غير مفعّلة على الخادم', 503);
+  if (!shareAuth()) throw new Bad('روابط التتبع غير مفعّلة على الخادم', 503);
   let p;
-  try { [p] = await adminGet('/positions?deviceId=' + s.deviceId); } catch (e) { console.error('share position:', e.message.split(' -> ')[1] || 'error'); throw new Bad('تعذّر قراءة موقع المركبة الآن', 502); }
-  let d = null; try { [d] = await adminGet('/devices?id=' + s.deviceId); } catch { /* the place is enough */ }
+  try { [p] = await shareGet('/positions?deviceId=' + s.deviceId); } catch (e) { if (e instanceof Bad) throw e; console.error('share position:', e.message.split(' -> ')[1] || 'error'); throw new Bad('تعذّر قراءة موقع المركبة الآن', 502); }
+  let d = null; try { [d] = await shareGet('/devices?id=' + s.deviceId); } catch { /* the place is enough */ }
   const fixed = p && p.valid !== false && Number.isFinite(p.latitude) && Number.isFinite(p.longitude) && !(p.latitude === 0 && p.longitude === 0);
   return res.status(200).json({ lat: fixed ? p.latitude : null, lon: fixed ? p.longitude : null, fixTime: fixed ? p.fixTime ?? null : null,
     lastUpdate: d?.lastUpdate ?? p?.serverTime ?? null, expiresAt: s.expiresAt });
+}
+
+// The Traccar account that reads a shared vehicle's place, server-side only. A read-only Traccar user linked to the company
+// vehicles that may be shared (TRACCAR_SHARE_USER / TRACCAR_SHARE_PASS) is enough and is the documented setting: it can
+// only read. The admin account (TRACCAR_ADMIN_USER / PASS) is used only when that user is not set.
+function shareAuth() {
+  const u = process.env.TRACCAR_SHARE_USER, p = process.env.TRACCAR_SHARE_PASS;
+  return u && p ? 'Basic ' + Buffer.from(u + ':' + p).toString('base64') : adminAuth();
+}
+async function shareGet(path) {
+  const r = await fetch(base() + path, { headers: { Authorization: shareAuth(), Accept: 'application/json' } });
+  if (r.status === 401 || r.status === 403) throw new Bad('حساب القراءة على الخادم لا يرى هذه المركبة', 503);
+  if (!r.ok) throw new Error('Traccar ' + path + ' -> ' + r.status);
+  return r.json();
 }
 
 async function staff(req) {

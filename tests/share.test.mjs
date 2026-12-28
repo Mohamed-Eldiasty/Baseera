@@ -9,7 +9,9 @@ import { hashOf } from '../api/_view-share.js';
 
 async function suite(t, env) {
   const traccar = await startTraccar();
-  const s = await startBaseera({ TRACCAR_URL: 'http://127.0.0.1:' + traccar.port, TRACCAR_ADMIN_USER: 'admin@test', TRACCAR_ADMIN_PASS: 'pw-test-1', ...env });
+  // The admin account is there for the registry steps; the link reads with the read-only user (v@test, linked to Truck A1)
+  const s = await startBaseera({ TRACCAR_URL: 'http://127.0.0.1:' + traccar.port, TRACCAR_ADMIN_USER: 'admin@test', TRACCAR_ADMIN_PASS: 'pw-test-1',
+    TRACCAR_SHARE_USER: 'v@test', TRACCAR_SHARE_PASS: 'pw-test-4', ...env });
   t.after(() => { s.stop(); traccar.close(); });
   const [admin, a, b, viewer] = await Promise.all([1, 2, 3, 4].map(s.login));
   const ok = async (path, body) => { const r = await s.call(path, { cookie: admin, body }); assert.equal(r.status, 200, JSON.stringify(r.json)); return r.json; };
@@ -75,6 +77,21 @@ async function suite(t, env) {
 test('tracking links: JSON file', t => suite(t, {}));
 test('tracking links: PostgreSQL', { skip: !process.env.TEST_DATABASE_URL && 'TEST_DATABASE_URL not set' }, async t =>
   suite(t, { DATABASE_URL: await freshDatabase(process.env.TEST_DATABASE_URL, 'baseera_share_test') }));
+
+test('a read-only user is enough, and one that does not see the vehicle gives a clear answer', async t => {
+  const traccar = await startTraccar(), url = 'http://127.0.0.1:' + traccar.port;
+  const s = await startBaseera({ TRACCAR_URL: url, TRACCAR_ADMIN_USER: 'admin@test', TRACCAR_ADMIN_PASS: 'pw-test-1', TRACCAR_SHARE_USER: 'b@test', TRACCAR_SHARE_PASS: 'pw-test-3' });
+  t.after(() => { s.stop(); traccar.close(); });
+  const [admin, a] = await Promise.all([1, 2].map(s.login));
+  const ok = async (path, body) => { const r = await s.call(path, { cookie: admin, body }); assert.equal(r.status, 200, JSON.stringify(r.json)); return r.json; };
+  const co = (await ok('/api/tenants', { op: 'save', tenant: { name: 'Co A' } })).id;
+  await ok('/api/tenants', { op: 'member', userId: 2, tenantId: co, role: 'tenant_admin' });
+  await ok('/api/registry', { op: 'import', rows: [{ imei: '350000000000014' }] }); await ok('/api/registry', { op: 'link' });
+  await ok('/api/registry', { op: 'move', deviceId: 1, to: 'assigned', tenantId: co });
+  const made = (await s.call('/api/share', { cookie: a, body: { op: 'create', deviceId: 1, hours: 1 } })).json;
+  const r = await s.call('/api/share', { body: { op: 'view', t: made.token } });
+  assert.equal(r.status, 503, 'b@test is not linked to Truck A1'); assert.match(r.json.error, /لا يرى هذه المركبة/);
+});
 
 test('the tracking page keeps the key out of URLs the server sees', () => {
   const page = readFileSync(new URL('../track.html', import.meta.url), 'utf8');
