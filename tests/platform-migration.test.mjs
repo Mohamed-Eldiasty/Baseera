@@ -257,7 +257,7 @@ test('the billing run names every reason the server gives for skipping a company
   const r0 = app.indexOf('var ACS='), r = app.slice(r0, app.indexOf('function rAccounts(', r0));
   const com = readFileSync(new URL('../api/_commercial.js', import.meta.url), 'utf8'), view = readFileSync(new URL('../api/_view-accounts.js', import.meta.url), 'utf8');
   const reasons = [...(com + view).matchAll(/(?:skip: |return )'([a-z][^']*)'/g)].map(m => m[1]).filter(x => !/^\w+$/.test(x) || ['ended'].includes(x));
-  const ctx = { T: (a, b) => a, esc: x => String(x), num: (v, d) => d ? Number(v).toFixed(d) : String(v), GEN: 1 }; vm.createContext(ctx);
+  const ctx = { T: (a, b) => a, esc: x => String(x), num: (v, d) => d ? Number(v).toFixed(d) : String(v), GEN: 1, BLPLANS: [] }; vm.createContext(ctx);
   vm.runInContext(r, ctx);
   for (const k of reasons) assert.ok(ctx.ACSK[k] || /^subscription /.test(k), 'reason has words: ' + k);
   assert.ok(reasons.includes('no active devices') && reasons.includes('already invoiced') && reasons.includes('in trial'));

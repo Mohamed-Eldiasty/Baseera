@@ -24,4 +24,4 @@ function draw(){const t=siteLang.t,$=id=>document.getElementById(id);
 async function chk(){try{const r=await fetch('/api/status');last=await r.json();failed=false}catch{failed=true}draw()}
 document.addEventListener('langchange',draw);chk();setInterval(chk,60000);
 </script>
-<script src="/assistant.js" defer></script></body></html>
+<script src="/assets/prices.js" defer></script><script src="/assistant.js" defer></script></body></html>
