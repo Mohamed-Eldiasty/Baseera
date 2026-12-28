@@ -20,9 +20,11 @@ export const SEES = ['super_admin', 'legacy', 'tenant_admin', 'dispatcher'];
 const EDITORS = ['tenant_admin', 'dispatcher'];
 const str = (v, n) => String(v ?? '').trim().slice(0, n);
 const today = () => new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
-const dayOk = v => /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v));
+// finding 115: a real calendar day only (2026-02-31 is refused, not read as March 3)
+const dayOk = v => /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v)) && new Date(v + 'T00:00:00Z').toISOString().slice(0, 10) === v;
 
-// Only these fields are kept, whatever else is sent. A new card starts today unless a start day is given.
+// Only these fields are kept, whatever else is sent. A new card starts today unless a start day is given; save() lets the
+// company's first card for a key cover the past too (finding 115), so trips before it was typed in still count for the driver.
 function cleanDriver(d, prev) {
   const name = str(d?.name, 120), key = keyOf(d?.key);
   if (!name) throw new Bad('اكتب اسم السائق');
@@ -62,6 +64,7 @@ async function save(req, res, { me, role, own }) {
     if (b.driver?.id != null && (!prev || await t.tenantOf('drivers', id) !== own)) throw new Bad('غير موجود', 404);
     const d = cleanDriver(b.driver, prev);
     const mine = await t.all('drivers', { tenant: own, owners: [] });
+    if (!prev && (b.driver?.from == null || b.driver.from === '') && !mine.some(x => x.key === d.key)) d.from = null;
     if (d.active && mine.some(x => x.id !== id && x.active !== false && x.key === d.key && spansMeet(x, d)))
       throw new Bad('هذه البطاقة مسجلة لسائق آخر في شركتك في نفس الفترة. ضع تاريخ نهاية لبطاقته أولًا', 409);
     if (!prev && mine.length >= MAX_DRIVERS) throw new Bad('عدد السائقين وصل للحد الأقصى', 409);

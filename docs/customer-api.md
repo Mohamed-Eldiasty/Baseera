@@ -7,6 +7,8 @@ A company's own systems (ERP, dispatch, reporting) can read its vehicles from Ba
 - The company admin makes a key in **Settings → Customer systems link**: a name, the scopes, and 30, 90, 180 or 365 days.
 - The key starts with `bsk_` and is shown **once**. Baseera keeps only its SHA-256, so a lost key cannot be shown again: revoke it and make another.
 - A revoked, expired or unknown key gets `401` at once. A suspended company gets `403`.
+- A key also stops (`401`) when the company admin who made it leaves the company. Only the company admin sees the list of keys.
+- When Baseera's tracking server cannot be reached the API answers `502`, and when the API is not set up on Baseera's side it answers `503`; neither is a problem with your key.
 - At most 20 live keys per company, and 60 requests a minute per key (`429` beyond that).
 - Send the key only in the header, never in the URL:
 

@@ -197,3 +197,87 @@ test('116: the customer API guide says what the code does: no administrator fall
   assert.match(doc, /administrator account is never used/);
   for (const w of ['readable: false', '`missing`', 'vehicle_not_readable', '`503`']) assert.ok(doc.includes(w), w);
 });
+
+test('113: a device set to report every 4 hours when parked is off, not unknown; one long silence is still unknown', async () => {
+  const { splitDay, gapsOf } = await import('../api/_equipment.js');
+  const DAY = '2026-12-27T21:00:00.000Z', t0 = Date.parse(DAY);
+  const off = h => ({ fixTime: new Date(t0 + h * 3600000).toISOString(), speed: 0, attributes: { ignition: false } });
+  // every 4 hours from 6 hours before the day to its end
+  const parked = [-4, 0, 4, 8, 12, 16, 20].map(off);
+  assert.deepEqual(gapsOf(parked), { on: 15, off: 360 });
+  const x = splitDay(parked, DAY);
+  assert.equal(x.off, 24); assert.equal(x.unknown, 0);
+  // the default rhythm (about once an hour) keeps 90 minutes, and a 10-hour silence in it is mostly unknown
+  const hourly = [-2, -1, 0, 1, 2, 3, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23].map(off);
+  assert.deepEqual(gapsOf(hourly), { on: 15, off: 90 });
+  const y = splitDay(hourly, DAY);
+  assert.equal(y.unknown, 8.5, 'from 4:30 to 13:00 nobody knows');
+  // too few gaps: the defaults stay
+  assert.deepEqual(gapsOf([off(0), off(4), off(8)]), { on: 15, off: 90 });
+});
+
+// 115 (#64 and #60): a key or a link stops when its maker leaves the company; only the company admin sees the keys; a link
+// stops when the vehicle is set out of service; a tracking server that is down is not called a database error.
+async function leaveSuite(t, env) {
+  const traccar = await startTraccar();
+  const s = await startBaseera({ TRACCAR_URL: 'http://127.0.0.1:' + traccar.port, ...ADMIN, TRACCAR_SHARE_USER: 'v@test', TRACCAR_SHARE_PASS: 'pw-test-4',
+    TRACCAR_API_USER: 'v@test', TRACCAR_API_PASS: 'pw-test-4', ...env });
+  let closed = false;
+  t.after(() => { s.stop(); if (!closed) traccar.close(); });
+  const { a, co, ok } = await company(s);
+  const [b, viewer] = await Promise.all([3, 4].map(s.login));
+  await ok('/api/tenants', { op: 'member', userId: 3, tenantId: co, role: 'tenant_admin' });
+  await ok('/api/tenants', { op: 'member', userId: 4, tenantId: co, role: 'viewer' });
+  const keyA = (await s.call('/api/keys', { cookie: a, body: { op: 'create', name: 'ERP', scopes: ['vehicles', 'positions'], days: 30 } })).json.key;
+  const keyB = (await s.call('/api/keys', { cookie: b, body: { op: 'create', name: 'BI', scopes: ['vehicles'], days: 30 } })).json.key;
+  const link = async () => { const r = await s.call('/api/share', { cookie: a, body: { op: 'create', deviceId: 1, hours: 24 } }); assert.equal(r.status, 200, JSON.stringify(r.json)); return r.json.token; };
+  const linkA = await link();
+  const api = (key, what = 'vehicles') => s.call('/api/v1/' + what, { headers: { Authorization: 'Bearer ' + key } });
+  const view = tok => s.call('/api/share', { body: { op: 'view', t: tok } });
+  await t.test('only the company admin sees the keys', async () => {
+    const v = (await s.call('/api/keys', { cookie: viewer })).json;
+    assert.deepEqual([v.keys, v.hidden, v.canCreate], [[], true, false]);
+    assert.ok(!JSON.stringify(v).includes('ERP'));
+    assert.equal((await s.call('/api/keys', { cookie: a })).json.keys.length, 2);
+  });
+  await t.test('a vehicle set out of service stops its link, and back in service it works again', async () => {
+    const asset = (await ok('/api/registry', { op: 'saveAsset', asset: { tenantId: co, name: 'Truck A1', kind: 'vehicle' } })).asset;
+    await ok('/api/registry', { op: 'move', deviceId: 1, to: 'installed', assetId: asset.id });
+    assert.equal((await view(linkA)).status, 200);
+    await ok('/api/registry', { op: 'saveAsset', asset: { id: asset.id, tenantId: co, name: 'Truck A1', kind: 'vehicle', status: 'inactive' } });
+    assert.equal((await view(linkA)).status, 404);
+    await ok('/api/registry', { op: 'saveAsset', asset: { id: asset.id, tenantId: co, name: 'Truck A1', kind: 'vehicle', status: 'active' } });
+    assert.equal((await view(linkA)).status, 200);
+  });
+  await t.test('when the maker leaves, their key and link stop; another admin\'s key goes on', async () => {
+    assert.equal((await api(keyA)).status, 200);
+    await ok('/api/tenants', { op: 'member', userId: 2, tenantId: null });
+    assert.equal((await api(keyA)).status, 401); assert.equal((await view(linkA)).status, 404);
+    assert.equal((await api(keyB)).status, 200);
+    const gone = (await s.call('/api/keys', { cookie: b })).json.keys.find(k => k.name === 'ERP');
+    assert.deepEqual([gone.active, gone.makerLeft], [false, true]);
+    const l = (await s.call('/api/share', { cookie: b })).json.links[0];
+    assert.deepEqual([l.active, l.makerLeft], [false, true]);
+  });
+  await t.test('a tracking server that is down is not called a database error', async () => {
+    traccar.close(); closed = true; await new Promise(r => setTimeout(r, 50));
+    const r = await api(keyB);
+    assert.equal(r.status, 502); assert.match(r.json.error, /tracking server/); assert.doesNotMatch(r.json.error, /قاعدة|database|Traccar user/);
+  });
+}
+test('115 (#64, #60): JSON file', t => leaveSuite(t, {}));
+test('115 (#64, #60): PostgreSQL', { skip: !process.env.TEST_DATABASE_URL && 'TEST_DATABASE_URL not set' }, async t =>
+  leaveSuite(t, { DATABASE_URL: await freshDatabase(process.env.TEST_DATABASE_URL, 'baseera_r115_leave') }));
+
+test('115 (#62, #63, #53): fault codes open from the sensors screen, a big fleet reads in parts, the assistant answers', () => {
+  assert.ok(app.includes(`data-eqdtc="'+u.devId+'" style="margin-top:4px"`), 'the sensors screen has the button for any vehicle');
+  assert.equal(app.split("$" + "$('[data-eqdtc]').forEach").length - 1, 2, 'and it is wired there too');
+  const eq = readFileSync(new URL('../api/_view-equipment.js', import.meta.url), 'utf8');
+  assert.match(eq, /all\.slice\(part \* MAX_DEVICES, \(part \+ 1\) \* MAX_DEVICES\)/);
+  assert.ok(app.includes("euApi('?date='+EU.day+'&part='"));
+  const src = readFileSync(new URL('../assistant.js', import.meta.url), 'utf8');
+  const box = { window: {}, document: { addEventListener() {} } };
+  const kb = src.slice(src.indexOf('var KB'), src.indexOf('var QUICK')), fns = src.match(/function norm[^\n]*\n/)[0] + src.match(/function match[^\n]*\n/)[0];
+  vm.runInNewContext(fns + kb + ';this.out=[match("هل تقدرون توقفون المحرك عن بعد").k, match("صلاحيات المستخدمين").k]', box);
+  assert.equal(box.out.join(','), 'immob,roles');
+});

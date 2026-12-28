@@ -29,14 +29,22 @@ const ipOf = req => createHash('sha256').update('baseera|' + String(req.headers[
 
 export const apiAuth = () => readerAuth('TRACCAR_API_USER', 'TRACCAR_API_PASS');
 const NOT_SET = 'The customer API is not enabled: the read-only Traccar user is not set on the server';
+// Finding 115 (#64): what went wrong on the server side is logged for the platform team; the customer's system gets a plain
+// message that says whom to ask, with no account names or server details, and a tracking server that is down is not called a
+// database error.
+const UNAVAILABLE = 'The customer API is not available right now; ask your platform administrator';
 async function apiGet(path) {
   const a = apiAuth(); if (!a) throw new Bad(NOT_SET, 503);
-  const r = await fetch(base() + path, { headers: { Authorization: a, Accept: 'application/json' } });
-  if (r.status === 401) throw new Bad('The server\'s read-only Traccar user was refused by Traccar', 503);
-  if (r.status === 403) throw new Bad('The server\'s read-only Traccar user cannot read these vehicles', 503);
-  if (!r.ok) throw new Error('Traccar ' + path.split('?')[0] + ' -> ' + r.status);
+  let r;
+  try { r = await fetch(base() + path, { headers: { Authorization: a, Accept: 'application/json' } }); }
+  catch (e) { console.error('v1: tracking server unreachable', e.code || e.message); throw new Bad('The tracking server could not be reached; try again later', 502); }
+  if (r.status === 401 || r.status === 403) { console.error('v1: the read-only Traccar user got', r.status, 'on', path.split('?')[0]); throw new Bad(UNAVAILABLE, 503); }
+  if (!r.ok) { console.error('v1: Traccar', path.split('?')[0], '->', r.status); throw new Bad('The tracking server did not answer; try again later', 502); }
   return r.json();
 }
+// Finding 115 (#64): a key works only while the company admin who made it is still in the company.
+const makerStays = async (t, k, tenant) => { const m = await t.membership(k.createdBy); return !!m && !m.former && m.tenantId === tenant; };
+
 function span(q, maxDays) {
   const from = new Date(String(q.from ?? '')), to = new Date(String(q.to ?? ''));
   if (isNaN(from) || isNaN(to) || to <= from) throw new Bad('from and to must be ISO times, from before to');
@@ -64,6 +72,7 @@ export async function v1(req, res) {
         return null;
       }
       if (await t.hit('apikey:' + k.id.slice(0, 32), 60) > PER_MINUTE) throw new Bad('Too many requests', 429);
+      if (!await makerStays(t, k, tenant)) return null;
       const [co] = await t.tenants(tenant);
       if (!co) return null;
       if (co.status === 'suspended') throw new Bad('Company account suspended', 403);
@@ -136,9 +145,12 @@ export async function keys(req, res) {
     const { me, role, own } = await staff(req);
     if (req.method === 'GET') {
       if (own == null) return res.status(200).json({ keys: [], canCreate: false, scopes: SCOPES, days: DAYS });
-      const list = await transaction(me.id, t => companyKeys(t, own));
-      return res.status(200).json({ canCreate: role === 'tenant_admin', ready: !!apiAuth(), scopes: SCOPES, days: DAYS,
-        keys: list.sort((a, c) => String(c.createdAt).localeCompare(String(a.createdAt))).map(k => ({ ...pub(k), active: live(k) })) });
+      // Finding 115 (#64): only the company admin sees the keys (their names and first letters); other roles are told who does.
+      if (role !== 'tenant_admin') return res.status(200).json({ keys: [], canCreate: false, hidden: true, scopes: SCOPES, days: DAYS });
+      const [list, members] = await transaction(me.id, async t => [await companyKeys(t, own), (await t.membership(me.id))?.members || []]);
+      return res.status(200).json({ canCreate: true, ready: !!apiAuth(), scopes: SCOPES, days: DAYS,
+        keys: list.sort((a, c) => String(c.createdAt).localeCompare(String(a.createdAt))).map(k => { const left = !members.includes(k.createdBy);
+          return { ...pub(k), active: live(k) && !left, ...(left ? { makerLeft: true } : {}) }; }) });
     }
     if (req.method !== 'POST') throw new Bad('Method not allowed', 405);
     if (me.administrator || own == null) throw new Bad('مفاتيح الربط تُنشأ من حساب الشركة', 403);

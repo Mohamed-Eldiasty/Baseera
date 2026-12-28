@@ -10,7 +10,7 @@ import { base, readBody } from './_lib.js';
 import { storeReady, transaction } from './_store.js';
 import { Bad, fail, traccarRead } from './_auth.js';
 import { blockedBy, roleOf } from './_roles.js';
-import { DAY_MS, GAP_OFF_MIN, cleanTargets, splitDay, typeOf, useOf } from './_equipment.js';
+import { DAY_MS, GAP_OFF_MAX, GAP_OFF_MIN, GAP_ON_MIN, cleanTargets, gapsOf, splitDay, typeOf, useOf } from './_equipment.js';
 
 const EDITORS = ['tenant_admin', 'fleet_manager'], BATCH = 25, MAX_DEVICES = 500, MAX_BACK = 31, RIYADH = 3 * 3600000;
 const keyOf = tenant => 'hoursTargets:' + tenant;
@@ -59,8 +59,11 @@ export default async function handler(req, res) {
     if (req.method === 'POST') return await saveTargets(req, res, w);
     if (req.method !== 'GET') throw new Bad('Method not allowed', 405);
     const { me, role, own } = w, { day, start } = dayOf((req.query || {}).date);
-    const all = await traccarRead(req, '/devices'), devices = all.slice(0, MAX_DEVICES), ids = devices.map(d => d.id);
-    const from = new Date(start - GAP_OFF_MIN * 60000).toISOString(), to = new Date(start + DAY_MS).toISOString();
+    // Finding 115 (#63): a fleet over MAX_DEVICES is read in parts of MAX_DEVICES (?part=0, 1, …), one part per request
+    const all = await traccarRead(req, '/devices'), parts = Math.max(1, Math.ceil(all.length / MAX_DEVICES));
+    const part = Math.min(Math.max(0, Number.parseInt((req.query || {}).part, 10) || 0), parts - 1);
+    const devices = all.slice(part * MAX_DEVICES, (part + 1) * MAX_DEVICES), ids = devices.map(d => d.id);
+    const from = new Date(start - GAP_OFF_MAX * 60000).toISOString(), to = new Date(start + DAY_MS).toISOString();
     const byDevice = new Map(ids.map(id => [id, []])), failed = new Set();
     for (let i = 0; i < ids.length; i += BATCH) {
       const part = ids.slice(i, i + BATCH), p = new URLSearchParams();
@@ -79,10 +82,12 @@ export default async function handler(req, res) {
     const rows = devices.map(d => {
       const type = typeOf(d), target = targetsOf(d.id)[type] ?? null;
       if (failed.has(d.id)) return { deviceId: d.id, name: d.name, type, target, split: null, use: null };
-      const split = splitDay(byDevice.get(d.id), start, d.model);
-      return { deviceId: d.id, name: d.name, type, target, split, use: useOf(split, target) };
+      const split = splitDay(byDevice.get(d.id), start, d.model), gaps = gapsOf(byDevice.get(d.id), d.model);
+      // finding 113: a device judged by its own reporting rhythm says so
+      return { deviceId: d.id, name: d.name, type, target, split, use: useOf(split, target),
+        gaps: gaps.on !== GAP_ON_MIN || gaps.off !== GAP_OFF_MIN ? gaps : null };
     });
-    return res.status(200).json({ day, from: new Date(start).toISOString(), to, rows, partial: failed.size > 0, truncated: all.length > devices.length,
+    return res.status(200).json({ day, from: new Date(start).toISOString(), to, rows, partial: failed.size > 0, part, parts, size: MAX_DEVICES, total: all.length, truncated: false,
       targets: me.administrator ? null : mine, canEdit: !me.administrator && own != null && EDITORS.includes(role) && storeReady() });
   } catch (e) { return fail(res, e, 'equipment'); }
 }

@@ -575,9 +575,9 @@ test('the Command Center shows the six live states, and ignition on is never cal
 
 test('the live refresh pauses while the tab is hidden and runs once when it shows again', async () => {
   const { runInNewContext } = await import('node:vm');
-  const code = app.match(/function restartLive\(\)\{[^\n]*\n(?:\/\*[\s\S]*?\*\/\n)?document\.addEventListener\('visibilitychange'[^\n]*/)[0];
+  const code = app.match(/function restartLive\(\)\{[\s\S]*?\ndocument\.addEventListener\('visibilitychange'[^\n]*/)[0];
   const ticks = [], calls = [], listeners = {};
-  const ctx = { S: { source: 'live', refresh: 15 }, liveTimer: null, liveRefresh: () => calls.push(ctx.document.hidden),
+  const ctx = { S: { source: 'live', refresh: 15 }, liveTimer: null, liveRefresh: () => calls.push(ctx.document.hidden), units: [], GEN: 1,
     document: { hidden: false, addEventListener: (k, f) => { listeners[k] = f; } },
     setInterval: f => { ticks.push(f); return ticks.length; }, clearInterval: () => {} };
   runInNewContext(code + ';restartLive()', ctx);
@@ -588,6 +588,35 @@ test('the live refresh pauses while the tab is hidden and runs once when it show
   assert.deepEqual(calls, [false, false], 'showing the tab refreshes once at once');
   ctx.S.source = 'demo'; ctx.document.hidden = false; listeners.visibilitychange();
   assert.equal(calls.length, 2, 'demo mode never calls the server');
+});
+
+// Review finding 109: an overspeed that began and ended while the tab was hidden is read back from the route on return.
+test('109: on return, an overspeed that happened while the tab was hidden is listed with its time and place, once', async () => {
+  const { runInNewContext } = await import('node:vm');
+  const code = app.match(/function restartLive\(\)\{[\s\S]*?\ndocument\.addEventListener\('visibilitychange'[^\n]*/)[0];
+  const listeners = {}, added = [], notes = [], asked = [], t0 = Date.parse('2026-12-29T00:00:00Z');
+  const at = (m, kmh, id = 1) => ({ deviceId: id, fixTime: new Date(t0 + m * 60000).toISOString(), speed: kmh / 1.852, latitude: 26 + m / 1000, longitude: 50 });
+  const route = [at(1, 60), at(2, 110), at(3, 125), at(4, 70), // one run that ended: 125 at its top
+    at(1, 50, 2), at(5, 120, 2)];                                // still going on at the end: left to the live refresh
+  const u1 = { id: 'L1', devId: 1, overF: false }, u2 = { id: 'L2', devId: 2, overF: false };
+  const ctx = { S: { source: 'live', refresh: 15, via: 'session', sound: true }, liveTimer: null, liveRefresh: () => {}, GEN: 1, units: [u1, u2], events: [],
+    document: { hidden: false, addEventListener: (k, f) => { listeners[k] = f; } }, setInterval: () => 1, clearInterval: () => {},
+    limitFor: () => 100, ruleOn: () => true, num: String, T: a => a, beep: () => notes.push('beep'), refreshAll: () => {}, toast: m => notes.push(m),
+    addEv: (u, type, data, quiet, t) => { const e = { unit: u.id, type, data, quiet, t }; added.push(e); return e; },
+    repGet: (action, base) => { asked.push([action, base.deviceId, base.from]); return Promise.resolve(route); }, Date: class extends Date {} };
+  runInNewContext(code, ctx);
+  ctx.Date.now = () => t0; ctx.document.hidden = true; listeners.visibilitychange();
+  ctx.Date.now = () => t0 + 10 * 60000; ctx.document.hidden = false; listeners.visibilitychange();
+  await new Promise(r => setTimeout(r, 0)); await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual(asked, [['route', '1,2', new Date(t0).toISOString()]], 'one route read for the hidden time');
+  assert.equal(added.length, 1, JSON.stringify(added));
+  assert.deepEqual([added[0].unit, added[0].type, added[0].data.v, added[0].quiet, added[0].t, added[0].lat], ['L1', 'overspeed', 125, true, t0 + 2 * 60000, 26.002]);
+  assert.equal(notes.length, 2, 'one notice and one sound'); assert.equal(notes[1], 'beep');
+  // a short hide (under one refresh) reads nothing
+  asked.length = 0; ctx.Date.now = () => t0 + 20 * 60000; ctx.document.hidden = true; listeners.visibilitychange();
+  ctx.Date.now = () => t0 + 20 * 60000 + 5000; ctx.document.hidden = false; listeners.visibilitychange();
+  await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual(asked, []);
 });
 
 // Item 3: the live drivers screen shows the server's report as it is: no score where the server gave none, time with no

@@ -7,7 +7,7 @@
 // in the page's #fragment and a POST body, never in a URL the server or Vercel logs. The vehicle's place is read on the server
 // with a read-only Traccar user (TRACCAR_SHARE_USER / PASS); without it no link is made or opened (review finding 97). A link
 // dies when it expires, when it is revoked, when the vehicle leaves the company in the device registry, and while the company
-// is suspended (finding 99). Stored in business_records as 'shares' (db/migrations/011_shares.sql).
+// is suspended (finding 99); also when its maker leaves the company or the vehicle is set out of service (finding 115). Stored in business_records as 'shares' (db/migrations/011_shares.sql).
 import { createHash, randomBytes } from 'node:crypto';
 import { base, readBody, readerAuth } from './_lib.js';
 import { storeReady, transaction } from './_store.js';
@@ -33,6 +33,10 @@ async function view(req, res, b) {
     // the vehicle must still be the company's in the registry, and the company must not be suspended (finding 99)
     const reg = (await x.rows('devices', { traccarId: s.deviceId })).find(d => d.tenantId != null);
     if (reg?.tenantId !== s.tenantId) return null;
+    // Finding 115 (#60): the link also dies when the admin who made it leaves the company, or the vehicle is set out of service
+    const m = await x.membership(s.createdBy);
+    if (!m || m.former || m.tenantId !== s.tenantId) return null;
+    if (reg.assetId && (await x.rows('assets', { tenantId: s.tenantId })).find(a => a.id === reg.assetId)?.status === 'inactive') return null;
     const [co] = await x.tenants(s.tenantId);
     return co && co.status !== 'suspended' ? s : null;
   });
@@ -87,9 +91,11 @@ export default async function handler(req, res) {
     const w = await staff(req), { me, own } = w;
     if (req.method === 'GET') {
       if (own == null && !me.administrator) return res.status(200).json({ links: [], canCreate: false });
-      const list = await transaction(me.id, t => t.all('shares', me.administrator ? undefined : { tenant: own, owners: [] }));
+      const [list, members] = await transaction(me.id, async t => [await t.all('shares', me.administrator ? undefined : { tenant: own, owners: [] }),
+        me.administrator ? null : (await t.membership(me.id))?.members || []]);
       return res.status(200).json({ canCreate: !me.administrator && w.role === 'tenant_admin', ready: !!shareAuth(), hours: HOURS,
-        links: list.sort((a, c) => String(c.createdAt).localeCompare(String(a.createdAt))).slice(0, 500).map(s => ({ ...pub(s), active: live(s, Date.now()) })) });
+        links: list.sort((a, c) => String(c.createdAt).localeCompare(String(a.createdAt))).slice(0, 500).map(s => { const left = !!members && !members.includes(s.createdBy);
+          return { ...pub(s), active: live(s, Date.now()) && !left, ...(left ? { makerLeft: true } : {}) }; }) });
     }
     if (req.method !== 'POST') throw new Bad('Method not allowed', 405);
     adminOnly(w);

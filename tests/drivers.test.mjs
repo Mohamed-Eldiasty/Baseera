@@ -88,7 +88,10 @@ async function suite(t, env) {
     assert.deepEqual(Object.keys(ali).sort(), ['active', 'createdAt', 'date', 'from', 'id', 'key', 'name', 'notes', 'tenantId', 'to']);
     assert.equal(ali.key, '01A2B3C4D5E6F708');
     const n = (await save(a, { name: 'No start day', key: 'CD34' })).json.driver;
-    assert.equal(n.from, new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10), 'a new card starts today in Riyadh');
+    assert.equal(n.from, null, 'the first card for a key with no start day covers the past too (finding 115)');
+    const n2 = (await save(a, { name: 'Next holder', key: 'CD34' })).json;
+    assert.match(String(n2.error), /سائق آخر/, 'a second open card for the same key still clashes');
+    assert.equal((await save(a, { name: 'Bad day', key: 'CD36', from: '2026-02-31' })).status, 400, '31 February is refused');
     assert.equal((await save(a, { name: 'Bad', key: 'CD35', from: '2026-12-10', to: '2026-12-01' })).status, 400);
     assert.equal((await save(disp, { name: 'By dispatcher', key: 'AB12', from: '2026-12-01' })).status, 200, 'the dispatcher keeps the list');
     assert.equal((await save(viewer, { name: 'X', key: 'AB12' })).status, 403);
