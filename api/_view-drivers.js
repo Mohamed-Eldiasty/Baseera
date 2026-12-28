@@ -1,6 +1,7 @@
 // Drivers: the company's driver list and each driver's behaviour over a period (item 3 of the comparison workbook).
 //   GET  ?from=ISO&to=ISO                 -> drivers with trips, distance, hours, overspeed and harsh events and a score,
 //                                            time with no driver, and the saved driver list
+//                                            and driving hours per card: work periods, stretches and rests (item 14)
 //   POST {op:'save', driver:{id?, name, key, from?, to?, notes?, active?}}  -> add or change a driver [company admin, dispatcher]
 // A driver is a name and the key the vehicle reads (iButton / RFID, Traccar's driverUniqueId), with the days the card is
 // theirs (review finding 104). Nothing else is kept: no ID number, no birth date, no phone.
@@ -12,7 +13,7 @@ import { base, readBody } from './_lib.js';
 import { storeReady, transaction } from './_store.js';
 import { Bad, fail, traccarRead } from './_auth.js';
 import { blockedBy, roleOf } from './_roles.js';
-import { driverReport, holds, keyOf, sendsFrom, spansMeet } from './_drivers.js';
+import { driverReport, drivingHours, holds, keyOf, sendsFrom, spansMeet } from './_drivers.js';
 
 const MAX_DAYS = 31, BATCH = 100, MAX_EVENTS = 20000, MAX_DRIVERS = 5000, SENDS_DAYS = 180;
 // Default until Mohamed decides who sees drivers' names and scores (review finding 104): company admin and dispatcher.
@@ -123,7 +124,9 @@ export default async function handler(req, res) {
     const driverOf = (c, k, at) => { const all = (byKey.get((c ?? '-') + '|' + k) || []).filter(d => holds(d, at));
       return all.find(d => d.active !== false) ?? all[0] ?? null; };
     const report = driverReport({ trips, events, sends, companyOf, driverOf });
-    return res.status(200).json({ period, partial, truncated, notes, canEdit: !me.administrator && own != null && EDITORS.includes(role), ...report,
+    // item 14: driving hours per card, from the same trips (an internal report, not an official document)
+    const hours = drivingHours({ trips, companyOf, driverOf });
+    return res.status(200).json({ period, partial, truncated, notes, canEdit: !me.administrator && own != null && EDITORS.includes(role), ...report, hours,
       list: list.map(({ id, name, key, from: f, to: u, notes: n, active, tenantId }) => ({ id, name, key, from: f ?? null, to: u ?? null, notes: n, active: active !== false, ...(me.administrator && { tenantId }) })) });
   } catch (e) { return fail(res, e, 'drivers'); }
 }
