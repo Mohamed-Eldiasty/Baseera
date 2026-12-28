@@ -3,8 +3,8 @@
 // Sample data only. Run with: npm test   and   TEST_DATABASE_URL=postgres://... npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { problemOf, currentFor, weightFrom, readingOf } from '../api/_calibration.js';
-import { startTraccar, startBaseera, freshDatabase } from './helpers.mjs';
+import { problemOf, currentFor, weightFrom, readingOf, deviceProblem } from '../api/_calibration.js';
+import { startTraccar, startBaseera, freshDatabase, POSITIONS } from './helpers.mjs';
 
 const CAL = { id: 'CAL-1', deviceId: 1, sensor: 'io9', date: '2026-12-20', emptyRaw: 1000, loadedRaw: 3000, knownLoadKg: 20000, tareKg: 15000, maxPayloadKg: 25000 };
 
@@ -26,9 +26,60 @@ test('a calibration gives net, gross and overload; a missing or wild reading say
   assert.equal(weightFrom({ ...CAL, maxPayloadKg: null }, 4500).overload, false, 'no limit, no alert');
   assert.deepEqual(weightFrom(CAL, undefined), { status: 'no_reading', calibrationId: 'CAL-1', sensor: 'io9' });
   const wild = weightFrom(CAL, 60000);
-  assert.equal(wild.status, 'out_of_range'); assert.equal(wild.overload, null);
-  assert.equal(weightFrom(CAL, 200).status, 'out_of_range', 'well below empty');
+  assert.equal(wild.status, 'out_of_range'); assert.equal(wild.above, true);
+  assert.equal(wild.overload, true, 'far above a span of at least half the limit is past the limit (finding 45)');
+  assert.equal(weightFrom({ ...CAL, maxPayloadKg: null }, 60000).overload, null, 'no limit, so no alert either way');
+  const low = weightFrom(CAL, 200);
+  assert.equal(low.status, 'out_of_range', 'well below empty'); assert.equal(low.above, false); assert.equal(low.overload, null);
   assert.equal(weightFrom({ ...CAL, emptyRaw: 3000, loadedRaw: 1000 }, 2000).netKg, 10000, 'a sensor that falls as the load rises');
+});
+
+test('review finding 42: two readings too close together, or a known load in tonnes, are refused', () => {
+  assert.match(problemOf({ ...CAL, emptyRaw: 2965, loadedRaw: 2966 }), /at least 100 apart/);
+  assert.match(problemOf({ ...CAL, emptyRaw: 2965, loadedRaw: 3064 }), /at least 100 apart/);
+  assert.equal(problemOf({ ...CAL, emptyRaw: 2965, loadedRaw: 3065, maxPayloadKg: null }), null, '100 apart is the least accepted');
+  assert.equal(problemOf({ ...CAL, emptyRaw: 3065, loadedRaw: 2965, maxPayloadKg: null }), null, 'a falling sensor counts the same');
+});
+
+test('review finding 43: a calibration dated later than now, or cancelled, is not the one in use', () => {
+  const now = '2026-12-25T12:00:00.000Z';
+  const list = [CAL, { ...CAL, id: 'CAL-F', date: '2027-12-20' }, { ...CAL, id: 'CAL-X', date: '2026-12-24', cancelledAt: '2026-12-24T09:00:00Z' }];
+  assert.equal(currentFor(list, 1, { now }).id, 'CAL-1');
+  assert.equal(currentFor([{ ...CAL, cancelledAt: now }], 1, { now }), null, 'nothing left: calibration required');
+});
+
+test('review finding 44: limits that cannot work are refused by name', () => {
+  assert.match(problemOf({ ...CAL, knownLoadKg: 20 }), /at least 500 kg/, '20 typed for 20 t');
+  assert.match(problemOf({ ...CAL, maxPayloadKg: 5000000 }), /at most 200000/, 'never cut to a limit');
+  assert.match(problemOf({ ...CAL, tareKg: null, maxPayloadKg: null, maxGrossKg: 40000 }), /needs tareKg/);
+  assert.match(problemOf({ ...CAL, maxPayloadKg: null, maxGrossKg: 15000 }), /above tareKg/);
+  assert.equal(problemOf({ ...CAL, maxPayloadKg: null, maxGrossKg: 40000 }), null);
+});
+
+test('review finding 45: a light known load is refused; far above the span is an overload', () => {
+  assert.match(problemOf({ ...CAL, knownLoadKg: 5000 }), /half the maximum payload/, '5 t against a 25 t limit');
+  assert.match(problemOf({ ...CAL, knownLoadKg: 5000, maxPayloadKg: null, maxGrossKg: 40000 }), /half the maximum payload/, 'the gross limit less the empty weight');
+  assert.equal(problemOf({ ...CAL, knownLoadKg: 12500 }), null, 'half is enough');
+  const w = weightFrom({ ...CAL, knownLoadKg: 12500 }, 1000 + 2000 * 3.2);
+  assert.deepEqual([w.status, w.above, w.overload], ['out_of_range', true, true], '40 t on a 25 t vehicle still alerts');
+});
+
+test('review finding 46: an old reading, a changed device and another company', () => {
+  const now = Date.parse('2026-12-25T12:00:00Z');
+  const fresh = weightFrom(CAL, 2000, undefined, '2026-12-25T11:55:00Z', now);
+  assert.deepEqual([fresh.status, fresh.overload, fresh.readAt], ['ok', false, '2026-12-25T11:55:00Z']);
+  const old = weightFrom({ ...CAL, maxPayloadKg: 5000, knownLoadKg: 20000 }, 3000, undefined, '2026-09-25T12:00:00Z', now);
+  assert.deepEqual([old.status, old.netKg, old.overload], ['old_reading', 20000, null], 'shown, but three months old raises no alert');
+  assert.equal(weightFrom(CAL, 2000, undefined, 'never', now).status, 'old_reading', 'a time that cannot be read is not fresh');
+  const saved = { ...CAL, uniqueId: '350000000000014', deviceName: 'Truck A1' };
+  assert.equal(deviceProblem(saved, { imei: '350000000000014', name: 'Truck A1' }), null);
+  assert.match(deviceProblem(saved, { imei: '350000000000099', name: 'Truck A1' }), /IMEI changed/);
+  assert.match(deviceProblem(saved, { imei: '350000000000014', name: 'Truck Z' }), /renamed/);
+  assert.match(deviceProblem(CAL, { imei: '350000000000014', name: 'Truck A1' }), /without the device identity/);
+  assert.equal(weightFrom(saved, 2000, { imei: '350000000000099', name: 'Truck A1' }).status, 'calibration_required');
+  const list = [{ ...CAL, tenantId: null }, { ...CAL, id: 'CAL-A', tenantId: 7, date: '2026-12-10' }];
+  assert.equal(currentFor(list, 1, { now: '2026-12-25', tenant: 7 }).id, 'CAL-A', 'one saved before the vehicle had a company stays behind');
+  assert.equal(currentFor(list, 1, { now: '2026-12-25', tenant: 8 }), null, 'nor does the former company\'s');
 });
 
 test('the newest calibration of a vehicle is the one in use; readings come from the position', () => {
@@ -44,6 +95,7 @@ async function suite(t, env) {
   const traccar = await startTraccar(), s = await startBaseera({ TRACCAR_URL: 'http://127.0.0.1:' + traccar.port, ...env });
   t.after(() => { s.stop(); traccar.close(); });
   const [admin, a, b, disp] = await Promise.all([1, 2, 3, 5].map(s.login));
+  POSITIONS[0].deviceTime = new Date().toISOString(); t.after(() => { delete POSITIONS[0].deviceTime; });
   const json = async (cookie, path, body) => { const r = await s.call(path, { cookie, body }); assert.equal(r.status, 200, path + ' ' + JSON.stringify(r.json)); return r.json; };
   const put = (cookie, ...changes) => s.call('/api/store', { cookie, body: { op: 'put', changes } });
   const weightOf = async (cookie, id) => (await json(cookie, '/api/vehicles')).vehicles.find(v => v.id === id)?.weight;
@@ -78,6 +130,35 @@ async function suite(t, env) {
     assert.deepEqual((await json(a, '/api/store')).calibrations, [], 'not sent with the rest');
   });
 
+  await t.test('a date later than now, a figure that cannot be read and a second save of the same id are refused', async () => {
+    const future = await put(a, { c: 'calibrations', r: { ...CAL, id: 'CAL-F', date: new Date(Date.now() + 86400000).toISOString() } });
+    assert.equal(future.status, 400); assert.match(future.json.error, /future/);
+    for (const [field, v] of [['maxPayloadKg', '25,000'], ['tareKg', '١٥٠٠٠'], ['knownLoadKg', 'abc']]) {
+      const r = await put(a, { c: 'calibrations', r: { ...CAL, id: 'CAL-N', [field]: v } });
+      assert.equal(r.status, 400, field); assert.match(r.json.error, new RegExp(field + ' is not a number'));
+    }
+    assert.equal((await put(a, { c: 'calibrations', r: { ...CAL, id: 'CAL-S', maxPayloadKg: '25000' } })).status, 200, 'digits as text are fine');
+    const again = await put(a, { c: 'calibrations', r: { ...CAL, id: 'CAL-S', knownLoadKg: 21000 } });
+    assert.equal(again.status, 400); assert.match(again.json.error, /not changed/);
+  });
+
+  await t.test('cancelling the one in use goes back to the one before, once, and keeps who did it', async () => {
+    assert.equal((await put(a, { c: 'calibrations', r: { id: 'CAL-S', deviceId: 1, cancel: true, cancelReason: 'wrong ticket' } })).status, 200);
+    assert.equal((await weightOf(a, 1)).calibrationId, 'CAL-2');
+    const twice = await put(a, { c: 'calibrations', r: { id: 'CAL-S', deviceId: 1, cancel: true } });
+    assert.equal(twice.status, 400); assert.match(twice.json.error, /already cancelled/);
+    const rec = (await json(a, '/api/store?c=calibrations')).records.find(x => x.id === 'CAL-S');
+    assert.deepEqual([rec.cancelReason, typeof rec.cancelledAt, rec.uniqueId], ['wrong ticket', 'string', '350000000000014']);
+    assert.ok(rec.cancelledBy && rec.savedBy, 'who saved it and who cancelled it');
+  });
+
+  await t.test('a reading three days old is shown without an overload alert', async () => {
+    delete POSITIONS[0].deviceTime;
+    const w = await weightOf(a, 1);
+    assert.deepEqual([w.status, w.netKg, w.overload, w.readAt], ['old_reading', 19650, null, '2026-12-23T10:00:00.000Z']);
+    POSITIONS[0].deviceTime = new Date().toISOString();
+  });
+
   await t.test('another company never sees or uses them', async () => {
     assert.deepEqual(await weightOf(b, 2), { status: 'calibration_required' });
     const page = await json(b, '/api/store?c=calibrations');
@@ -94,4 +175,15 @@ test('a calibration on io9 also reads adc1 in volts when a device model is set i
   assert.equal(readingOf('io9', { attributes: { adc1: '21.305' } }), 21305);
   assert.equal(readingOf('io9', { raw: { io9: 2965, adc1: 9 } }), 2965);
   assert.equal(readingOf('io9', { raw: {} }), undefined);
+});
+
+// Review finding 46: `npm run migrate` runs every file each time, so with a calibration saved it must still get past 005.
+test('migrations run again from 001 with a calibration saved', { skip: !process.env.TEST_DATABASE_URL && 'TEST_DATABASE_URL not set' }, async () => {
+  const url = await freshDatabase(process.env.TEST_DATABASE_URL, 'baseera_calibration_migrate');
+  const { default: pg } = await import('pg');
+  const c = new pg.Client({ connectionString: url }); await c.connect();
+  await c.query(`INSERT INTO business_records (collection, id, data) VALUES ('calibrations', 'CAL-M', '{}')`); await c.end();
+  const { execFileSync } = await import('node:child_process');
+  const out = execFileSync(process.execPath, ['db/migrate.mjs'], { env: { ...process.env, DATABASE_URL: url }, encoding: 'utf8' });
+  assert.match(out, /ok 009_calibrations\.sql/);
 });

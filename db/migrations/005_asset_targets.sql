@@ -7,4 +7,4 @@ ALTER TABLE assets ADD COLUMN IF NOT EXISTS planned_hours_per_day  numeric CHECK
 -- Load records (tonnage per trip or per day) live in business_records as the collection 'loads'.
 ALTER TABLE business_records DROP CONSTRAINT IF EXISTS business_records_collection_check;
 ALTER TABLE business_records ADD CONSTRAINT business_records_collection_check
-  CHECK (collection IN ('workOrders','inspections','installs','tickets','invoices','leads','config','loads'));
+  CHECK (collection IN ('workOrders','inspections','installs','tickets','invoices','leads','config','loads','calibrations'));

@@ -24,6 +24,10 @@ const str = (v, n) => String(v ?? '').trim().slice(0, n);
 const num = (v, min, max, d = 0) => { const x = Number(v); return Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : d; };
 // A figure nobody entered stays empty (null), so reports can say it is missing instead of counting it as 0.
 const opt = (v, min, max) => v === '' || v === null || v === undefined ? null : num(v, min, max, null);
+// Finding 44: a figure that was typed and cannot be read is refused by its name, never saved as empty or cut to a limit.
+const figure = (v, name) => { if (v === '' || v === null || v === undefined) return null;
+  const x = typeof v === 'number' ? v : typeof v === 'string' && /^\s*\d+(\.\d+)?\s*$/.test(v) ? Number(v) : NaN;
+  if (!Number.isFinite(x)) throw new Bad('calibration: ' + name + ' is not a number'); return x; };
 const date = v => { const x = new Date(v); if (!v || isNaN(x)) throw new Bad('invalid date'); return x.toISOString(); };
 const pick = (v, list) => { if (!list.includes(v)) throw new Bad('invalid value: ' + str(v, 30)); return v; };
 const ident = v => { const s = String(v ?? ''); if (!/^[A-Za-z0-9-]{1,40}$/.test(s)) throw new Bad('invalid id'); return s; };
@@ -41,11 +45,15 @@ const CLEAN = {
   loads: r => ({ id: ident(r.id), deviceId: intId(r.deviceId), date: date(r.date), tonnage: opt(r.tonnage, 0, 1e4), trips: Math.round(num(r.trips ?? 1, 0, 1000)),
     source: pick(r.source || 'manual', ['manual', 'weighbridge', 'import']), ticketNo: str(r.ticketNo, 40), material: str(r.material, 80), notes: str(r.notes, 1000) }),
   // One weight calibration of one vehicle's sensor, entered by a person (see api/_calibration.js). A new calibration is a new
-  // record, so the history stays; it is refused when it cannot give a weight, so a broken one is never saved.
-  calibrations: r => { const c = { id: ident(r.id), deviceId: intId(r.deviceId), sensor: pick(r.sensor || 'io9', SENSORS), date: date(r.date),
-    emptyRaw: opt(r.emptyRaw, -1, 1e6), loadedRaw: opt(r.loadedRaw, -1, 1e6), knownLoadKg: opt(r.knownLoadKg, -1, 1e6),
-    tareKg: opt(r.tareKg, -1, 1e6), maxPayloadKg: opt(r.maxPayloadKg, -1, 1e6), maxGrossKg: opt(r.maxGrossKg, -1, 1e6),
-    ticketNo: str(r.ticketNo, 40), by: str(r.by, 120), notes: str(r.notes, 1000) };
+  // record, so the history stays; it is refused when it cannot give a weight, so a broken one is never saved. A saved one is
+  // never changed, only cancelled (r.cancel, see calibrationChange), which the audit log records (findings 43, 46).
+  calibrations: r => {
+    if (r.cancel === true) return { id: ident(r.id), deviceId: intId(r.deviceId), cancel: true, cancelReason: str(r.cancelReason, 300) };
+    const c = { id: ident(r.id), deviceId: intId(r.deviceId), sensor: pick(r.sensor || 'io9', SENSORS), date: date(r.date),
+      emptyRaw: figure(r.emptyRaw, 'emptyRaw'), loadedRaw: figure(r.loadedRaw, 'loadedRaw'), knownLoadKg: figure(r.knownLoadKg, 'knownLoadKg'),
+      tareKg: figure(r.tareKg, 'tareKg'), maxPayloadKg: figure(r.maxPayloadKg, 'maxPayloadKg'), maxGrossKg: figure(r.maxGrossKg, 'maxGrossKg'),
+      ticketNo: str(r.ticketNo, 40), by: str(r.by, 120), notes: str(r.notes, 1000) };
+    if (Date.parse(c.date) > Date.now() + 5 * 60000) throw new Bad('calibration: the date is in the future');
     const why = problemOf(c); if (why) throw new Bad('calibration: ' + why); return c; },
   tickets: r => ({ id: ident(r.id), name: str(r.name, 120), phone: str(r.phone, 60), device: str(r.device, 120), priority: pick(r.priority || 'normal', ['normal', 'high', 'urgent']),
     subject: str(r.subject, 160), message: str(r.message, 2000), status: pick(r.status || 'open', ['open', 'progress', 'closed']), date: date(r.date) }),
@@ -85,11 +93,14 @@ export default async function handler(req, res) {
     const me = await traccar(req, '/session');
     if (!me?.id) throw new Bad('Unauthorized', 401);
     const admin = !!me.administrator;
-    const mine = admin ? null : new Set((await traccar(req, '/devices')).map(d => d.id));
+    let devices = admin ? null : await traccar(req, '/devices');
+    const mine = admin ? null : new Set(devices.map(d => d.id));
+    // The device as Traccar has it now, for the identity a calibration keeps (finding 46). Staff read the list only when needed.
+    const deviceOf = async id => { devices ??= await traccar(req, '/devices'); return devices.find(d => d.id === id) ?? null; };
     // The user's company, if they belong to one: its members share tickets and invoices
     const m = admin ? null : await transaction(me.id, t => t.membership(me.id));
     const why = blockedBy(m); if (why) throw new Bad(why, 403);
-    const who = { me, admin, mine, co: companyOf(m), role: roleOf(me, m) };
+    const who = { me, admin, mine, co: companyOf(m), role: roleOf(me, m), deviceOf };
 
     if (req.method === 'GET') return res.status(200).json(req.query?.c ? await readPage(who, req.query) : await readAll(who, req.query || {}));
     if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -177,7 +188,7 @@ const readPage = (who, q) => transaction(who.me.id, async t => {
 });
 const isOpenRecord = r => ['open', 'progress', 'waiting'].includes(r.status) || r.paid === false;
 
-async function put(changes, { me, admin, mine, co, role }) {
+async function put(changes, { me, admin, mine, co, role, deviceOf }) {
   if (!Array.isArray(changes) || !changes.length || changes.length > MAX_CHANGES) throw new Bad('invalid changes');
   const list = changes.map(x => {
     const c = x?.c;
@@ -193,10 +204,12 @@ async function put(changes, { me, admin, mine, co, role }) {
       if (!registry.has(deviceId)) registry.set(deviceId, (await t.rows('devices', { traccarId: deviceId }))[0]?.tenantId ?? null);
       return registry.get(deviceId);
     };
-    for (const { c, r, forUser } of list) {
+    for (const { c, r: given, forUser } of list) {
+      let r = given;
       const single = SINGLES.includes(c);
       if (!admin && (single || c === 'invoices')) throw new Bad('للمدير فقط', 403);
       const prev = single ? await t.get('config', c) : await t.get(c, r.no || r.id);
+      if (c === 'calibrations' && prev && r.deviceId !== prev.deviceId) throw new Bad('calibration: another vehicle');
       if (!admin) {
         if (!canWrite(role, c)) throw new Bad(role === 'viewer' ? 'حسابك للمشاهدة فقط' : 'صلاحيتك لا تسمح بهذا التعديل', 403);
         if (c === 'tickets') { // a ticket belongs to its author, or to the author's company
@@ -228,12 +241,32 @@ async function put(changes, { me, admin, mine, co, role }) {
         r.respondedAt = prev?.respondedAt ?? (admin && prev && r.status !== 'open' ? now : null);
         r.closedAt = r.status === 'closed' ? prev?.closedAt ?? now : null;
         await t.set(c, r.id, r, { owner: r.userId, tenant: r.tenantId }, prev);
-      } else await t.set(c, r.id, r, { device: r.deviceId, tenant: fleetTenant }, prev);
+      } else {
+        if (c === 'calibrations') r = await calibrationChange(prev, r, me, deviceOf);
+        await t.set(c, r.id, r, { device: r.deviceId, tenant: fleetTenant }, prev);
+      }
     }
   });
   for (const x of fresh) await notifyLead({ ...x, type: 'support', message: (x.device ? `[${x.device}] ` : '') + x.message });
   return { ok: true };
 }
+
+// A new calibration keeps the device's identity and who saved it; a saved one can only be cancelled, once (findings 43, 46).
+async function calibrationChange(prev, r, me, deviceOf) {
+  const now = new Date().toISOString(), who = str(me.name || me.email, 120);
+  if (prev) {
+    if (!r.cancel) throw new Bad('calibration: a saved calibration is not changed; save a new one or cancel this one');
+    if (prev.cancelledAt) throw new Bad('calibration: already cancelled');
+    return { ...prev, cancelledAt: now, cancelledBy: who, cancelReason: r.cancelReason };
+  }
+  if (r.cancel) throw new Bad('calibration: nothing to cancel', 404);
+  const d = await deviceOf(r.deviceId);
+  if (!d?.uniqueId) throw new Bad('calibration: device not found', 404);
+  return { ...r, uniqueId: str(d.uniqueId, 40), deviceName: str(d.name, 120), savedBy: who, savedAt: now, cancelledAt: null };
+}
+// What a backup keeps of a calibration beyond what a person enters: the device identity, who saved it, and its cancellation.
+const CAL_KEPT = ['uniqueId', 'deviceName', 'savedBy', 'savedAt', 'cancelledAt', 'cancelledBy', 'cancelReason'];
+const keptOf = x => Object.fromEntries(CAL_KEPT.filter(k => typeof x?.[k] === 'string').map(k => [k, str(x[k], 300)]));
 
 async function issue(input, req, me) {
   const v = { ...cleanInvoice(input), paid: false };
@@ -255,7 +288,8 @@ async function importAll(d, req, me) {
   if (!d || typeof d !== 'object') throw new Bad('invalid backup');
   const list = []; let invalid = 0, maxNo = 0;
   for (const c of [...FLEET, 'tickets']) for (const x of Array.isArray(d[c]) ? d[c] : []) {
-    try { const r = CLEAN[c](x || {}); if (c === 'tickets') r.userId = Number.isInteger(x.userId) ? x.userId : null;
+    try { let r = CLEAN[c](x || {}); if (c === 'tickets') r.userId = Number.isInteger(x.userId) ? x.userId : null;
+      if (c === 'calibrations') { if (r.cancel) throw new Bad('not a calibration'); r = { ...r, ...keptOf(x) }; }
       list.push([c, r.id, r, c === 'tickets' ? { owner: r.userId } : { device: r.deviceId }]); } catch { invalid++; }
   }
   const invoices = Array.isArray(d.invoices) ? d.invoices : [], find = invoices.length ? await ownerFinder(req) : null;

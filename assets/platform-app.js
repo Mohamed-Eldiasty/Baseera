@@ -34,6 +34,9 @@
 
   async function route() {
     const [k0, qs] = location.hash.slice(1).split('?'); const k = NAV.some(n => n[0] === k0) ? k0 : 'dash';
+    // A screen whose features have all moved opens in the unified platform instead, old links and bookmarks included
+    // (docs/platform-migration.md marks each as Moved). The old page stays for the screens still here.
+    if (MOVED.includes(k) && B.modernLink(k)) { location.replace(B.modernLink(k)); return; }
     const params = Object.fromEntries(new URLSearchParams(qs || ''));
     document.querySelectorAll('.side a').forEach(a => a.classList.toggle('on', a.dataset.k === k));
     $('#title').textContent = NAV.find(n => n[0] === k)[2];
@@ -41,7 +44,22 @@
     try {
       if (B.store.remote) await B.store.pull().catch(e => { if (!B.store.loaded && NEEDS_DATA.includes(k)) throw e; });
       if (location.hash.slice(1).split('?')[0] !== k0) return; // user moved on while loading
-      await V[k](el, params); moreBar(el, k); } catch (e) { el.innerHTML = `<div class="card empty">تعذّر التحميل: ${B.esc(e.message)}</div>`; }
+      await V[k](el, params); moreBar(el, k); modernNote(el, k); } catch (e) { el.innerHTML = `<div class="card empty">تعذّر التحميل: ${B.esc(e.message)}</div>`; }
+  }
+
+  // The screens that also exist in the unified platform (the modern design), and the name each has there. Each one keeps
+  // working here until its features are all moved; this only adds a link that opens the same screen in the unified platform.
+  // See docs/platform-migration.md for what each screen still lacks there.
+  const MODERN = { dash: 'dash', map: 'map', history: 'replay', geofences: 'geo', alerts: 'alerts', vehicles: 'sens', equipment: 'equip',
+    maintenance: 'maint', analytics: 'analytics', reports: 'reports', sims: 'sims', devices: 'devices', readiness: 'ready', audit: 'audit', support: 'support', companies: 'companies', registry: 'registry', accounts: 'accounts', customers: 'customers', onboard: 'onboard', billing: 'billing', settings: 'settings' };
+  const MOVED = ['devices', 'registry', 'onboard', 'sims', 'customers', 'companies', 'accounts', 'readiness', 'support', 'audit', 'settings'];
+  B.moved = k => MOVED.includes(k);
+  B.modernLink = k => MODERN[k] ? '/#platform/' + (B.demo ? 'fleet' : 'live') + '/' + MODERN[k] : null;
+  function modernNote(el, k) {
+    const href = B.modernLink(k); if (!href) return;
+    const bar = document.createElement('div'); bar.className = 'warn-note modern-note';
+    bar.innerHTML = `هذه الشاشة متاحة أيضًا في المنصة الموحّدة بالتصميم الجديد. <a class="btn sm ghost" href="${href}">فتحها في المنصة الموحّدة</a>`;
+    el.prepend(bar);
   }
 
   // The server sends recent records only (review finding 2). Say so on the screens that list records, with a way to load older ones.
