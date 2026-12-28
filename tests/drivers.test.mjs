@@ -121,6 +121,27 @@ async function suite(t, env) {
     assert.ok(!r.list.some(d => d.name === 'Other company'));
   });
 
+  await t.test('finding 117: the plain trips report, the route and Traccar\'s driver list keep drivers from roles that may not see them', async () => {
+    const before = traccar.trips;
+    traccar.trips = [{ ...trip(1, 0, 2, 120, '01A2B3C4D5E6F708'), driverName: 'Ali in Traccar' }];
+    traccar.route = [{ deviceId: 1, fixTime: at(1), latitude: 26.4, longitude: 50.1, attributes: { driverUniqueId: '01A2B3C4D5E6F708', ignition: true } }];
+    const q = `&deviceId=1&from=${encodeURIComponent(at(-1))}&to=${encodeURIComponent(at(5))}`;
+    const read = (cookie, p) => s.call('/api/traccar?p=' + p + q, { cookie, headers: { Accept: 'application/json' } });
+    const hidden = await read(viewer, '/reports/trips');
+    assert.equal(hidden.status, 200); assert.equal(hidden.json.length, 1, 'the trip itself is still there');
+    assert.equal(hidden.json[0].distance, 120000);
+    assert.ok(!('driverUniqueId' in hidden.json[0]) && !('driverName' in hidden.json[0]), JSON.stringify(hidden.json));
+    const route = await read(viewer, '/reports/route');
+    assert.deepEqual(route.json[0].attributes, { ignition: true });
+    for (const who of [a, disp, admin]) {
+      const r = await read(who, '/reports/trips');
+      assert.equal(r.json[0].driverUniqueId, '01A2B3C4D5E6F708', 'the roles that see drivers still get the card number');
+    }
+    assert.equal((await s.call('/api/traccar?p=/drivers', { cookie: viewer })).status, 403);
+    assert.equal((await s.call('/api/traccar?p=/drivers', { cookie: a })).status, 200);
+    traccar.route = null; traccar.trips = before;
+  });
+
   await t.test('stored events give the score on the trip they happened in', async () => {
     const hook = (id, h, type, alarm) => s.call('/api/events-hook?secret=hook-secret', { body: { event: { id, deviceId: 1, type, eventTime: at(h), attributes: alarm ? { alarm } : {} },
       device: { id: 1, name: 'Truck A1' }, position: { deviceId: 1, valid: true, latitude: 26.4, longitude: 50.1, speed: 50, fixTime: at(h), attributes: {} } } });

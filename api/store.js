@@ -209,6 +209,15 @@ async function put(changes, { me, admin, mine, co, role, deviceOf }) {
       if (!registry.has(deviceId)) registry.set(deviceId, (await t.rows('devices', { traccarId: deviceId }))[0]?.tenantId ?? null);
       return registry.get(deviceId);
     };
+    // Review finding 119: the open-fault locks of all the changes are taken first, in one fixed order, so two saves that
+    // send the same faults in opposite orders wait for each other instead of each holding one lock the other needs.
+    const faultKeys = new Set();
+    for (const { c, r } of list) {
+      if (c !== 'workOrders' || r.status === 'closed') continue;
+      const prev = await t.get(c, r.id), fault = prev ? prev.fault : r.fault;
+      if (fault) faultKeys.add('wo-fault:' + r.deviceId + ':' + String(fault).toUpperCase());
+    }
+    for (const key of [...faultKeys].sort()) await t.lock(key);
     for (const { c, r: given, forUser } of list) {
       let r = given;
       const single = SINGLES.includes(c);
@@ -255,7 +264,7 @@ async function put(changes, { me, admin, mine, co, role, deviceOf }) {
           if (prev?.fault) r = { ...r, fault: prev.fault }; else if (prev) { const { fault, ...rest } = r; r = rest; }
           if (r.fault && r.status !== 'closed') {
             // finding 100: two saves at once for the same vehicle and code look for an open one one after the other
-            await t.lock('wo-fault:' + r.deviceId + ':' + String(r.fault).toUpperCase());
+            // (the lock was taken above, with the others, in a fixed order: finding 119)
             const open = (await t.all('workOrders', { devices: [r.deviceId], within: fleetTenant }))
               .find(w => w.id !== r.id && w.deviceId === r.deviceId && w.fault === r.fault && w.status !== 'closed');
             if (open) throw new Bad('يوجد أمر عمل مفتوح لهذا العطل: ' + open.id, 409);

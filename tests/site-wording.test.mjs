@@ -43,6 +43,8 @@ test('solution cards that are a demo or missing carry a Preview or Coming soon t
   assert.equal(feat('Trips & Dispatch (JMS)', 'Customer tracking link')[2], 's');
   assert.equal(feat('Reports & Analytics', 'Scheduled email reports')[2], 's');
   assert.equal(feat('Fuel Monitoring', 'Drain alerts')[2], 'p');
+  // review finding 118: the integrations card's three extras are not built yet
+  for (const f of ['Event webhooks', 'Power BI', 'WhatsApp & SMS']) assert.equal(feat('Integrations & API', f)[2], 's', f);
   assert.match(index, /function stg\(s\)\{return s\?'<span class="stg '\+s\+'">'\+\(s==="s"\?b\("قريبًا","Coming soon"\):b\("معاينة","Preview"\)\)/);
 });
 

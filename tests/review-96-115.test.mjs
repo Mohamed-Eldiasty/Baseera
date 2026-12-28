@@ -72,7 +72,7 @@ test('99 and 112: JSON file', t => shareSuite(t, {}));
 test('99 and 112: PostgreSQL', { skip: !process.env.TEST_DATABASE_URL && 'TEST_DATABASE_URL not set' }, async t =>
   shareSuite(t, { DATABASE_URL: await freshDatabase(process.env.TEST_DATABASE_URL, 'baseera_r96_share') }));
 
-// 100: two work orders for the same fault sent at the same moment give one open work order
+// 100: two work orders for the same fault sent at the same moment give one open work order (119: in any order)
 async function woSuite(t, env) {
   const traccar = await startTraccar();
   const s = await startBaseera({ TRACCAR_URL: 'http://127.0.0.1:' + traccar.port, ...env });
@@ -83,6 +83,17 @@ async function woSuite(t, env) {
   assert.deepEqual(r.map(x => x.status).sort(), [200, 409, 409]);
   const open = (await s.call('/api/store', { cookie: a })).json.workOrders.filter(w => w.fault === 'P0217' && w.status === 'open');
   assert.equal(open.length, 1);
+  // 119: two saves with the same five faults, one in order and one reversed: one keeps all five, the other is refused
+  // with the reason (409), never a server error from the two waiting on each other
+  const codes = ['P0101', 'P0102', 'P0103', 'P0104', 'P0105'];
+  const many = (tag, list) => s.call('/api/store', { cookie: a, body: { op: 'put', changes: list.map(f => (
+    { c: 'workOrders', r: { id: 'WO-' + tag + f, type: 'CM', status: 'open', opened: '2026-12-28T08:00:00.000Z', desc: 'x', deviceId: 1, fault: f } })) } });
+  for (let round = 0; round < 3; round++) {
+    const both = await Promise.all([many('A' + round, codes), many('B' + round, [...codes].reverse())]);
+    assert.deepEqual(both.map(x => x.status).sort(), round ? [409, 409] : [200, 409], JSON.stringify(both.map(x => x.json)));
+  }
+  const kept = (await s.call('/api/store', { cookie: a })).json.workOrders.filter(w => codes.includes(w.fault) && w.status === 'open');
+  assert.equal(kept.length, 5, 'one work order for each fault');
 }
 test('100: JSON file', t => woSuite(t, {}));
 test('100: PostgreSQL', { skip: !process.env.TEST_DATABASE_URL && 'TEST_DATABASE_URL not set' }, async t =>
@@ -177,4 +188,12 @@ test('96: «UserId» and other unknown link fields are refused', async t => {
   }
   const ok = await s.call('/api/traccar?p=/permissions', { cookie: admin, body: { deviceId: 1, geofenceId: 2 } });
   assert.notEqual(ok.status, 400, 'Traccar\'s own field names still pass');
+});
+
+test('116: the customer API guide says what the code does: no administrator fallback, readable, missing and the 409', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const doc = await readFile(new URL('../docs/customer-api.md', import.meta.url), 'utf8');
+  assert.doesNotMatch(doc, /administrator account \(`TRACCAR_ADMIN_USER`[^)]*\) is used/);
+  assert.match(doc, /administrator account is never used/);
+  for (const w of ['readable: false', '`missing`', 'vehicle_not_readable', '`503`']) assert.ok(doc.includes(w), w);
 });
