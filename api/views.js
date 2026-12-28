@@ -3,11 +3,13 @@
 //   /api/analytics  -> _view-analytics.js   (phase 6)
 //   /api/accounts   -> _view-accounts.js    (phase 7)
 //   /api/readiness  -> _view-readiness.js   (phase 8)
+//   /api/equipment  -> _view-equipment.js   (equipment use per day)
 import analytics from './_view-analytics.js';
 import accounts from './_view-accounts.js';
 import readiness from './_view-readiness.js';
+import equipment from './_view-equipment.js';
 
-const VIEWS = { analytics, accounts, readiness };
+const VIEWS = { analytics, accounts, readiness, equipment };
 
 export default async function handler(req, res) {
   const name = String(req.query?.view || (req.url || '').split('?')[0].split('/').pop());
