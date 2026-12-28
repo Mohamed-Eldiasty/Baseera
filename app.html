@@ -1575,7 +1575,7 @@ function show(v){
 }
 function render(v,full){
  switch(v){case 'dash':rDash();break;case 'map':rList();rDrawer();updMarkers();break;case 'assets':rAssets();break;case 'replay':if(full)rpUnits();break;case 'geo':gtrSync();rGeoList();break;
- case 'alerts':rAlerts(full);break;case 'drivers':rDrivers();break;case 'fuel':rFuel();break;case 'maint':rMaint(full);break;case 'reports':if(full)rReports();break;case 'settings':if(full)rSettings();break;
+ case 'alerts':rAlerts(full);break;case 'drivers':rDrivers(full);break;case 'fuel':rFuel();break;case 'maint':rMaint(full);break;case 'reports':if(full)rReports();break;case 'settings':if(full)rSettings();break;
  case 'equip':rEquip();break;case 'insp':rInsp();break;case 'sens':rSens();break;case 'cam':rCam();break}
 }
 function refreshAll(){badges();badgeSrc();if(['reports','settings','replay','insp','cam','equip','assets'].indexOf(S.view)<0)render(S.view,false);else if(S.view==='assets'&&!$('#modal').classList.contains('on')&&document.activeElement&&document.activeElement.id!=='aQq'&&document.activeElement.tagName!=='SELECT')rAssets()}
@@ -1917,12 +1917,58 @@ function drvStats(){var by={};units.forEach(function(u){if(u.drv>=0&&DRIVERS[u.d
  events.forEach(function(e){if(Date.now()-e.t>86400000)return;var u=byId[e.unit];if(!u||!(u.drv in by))return;var x=by[u.drv];if(e.type==='overspeed')x.ov++;else if(e.type==='harsh')x.ha++;else if(e.type==='idle')x.id++});
  return Object.keys(by).map(function(k){var x=by[k],r=rng(hash('drv'+k))(),dist=x.u.distToday||0,pen=x.ov*6+x.ha*4+x.id*2,base=88+Math.round(r*10);var sc=Math.max(35,Math.min(100,base-pen+Math.min(4,Math.round(dist/150))));
   return {name:T(DRIVERS[k][0],DRIVERS[k][1]),unit:x.u.name,uid:x.u.id,score:sc,ov:x.ov,ha:x.ha,id:x.id,dist:dist,hrs:x.u.engToday||0,st:st(x.u)}}).sort(function(a,b){return b.score-a.score})}
-function rDrivers(){var d=drvStats();if(!d.length){$('#v-drivers').innerHTML='<div class="card"><div class="empty">'+T('لا توجد بيانات سائقين. في الوضع المباشر اربط السائقين في Traccar (Driver ID).','No driver data. In live mode, link drivers in Traccar (Driver ID).')+'</div></div>';return}
+function rDrivers(full){if(anOn()){drvLive(full);return}var d=drvStats();if(!d.length){$('#v-drivers').innerHTML='<div class="card"><div class="empty">'+T('لا توجد بيانات سائقين. في الوضع المباشر اربط السائقين في Traccar (Driver ID).','No driver data. In live mode, link drivers in Traccar (Driver ID).')+'</div></div>';return}
  var avg=Math.round(d.reduce(function(a,x){return a+x.score},0)/d.length);
  var h='<div class="kpis">'+kpi('drivers',d.length,T('السائقون','Drivers'))+kpi('check',avg,T('متوسط التقييم','Avg. score'),scoreCol(avg))+kpi('speed',d.reduce(function(a,x){return a+x.ov},0),T('تجاوزات السرعة اليوم','Overspeed today'),'#dc2626')+kpi('alerts',d.reduce(function(a,x){return a+x.ha},0),T('قيادة عنيفة اليوم','Harsh events today'),'#d97706')+'</div>';
  h+='<div class="card"><h3>'+T('تقييم السائقين (اليوم)','Driver scorecard (today)')+'<small>'+T('التقييم = 100 − خصومات المخالفات','Score = 100 − violation penalties')+'</small></h3><div class="tw"><table><thead><tr><th>#</th><th>'+T('السائق','Driver')+'</th><th>'+T('المركبة','Vehicle')+'</th><th>'+T('الحالة','Status')+'</th><th>'+T('التقييم','Score')+'</th><th>'+T('المسافة','Distance')+'</th><th>'+T('ساعات القيادة','Hours')+'</th><th>'+T('تجاوز السرعة','Overspeed')+'</th><th>'+T('قيادة عنيفة','Harsh')+'</th><th>'+T('خمول','Idle')+'</th><th></th></tr></thead><tbody>'+
  d.map(function(x,i){return '<tr><td>'+(i+1)+'</td><td><b>'+esc(x.name)+'</b></td><td>'+esc(x.unit)+'</td><td>'+stChip(x.st)+'</td><td><div class="score"><div class="bar"><i style="width:'+x.score+'%;background:'+scoreCol(x.score)+'"></i></div><b>'+x.score+'</b></div></td><td>'+num(x.dist)+T(' كم',' km')+'</td><td>'+num(x.hrs,1)+'</td><td>'+x.ov+'</td><td>'+x.ha+'</td><td>'+x.id+'</td><td><button class="btn sm" type="button" data-sel="'+x.uid+'">'+ic('map')+'</button></td></tr>'}).join('')+'</tbody></table></div></div>';
  $('#v-drivers').innerHTML=h}
+/* Live drivers (item 3): read from api/drivers for a period; the score and its rules come from the server (api/_drivers.js).
+   Re-read only when the period or the account changes, or on Refresh, so the 15-second live refresh never refetches it. */
+var DV={days:7,key:null,r:null,err:null,loading:false,edit:null};
+function drvLive(full){var el=$('#v-drivers');if(!el)return;var k=DV.days+'|'+GEN;if(DV.key!==k){drvLoad();return}if(full||DV.edit==null)drvRender()}
+function drvLoad(){var k=DV.days+'|'+GEN,to=new Date(),from=new Date(to.getTime()-DV.days*86400000);DV.key=k;DV.loading=true;DV.err=null;DV.r=null;DV.edit=null;drvRender();
+ fetch('api/drivers?from='+encodeURIComponent(from.toISOString())+'&to='+encodeURIComponent(to.toISOString()),{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}})
+  .then(function(r){return r.json().catch(function(){return {}}).then(function(j){if(!r.ok)throw new Error(j.error?String(j.error).slice(0,160):T('تعذّر تحميل السائقين','Could not load drivers')+' ('+r.status+')');return j})})
+  .then(function(j){if(DV.key!==k)return;DV.loading=false;DV.r=j;drvRender()},function(e){if(DV.key!==k)return;DV.loading=false;DV.err=e.message;drvRender()})}
+function drvWhy(w){return w==='no_events'?T('لا تقييم: لم تُسجَّل أحداث لهذه المركبات في الفترة','No score: no events were stored for these vehicles in this period'):w==='too_little'?T('لا تقييم: قيادة قليلة','No score: too little driving'):''}
+function drvVeh(ids){return (ids||[]).map(function(v){return byId[v]?byId[v].name:'#'+v}).join('، ')}
+function drvRender(){var el=$('#v-drivers');if(!el)return;var r=DV.r;
+ var h='<div class="card"><h3>'+T('السائقون','Drivers')+'<small>'+[1,7,30].map(function(d){return '<button class="btn sm'+(DV.days===d?' p':'')+'" type="button" data-dvd="'+d+'">'+(d===1?T('يوم','1 day'):d===7?T('7 أيام','7 days'):T('30 يوماً','30 days'))+'</button>'}).join(' ')+
+  ' <button class="btn sm" type="button" id="dvRe">'+T('تحديث','Refresh')+'</button></small></h3>';
+ if(DV.loading)h+='<div class="empty">'+T('جارٍ التحميل…','Loading…')+'</div>';
+ else if(DV.err)h+='<div class="empty">'+esc(DV.err)+'</div>';
+ if(!r){el.innerHTML=h+'</div>';drvWire();return}
+ var ru=r.rules||{},sc=r.drivers.filter(function(x){return x.score!=null}),avg=sc.length?Math.round(sc.reduce(function(a,x){return a+x.score},0)/sc.length):null;
+ h+='<p class="muted small">'+T('التقييم = 100 − '+ru.overspeedPoints+' لكل تجاوز سرعة − '+ru.harshPoints+' لكل حدث قيادة عنيفة، على رحلات السائق فقط. لا تقييم لأقل من '+ru.minHours+' ساعة أو '+ru.minKm+' كم.','Score = 100 − '+ru.overspeedPoints+' per overspeed − '+ru.harshPoints+' per harsh event, on the driver\'s own trips only. No score under '+ru.minHours+' h or '+ru.minKm+' km.')+'</p>';
+ if(r.partial)h+='<p class="muted small">'+T('لم تُقرأ رحلات بعض المركبات، فالأرقام ناقصة.','Some vehicles\' trips could not be read, so the figures are incomplete.')+'</p>';
+ if(r.truncated)h+='<p class="muted small">'+T('الأحداث كثيرة جداً في هذه الفترة، فاختر فترة أقصر.','Too many events in this period; pick a shorter one.')+'</p>';
+ (r.notes||[]).forEach(function(n){h+='<p class="muted small">'+esc(n)+'</p>'});
+ h+='</div><div class="kpis">'+kpi('drivers',r.drivers.length,T('سائقون لهم رحلات','Drivers with trips'))+kpi('check',avg==null?'—':avg,T('متوسط التقييم','Avg. score'),avg==null?null:scoreCol(avg))+
+  kpi('speed',r.drivers.reduce(function(a,x){return a+x.overspeed},0),T('تجاوزات السرعة','Overspeed'),'#dc2626')+kpi('alerts',r.drivers.reduce(function(a,x){return a+x.harsh},0),T('قيادة عنيفة','Harsh events'),'#d97706')+'</div>';
+ var nd=r.noDriver||{};
+ h+='<div class="card"><h3>'+T('تقييم السائقين','Driver scorecard')+'</h3>';
+ if(!r.drivers.length&&!nd.trips)h+='<div class="empty">'+T('لا رحلات في هذه الفترة.','No trips in this period.')+'</div>';
+ else h+='<div class="tw"><table><thead><tr><th>'+T('السائق','Driver')+'</th><th>'+T('رقم البطاقة','Card')+'</th><th>'+T('المركبات','Vehicles')+'</th><th>'+T('الرحلات','Trips')+'</th><th>'+T('المسافة','Distance')+'</th><th>'+T('الساعات','Hours')+'</th><th>'+T('تجاوز السرعة','Overspeed')+'</th><th>'+T('قيادة عنيفة','Harsh')+'</th><th>'+T('التقييم','Score')+'</th></tr></thead><tbody>'+
+  r.drivers.slice().sort(function(a,b){return (b.score==null?-1:b.score)-(a.score==null?-1:a.score)}).map(function(x){return '<tr><td><b>'+(x.name?esc(x.name):T('بطاقة غير مسجلة','Unregistered card'))+'</b></td><td><code>'+esc(x.key)+'</code></td><td>'+esc(drvVeh(x.vehicles))+'</td><td>'+x.trips+'</td><td>'+num(x.km)+T(' كم',' km')+'</td><td>'+num(x.hours,1)+'</td><td>'+x.overspeed+'</td><td>'+x.harsh+'</td><td>'+
+   (x.score==null?'<span class="muted small">'+drvWhy(x.noScore)+'</span>':'<div class="score"><div class="bar"><i style="width:'+x.score+'%;background:'+scoreCol(x.score)+'"></i></div><b>'+x.score+'</b></div>')+'</td></tr>'}).join('')+
+  (nd.trips?'<tr><td><b>'+T('من غير سواق','No driver')+'</b></td><td>—</td><td>—</td><td>'+nd.trips+'</td><td>'+num(nd.km)+T(' كم',' km')+'</td><td>'+num(nd.hours,1)+'</td><td>'+nd.overspeed+'</td><td>'+nd.harsh+'</td><td><span class="muted small">'+T('لا يُحسب على أحد','Counted for no one')+'</span></td></tr>':'')+'</tbody></table></div>';
+ var ot=r.outsideTrips||{};if(ot.overspeed||ot.harsh)h+='<p class="muted small">'+T('أحداث خارج الرحلات لا تُحسب على أحد: ','Events outside trips, counted for no one: ')+ot.overspeed+' '+T('تجاوز سرعة','overspeed')+'، '+ot.harsh+' '+T('قيادة عنيفة','harsh')+'</p>';
+ h+='</div><div class="card"><h3>'+T('قائمة السائقين','Driver list')+(r.canEdit?'<button class="btn sm" type="button" id="dvAdd">'+T('إضافة سائق','Add driver')+'</button>':'')+'</h3>'+
+  '<p class="muted small">'+T('السائق اسم ورقم البطاقة التي تقرأها المركبة (iButton أو RFID). لا تُسجَّل أرقام هوية ولا تواريخ ميلاد.','A driver is a name and the card the vehicle reads (iButton or RFID). No ID numbers or birth dates are kept.')+'</p>';
+ if(DV.edit!=null){var d=DV.edit;h+='<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0"><label>'+T('الاسم','Name')+' <input type="text" id="dvN" maxlength="120" value="'+esc(d.name||'')+'"></label> <label>'+T('رقم البطاقة','Card number')+' <input type="text" id="dvK" maxlength="40" dir="ltr" value="'+esc(d.key||'')+'"></label> <label>'+T('ملاحظات','Notes')+' <input type="text" id="dvO" maxlength="300" value="'+esc(d.notes||'')+'"></label> <label><input type="checkbox" id="dvA"'+(d.active!==false?' checked':'')+'> '+T('نشط','Active')+'</label> '+
+  '<button class="btn p" type="button" id="dvS">'+T('حفظ','Save')+'</button> <button class="btn" type="button" id="dvC">'+T('إلغاء','Cancel')+'</button><div class="muted small" id="dvE" role="alert"></div></div>'}
+ var ls=r.list||[];h+=ls.length?'<div class="tw"><table><thead><tr><th>'+T('الاسم','Name')+'</th><th>'+T('رقم البطاقة','Card')+'</th><th>'+T('الحالة','Status')+'</th><th>'+T('ملاحظات','Notes')+'</th>'+(r.canEdit?'<th></th>':'')+'</tr></thead><tbody>'+ls.map(function(x,i){return '<tr><td>'+esc(x.name)+'</td><td><code>'+esc(x.key)+'</code></td><td>'+(x.active?T('نشط','Active'):T('موقوف','Inactive'))+'</td><td>'+esc(x.notes||'')+'</td>'+(r.canEdit?'<td><button class="btn sm" type="button" data-dve="'+i+'">'+T('تعديل','Edit')+'</button></td>':'')+'</tr>'}).join('')+'</tbody></table></div>':'<div class="empty">'+T('لا سائقين مسجلين بعد.','No drivers registered yet.')+'</div>';
+ el.innerHTML=h+'</div>';drvWire()}
+function drvWire(){
+ $$('#v-drivers [data-dvd]').forEach(function(b){b.onclick=function(){DV.days=+b.dataset.dvd;drvLoad()}});
+ var re=$('#dvRe');if(re)re.onclick=drvLoad;var ad=$('#dvAdd');if(ad)ad.onclick=function(){DV.edit={};drvRender()};
+ $$('#v-drivers [data-dve]').forEach(function(b){b.onclick=function(){DV.edit=Object.assign({},DV.r.list[+b.dataset.dve]);drvRender()}});
+ var c=$('#dvC');if(c)c.onclick=function(){DV.edit=null;drvRender()};
+ var s=$('#dvS');if(s)s.onclick=function(){var d={name:$('#dvN').value,key:$('#dvK').value,notes:$('#dvO').value,active:$('#dvA').checked};if(DV.edit.id)d.id=DV.edit.id;s.disabled=true;
+  fetch('api/drivers',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({op:'save',driver:d})})
+   .then(function(r){return r.json().catch(function(){return {}}).then(function(j){if(!r.ok)throw new Error(j.error?String(j.error).slice(0,160):T('تعذّر الحفظ','Could not save')+' ('+r.status+')');return j})})
+   .then(function(){DV.edit=null;drvLoad()},function(e){s.disabled=false;var m=$('#dvE');if(m)m.textContent=e.message})}}
 
 /* ---------- Fuel ---------- */
 function rFuel(){
@@ -2968,7 +3014,7 @@ function toolState(){$('#tLbl').classList.toggle('on',!!S.labels);$('#tGeo').cla
 /* ---------- Overrides: render, refresh, reports (consistent with analytics) ---------- */
 function render(v,full){
  switch(v){case 'dash':rDash(full);break;case 'analytics':rAnalytics();break;case 'map':rList();rDrawer();updMarkers();break;case 'assets':rAssets();break;case 'replay':if(full)rpUnits();break;case 'geo':gtrSync();rGeoList();break;
- case 'alerts':rAlerts(full);break;case 'drivers':rDrivers();break;case 'fuel':rFuel();break;case 'maint':rMaint(full);break;case 'reports':if(full)rReports();break;case 'settings':if(full)rSettings();break;
+ case 'alerts':rAlerts(full);break;case 'drivers':rDrivers(full);break;case 'fuel':rFuel();break;case 'maint':rMaint(full);break;case 'reports':if(full)rReports();break;case 'settings':if(full)rSettings();break;
  case 'equip':rEquip();break;case 'insp':rInsp();break;case 'sens':rSens();break;case 'cam':rCam();break}
 }
 function refreshAll(){badges();badgeSrc();if(['reports','settings','replay','insp','cam','equip','assets','analytics'].indexOf(S.view)<0)render(S.view,false);else if(S.view==='assets'&&!$('#modal').classList.contains('on')&&document.activeElement&&document.activeElement.id!=='aQq'&&document.activeElement.tagName!=='SELECT')rAssets()}

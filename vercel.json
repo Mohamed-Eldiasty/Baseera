@@ -40,6 +40,10 @@
     {
       "source": "/api/readiness",
       "destination": "/api/views?view=readiness"
+    },
+    {
+      "source": "/api/drivers",
+      "destination": "/api/views?view=drivers"
     }
   ]
 }

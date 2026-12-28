@@ -572,3 +572,33 @@ test('the Command Center shows the six live states, and ignition on is never cal
   for (const k of ['c.online', 'c.moving', 'c.stopped', 'c.offline', 'c.nofix', 'c.nodata']) assert.ok(top.includes(k), k + ' is on the live dashboard');
   assert.match(top, /\(demo\?kpi\('route',c\.moving/, 'the simulation keeps its own row');
 });
+// Item 3: the live drivers screen shows the server's report as it is: no score where the server gave none, time with no
+// driver on its own row, and the add button only for an account that may edit. Demo mode keeps its own list.
+test('live drivers: a blank score keeps its reason, no-driver time has its own row, and editing is only for editors', async () => {
+  const block = app.slice(app.indexOf('/* Live drivers (item 3)'), app.indexOf('/* ---------- Fuel ---------- */'));
+  const report = canEdit => ({ period: {}, partial: false, truncated: false, notes: [], canEdit, rules: { overspeedPoints: 5, harshPoints: 3, minHours: 1, minKm: 20 },
+    drivers: [{ key: 'AA01', name: 'Ali', vehicles: [1], trips: 2, km: 120, hours: 2, overspeed: 1, harsh: 1, score: 92, noScore: null },
+      { key: 'BB02', name: null, vehicles: [9], trips: 1, km: 5, hours: 0.5, overspeed: 0, harsh: 0, score: null, noScore: 'too_little' }],
+    noDriver: { trips: 1, km: 60, hours: 1, overspeed: 1, harsh: 0 }, outsideTrips: { overspeed: 0, harsh: 0 }, list: [{ id: 'DRV-1', name: 'Ali', key: 'AA01', notes: '', active: true }] });
+  const run = async canEdit => {
+    const el = { innerHTML: '' }, calls = [];
+    const ctx = { GEN: 1, byId: { 1: { name: 'Truck A1' } }, T: (a, b) => b, esc: s => String(s ?? ''), num: (v, d) => Number(v).toFixed(d || 0), kpi: (i, v, l) => '[' + l + ':' + v + ']', scoreCol: () => 'c',
+      $: q => q === '#v-drivers' ? el : null, $$: () => [], Promise, Error, String, Object, Math, Date, encodeURIComponent, JSON,
+      fetch: url => { calls.push(url); return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(report(canEdit)) }); } };
+    vm.createContext(ctx); vm.runInContext(block, ctx);
+    ctx.drvLive(true); await new Promise(r => setTimeout(r, 0));
+    ctx.drvLive(false); ctx.drvLive(false);
+    return { html: el.innerHTML, calls };
+  };
+  const ed = await run(true), ro = await run(false);
+  assert.equal(ed.calls.length, 1, 'the 15-second refresh never fetches the drivers again');
+  assert.match(ed.calls[0], /^api\/drivers\?from=.+&to=.+/);
+  assert.match(ed.html, /No driver<\/b>/);
+  assert.match(ed.html, /No score: too little driving/);
+  assert.match(ed.html, /Unregistered card/);
+  assert.match(ed.html, />92</);
+  assert.match(ed.html, /Truck A1/);
+  assert.match(ed.html, /\[Avg\. score:92\]/, 'the average counts only drivers with a score');
+  assert.match(ed.html, /id="dvAdd"/); assert.doesNotMatch(ro.html, /id="dvAdd"|data-dve/);
+  assert.match(app, /function rDrivers\(full\)\{if\(anOn\(\)\)\{drvLive\(full\);return\}var d=drvStats\(\);/, 'demo mode keeps its own list');
+});

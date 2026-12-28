@@ -62,6 +62,10 @@ export async function startTraccar() {
       return send(200, want.map(d => d === 1 ? { deviceId: 1, engineHours: 100 * 3600000, distance: 2000000, spentFuel: 300, maxSpeed: 54 }
         : { deviceId: d, engineHours: 0, distance: 50000, spentFuel: 0, maxSpeed: 40 }));
     }
+    if (u.pathname === '/api/reports/trips') { // set server.trips in a test; each trip only for an account linked to its vehicle
+      const want = u.searchParams.getAll('deviceId').map(Number).filter(d => me.devices.includes(d)), from = u.searchParams.get('from'), to = u.searchParams.get('to');
+      return send(200, (server.trips || []).filter(t => want.includes(t.deviceId) && t.startTime < to && t.endTime > from));
+    }
     if (u.pathname === '/api/positions') {
       if (server.slow) await new Promise(r => setTimeout(r, server.slow));
       if (server.broken) return send(500, {});
