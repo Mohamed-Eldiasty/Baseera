@@ -2667,7 +2667,10 @@ function rSettings(){
  var rs=$('#sReset');if(rs)rs.onclick=function(){confirmBox(T('إعادة ضبط المحاكاة','Reset the simulation'),T('سيتم حذف بيانات المحاكاة فقط (الأسوار والخطط وأوامر العمل والفحوصات والعقود والفواتير والرحلات والتكاملات في المحاكاة) وإعادة إنشائها. لا تتأثر بيانات الوضع المباشر.','Only the simulation\'s data is cleared (its geofences, plans, work orders, inspections, contracts, invoices, trips and integrations) and created again. Live data is not touched.'),T('إعادة الضبط','Reset'),function(){['dtp-demo-geo','dtp-demo-plans','dtp-demo-wo','dtp-demo-svc','dtp-demo-insp','dtp-demo-rent','dtp-demo-bill','dtp-demo-trips','dtp-demo-int','dtp-demo-docs'].forEach(function(k){try{localStorage.removeItem(k)}catch(e){}});location.reload()})};
 }
 var liveTimer=null;
-function restartLive(){if(liveTimer){clearInterval(liveTimer);liveTimer=null}if(S.source==='live')liveTimer=setInterval(liveRefresh,S.refresh*1000)}
+function restartLive(){if(liveTimer){clearInterval(liveTimer);liveTimer=null}if(S.source==='live')liveTimer=setInterval(function(){if(!document.hidden)liveRefresh()},S.refresh*1000)}
+/* No live refresh while the tab is hidden, so an open tab in the background does not keep the server and its database busy.
+   Coming back to the tab refreshes once at once and starts the timer again. */
+document.addEventListener('visibilitychange',function(){if(document.hidden||S.source!=='live')return;restartLive();liveRefresh()});
 function clearMap(){Object.keys(mk).forEach(function(k){if(maps.live)maps.live.removeLayer(mk[k])});mk={};Object.keys(trailL).forEach(function(k){if(maps.live)maps.live.removeLayer(trailL[k])});trailL={}}
 function setSource(s){if(s===S.source){if(S.view==='settings')rSettings();return}S.source=s;saveSet();newGen();wos=arr(ls(WOK()))||[];geos=loadGeo();plans=arr(ls(MK('dtp-plans')));svcLog=arr(ls(MK('dtp-svc')))||[];INSP=loadInsp();TR=rec(ls(MK('dtp-trips')),['list']);RT=rec(ls(MK('dtp-rent')),['list']);BL=rec(ls(MK('dtp-bill')),['cust','inv']);IN=loadIN();DOCX=rec(ls(MK('dtp-docs')))||{};S.filter='all';try{location.reload();return}catch(e){}S.sel=null;S.follow=false;clearMap();rpStop();rp.pts=[];trCache={};
  if(s==='demo'){S.conn='idle';buildDemo();restartLive()}else{units=[];byId={};events=[];S.conn='idle';restartLive();liveRefresh()}

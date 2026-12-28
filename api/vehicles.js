@@ -36,7 +36,10 @@ async function calibrationsFor(me, co, devices) {
     const now = new Date().toISOString();
     const [list, registry] = await transaction(me.id, async t => [await t.latestPerDevice('calibrations', scope, now), await t.rows('devices')]);
     const companyOf = new Map(registry.filter(r => r.traccarId).map(r => [r.traccarId, r.tenantId ?? null]));
-    return new Map(devices.map(d => [d.id, currentFor(list, d.id, { now, tenant: companyOf.get(d.id) ?? null })]));
+    // A calibration with no company on it (one an administrator saved for a vehicle in stock) is never used for the live
+    // weight: it belongs to no customer, and the vehicle's company has not checked it.
+    const owned = list.filter(c => c.tenantId != null);
+    return new Map(devices.map(d => [d.id, currentFor(owned, d.id, { now, tenant: companyOf.get(d.id) ?? null })]));
   } catch (e) { console.error('vehicles: calibrations not read:', e.message); return null; }
 }
 const withWeight = (v, cals) => ({ ...v, weight: !cals ? { status: 'unavailable' }

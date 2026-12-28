@@ -572,3 +572,20 @@ test('the Command Center shows the six live states, and ignition on is never cal
   for (const k of ['c.online', 'c.moving', 'c.stopped', 'c.offline', 'c.nofix', 'c.nodata']) assert.ok(top.includes(k), k + ' is on the live dashboard');
   assert.match(top, /\(demo\?kpi\('route',c\.moving/, 'the simulation keeps its own row');
 });
+
+test('the live refresh pauses while the tab is hidden and runs once when it shows again', async () => {
+  const { runInNewContext } = await import('node:vm');
+  const code = app.match(/function restartLive\(\)\{[^\n]*\n(?:\/\*[\s\S]*?\*\/\n)?document\.addEventListener\('visibilitychange'[^\n]*/)[0];
+  const ticks = [], calls = [], listeners = {};
+  const ctx = { S: { source: 'live', refresh: 15 }, liveTimer: null, liveRefresh: () => calls.push(ctx.document.hidden),
+    document: { hidden: false, addEventListener: (k, f) => { listeners[k] = f; } },
+    setInterval: f => { ticks.push(f); return ticks.length; }, clearInterval: () => {} };
+  runInNewContext(code + ';restartLive()', ctx);
+  ticks.at(-1)(); assert.deepEqual(calls, [false], 'a visible tab refreshes on the timer');
+  ctx.document.hidden = true; ticks.at(-1)(); listeners.visibilitychange();
+  assert.deepEqual(calls, [false], 'a hidden tab sends nothing');
+  ctx.document.hidden = false; listeners.visibilitychange();
+  assert.deepEqual(calls, [false, false], 'showing the tab refreshes once at once');
+  ctx.S.source = 'demo'; ctx.document.hidden = false; listeners.visibilitychange();
+  assert.equal(calls.length, 2, 'demo mode never calls the server');
+});
