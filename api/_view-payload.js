@@ -4,12 +4,14 @@
 // With no usable calibration the answer is { status: 'calibration_required' } and no number: positions are not even read.
 // The calibration used is the one in force at the end of the period, for the company the vehicle is registered to,
 // the same rule as api/vehicles.js. Traccar decides which vehicles a user sees; this view never widens that.
+// A vehicle not registered to a company has no trips (finding 87): whoever gets its device next must not see the trips,
+// places and weighbridge ticket of the one before.
 import { base, sessionHeaders } from './_lib.js';
 import { storeReady, transaction } from './_store.js';
 import { Bad, fail, traccarRead } from './_auth.js';
 import { positionFrom, attributeMap } from './_tracking.js';
 import { currentFor, readingOf } from './_calibration.js';
-import { tripsFrom, againstTickets, costPerTonne } from './_payload-trips.js';
+import { tripsFrom, againstTickets, costPerTonne, dayOf } from './_payload-trips.js';
 import { blockedBy } from './_roles.js';
 
 export const MAX_DAYS = 7;
@@ -46,7 +48,7 @@ export default async function handler(req, res) {
       let tenant = null;
       try { tenant = (await t.rows('devices')).find(r => r.traccarId === id)?.tenantId ?? null; }
       catch (e) { if (e.code !== '42P01' && e.code !== '42703') throw e; }
-      cal = currentFor(list, id, { now: period.to, tenant });
+      cal = tenant == null ? null : currentFor(list, id, { now: period.to, tenant });
     });
 
     const head = { deviceId: id, name: d.name, period: { from: period.from, to: period.to } };
@@ -64,7 +66,9 @@ export default async function handler(req, res) {
     const r = tripsFrom(samples, cal, { device });
     const calibration = { id: cal.id ?? null, date: cal.date, ticketNo: cal.ticketNo ?? null, knownLoadKg: cal.knownLoadKg };
     if (r.status !== 'ok') return res.status(200).json({ ...head, ...r, calibration, readings: samples.length });
-    const inPeriod = loads.filter(l => { const t = Date.parse(l.date); return t >= period.fromMs - 86400000 && t < period.toMs; });
+    // Tickets of the local days the period covers (finding 88: not the day before it)
+    const first = dayOf(period.fromMs), last = dayOf(period.toMs - 1);
+    const inPeriod = loads.filter(l => { const d = String(l.date || '').slice(0, 10); return d >= first && d <= last; });
     return res.status(200).json({ ...head, ...r, calibration, readings: samples.length,
       tickets: againstTickets(r.days, inPeriod), cost: costPerTonne(workOrders, period, r.totals.tonnes) });
   } catch (e) { return fail(res, e, 'payload'); }

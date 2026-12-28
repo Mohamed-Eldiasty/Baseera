@@ -107,3 +107,13 @@ export async function freshDatabase(url, name) {
   const c = new pg.Client({ connectionString: u.toString() }); await c.connect(); await c.query(await migrations()); await c.end();
   return u.toString();
 }
+
+// Registers Traccar device 1 (IMEI 350000000000014) to a company in the device registry, as the Baseera team does before a
+// company may calibrate its weight sensor (review finding 87). `json` is the test's checked call, `admin` the staff cookie.
+export async function registerDevice1(json, admin, tenantId) {
+  const reg = body => json(admin, '/api/registry', body);
+  const dev = (await reg({ op: 'saveDevice', device: { imei: '350000000000014', model: 'FMC130' } })).device.id;
+  await reg({ op: 'link' });
+  await reg({ op: 'move', deviceId: dev, to: 'assigned', tenantId });
+  return dev;
+}

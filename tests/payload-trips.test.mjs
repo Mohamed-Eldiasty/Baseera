@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { tripsFrom, againstTickets, costPerTonne, thresholdKg, dayOf } from '../api/_payload-trips.js';
-import { startTraccar, startBaseera, freshDatabase } from './helpers.mjs';
+import { startTraccar, startBaseera, freshDatabase, registerDevice1 } from './helpers.mjs';
 
 const IMEI = '350000000000014';
 const CAL = { id: 'CAL-1', deviceId: 1, sensor: 'io9', date: '2026-12-20', emptyRaw: 1000, loadedRaw: 3000, knownLoadKg: 20000, uniqueId: IMEI, deviceName: 'Truck A1' };
@@ -100,6 +100,88 @@ test('only movement, or no sensor value, gives no_readings, never a zero', () =>
   assert.equal(tripsFrom(silent, CAL, { device: DEVICE }).status, 'no_readings');
 });
 
+// A day built from steps, one reading every 30 s: ['stop', readings, kgFrom, kgTo, { last, first, raw }] stands still
+// (the weight changes in the middle of the stop),
+// ['go', readings, kg] drives about 0.45 km a reading, ['creep', readings, kg] rolls on at 5 km/h without getting
+// anywhere, ['gap', minutes] sends nothing. Light noise only.
+function steps(list, seed = 9) {
+  const r = rng(seed), out = []; let t = Date.parse('2026-12-22T04:00:00Z'), lat = 24.7;
+  const raw = kg => Math.round(CAL.emptyRaw + kg * mvPerKg + (r() - 0.5) * 20);
+  for (const [kind, n, a, b, o = {}] of list) {
+    if (kind === 'gap') { t += n * 60000; continue; }
+    for (let i = 0; i < n; i++) {
+      // A stop changes weight in its middle part and stands settled at both ends
+      const go = kind === 'go' || kind === 'creep', f = n < 2 ? 1 : Math.min(1, Math.max(0, (i / (n - 1) - 0.3) / 0.4)), kg = go ? a : a + (b - a) * f;
+      let mv = o.raw ?? raw(kg);
+      if (o.last && i === n - 1) mv += o.last * mvPerKg;
+      if (o.first && i === 0) mv += o.first * mvPerKg;
+      const drives = kind === 'go';
+      out.push({ t, lat, lon: 46.7, kmh: drives ? 55 : go ? 5 : 0, raw: mv }); t += 30000; if (drives) lat += 0.004;
+    }
+  }
+  return out;
+}
+const sum = r => [r.totals.trips, Math.round(r.totals.tonnes)];
+
+test('review finding 84: a load put on in several goes, or dropped in several, counts whole', () => {
+  const E = ['stop', 20, 0, 0], go = (kg, n = 60) => ['go', n, kg];
+  const cases = [
+    ['two buckets with a creep between', [E, ['stop', 16, 0, 10000], ['go', 1, 10000], ['stop', 24, 10000, 20000], go(20000), ['stop', 8, 20000, 20000], ['stop', 20, 20000, 0], E], [1, 20]],
+    ['loaded at two places', [E, ['stop', 20, 0, 10000], go(10000, 20), ['stop', 20, 10000, 20000], go(20000), ['stop', 20, 20000, 0], E], [1, 20]],
+    ['five plus five plus ten', [E, ['stop', 20, 0, 5000], go(5000, 10), ['stop', 20, 5000, 10000], go(10000, 10), ['stop', 20, 10000, 20000], go(20000), ['stop', 20, 20000, 0], E], [1, 20]],
+    ['dropped at two places', [E, ['stop', 20, 0, 20000], go(20000), ['stop', 20, 20000, 10000], go(10000, 20), ['stop', 20, 10000, 0], E], [1, 20]],
+    ['four drops of 5 t', [E, ['stop', 20, 0, 20000], go(20000, 20), ['stop', 20, 20000, 15000], go(15000, 20), ['stop', 20, 15000, 10000], go(10000, 20), ['stop', 20, 10000, 5000], go(5000, 20), ['stop', 20, 5000, 0], E], [1, 20]],
+    ['15 t dropped, 5 kept, loaded back to 20, all dropped', [E, ['stop', 20, 0, 20000], go(20000), ['stop', 20, 20000, 5000], go(5000), ['stop', 20, 5000, 20000], go(20000), ['stop', 20, 20000, 0], E], [2, 35]],
+  ];
+  for (const [name, list, want] of cases) {
+    const r = tripsFrom(steps(list), CAL, { device: DEVICE });
+    assert.deepEqual(sum(r), want, name);
+    assert.deepEqual(r.partial, [], name);
+  }
+  // Ton-km follows the weight on board: 10 t for the first stretch of 20 readings, 20 t for the next 60
+  const two = tripsFrom(steps(cases[1][1]), CAL, { device: DEVICE }).trips[0], legKm = 0.004 * 111.2;
+  assert.ok(Math.abs(two.tonKm - (10 * 20 + 20 * 60) * legKm) < 0.03 * two.tonKm, 'ton-km ' + two.tonKm);
+  const back = tripsFrom(steps(cases[5][1]), CAL, { device: DEVICE }).trips;
+  assert.deepEqual(back.map(t => Math.round(t.deliveredKg / 1000)), [15, 20]);
+  assert.deepEqual(back.map(t => Math.round(t.loadedKg / 1000)), [20, 15], 'the second load started from the 5 t kept on board');
+});
+
+test('review finding 85: one odd reading, or a loose cable, makes no trip', () => {
+  const E = ['stop', 20, 0, 0], go = ['go', 40, 0];
+  const quiet = [
+    ['a 2 minute stop whose last reading is 6 t high', [E, go, ['stop', 4, 0, 0, { last: 6000 }], go, E]],
+    ['a 4 minute stop whose last reading is 9 t high', [E, go, ['stop', 8, 0, 0, { last: 9000 }], go, E]],
+    ['a stop whose first reading is 20 t high', [E, go, ['stop', 20, 0, 0, { first: 20000 }], go, E]],
+    ['a stop of 3 readings, one of them 20 t high', [E, go, ['stop', 3, 0, 0, { first: 20000 }], go, E]],
+  ];
+  for (const [name, list] of quiet) assert.deepEqual(sum(tripsFrom(steps(list), CAL, { device: DEVICE })), [0, 0], name);
+  // A loose cable reads 5000 mV, 40 t on this calibration: listed for review, never counted
+  const loose = tripsFrom(steps([E, go, ['stop', 20, 0, 0, { raw: 5000 }], go, E]), CAL, { device: DEVICE });
+  assert.deepEqual(sum(loose), [0, 0]);
+  assert.equal(loose.trips.length, 1); assert.deepEqual(loose.trips[0].review, ['above_limit']); assert.equal(loose.totals.review, 1);
+  assert.equal(loose.reviewAboveKg, 30000, 'one and a half times the known load when no limit was entered');
+  const limited = tripsFrom(steps([E, ['stop', 20, 0, 24000], go, ['stop', 20, 24000, 0], E]), { ...CAL, maxPayloadKg: 22000 }, { device: DEVICE });
+  assert.deepEqual(sum(limited), [1, 24], 'an ordinary overload of 24 t on a 22 t vehicle still counts');
+  // Loaded and tipped without moving: listed for review, not counted
+  const still = tripsFrom(steps([E, ['stop', 20, 0, 20000], ['creep', 2, 20000], ['stop', 20, 20000, 0], E]), CAL, { device: DEVICE });
+  assert.deepEqual(sum(still), [0, 0]); assert.deepEqual(still.trips[0].review, ['no_distance']);
+});
+
+test('review finding 86: a truck that leaves a minute after starting is loaded where it stood, not where it unloads', () => {
+  const s = steps([['stop', 4, 0, 0], ['gap', 40], ['stop', 2, 20000, 20000], ['go', 100, 20000], ['stop', 20, 20000, 20000], ['stop', 20, 20000, 0]]);
+  const r = tripsFrom(s, CAL, { device: DEVICE }), t = r.trips[0];
+  assert.equal(r.totals.trips, 1);
+  assert.equal(t.loadAt, new Date(s[4].t).toISOString(), 'when the truck was first seen loaded');
+  assert.equal(t.loadPlace.lat, s[4].lat);
+  assert.deepEqual(t.estimated, ['load']);
+  assert.ok(Math.abs(t.km - 100 * 0.004 * 111.2) < 1, 'km ' + t.km);
+  assert.ok(t.tonKm > 800, 't.km ' + t.tonKm);
+  // With no stop at all before the weight is seen up, the load place is not known and no distance is made up
+  const blind = tripsFrom(steps([['stop', 20, 0, 0], ['go', 100, 20000], ['stop', 20, 20000, 20000], ['go', 40, 20000], ['stop', 20, 20000, 0]]), CAL, { device: DEVICE }).trips[0];
+  assert.deepEqual([blind.loadAt, blind.loadPlace, blind.km, blind.tonKm], [null, null, null, null]);
+  assert.equal(Math.round(blind.deliveredKg / 1000), 20, 'the tonnes are still right');
+});
+
 test('days are local Saudi days, and two days give two rows', () => {
   assert.equal(dayOf(Date.parse('2026-12-22T22:30:00Z')), '2026-12-23');
   const r = tripsFrom([...day({ date: '2026-12-22', trips: 2 }), ...day({ date: '2026-12-23', trips: 3, seed: 9 })], CAL, { device: DEVICE });
@@ -136,6 +218,7 @@ async function suite(t, env) {
     const coB = (await json(admin, '/api/tenants', { op: 'save', tenant: { name: 'Co B' } })).id;
     await json(admin, '/api/tenants', { op: 'member', userId: 2, tenantId: coA, role: 'tenant_admin' });
     await json(admin, '/api/tenants', { op: 'member', userId: 3, tenantId: coB, role: 'tenant_admin' });
+    await registerDevice1(json, admin, coA);   // finding 87: only a registered vehicle can be calibrated
     const r = await json(a, Q);
     assert.equal(r.status, 'calibration_required');
     assert.ok(!('trips' in r) && !('totals' in r));
@@ -145,12 +228,21 @@ async function suite(t, env) {
     const { uniqueId, deviceName, ...cal } = CAL;
     assert.equal((await s.call('/api/store', { cookie: a, body: { op: 'put', changes: [{ c: 'calibrations', r: cal }] } })).status, 200);
     assert.equal((await s.call('/api/store', { cookie: a, body: { op: 'put', changes: [{ c: 'loads', r: { id: 'LD-1', deviceId: 1, date: '2026-12-22', tonnage: 61, trips: 3, source: 'weighbridge', ticketNo: 'T-9' } }] } })).status, 200);
+    // Finding 88: a ticket of the day before the period does not show beside it
+    assert.equal((await s.call('/api/store', { cookie: a, body: { op: 'put', changes: [{ c: 'loads', r: { id: 'LD-0', deviceId: 1, date: '2026-12-21', tonnage: 40, trips: 2, source: 'weighbridge', ticketNo: 'T-8' } }] } })).status, 200);
     const r = await json(a, Q);
     assert.equal(r.status, 'ok', JSON.stringify(r).slice(0, 300));
     assert.equal(r.totals.trips, 3);
     assert.equal(r.calibration.id, 'CAL-1');
     assert.equal(r.tickets[0].ticketTonnes, 61);
     assert.ok(r.tickets[0].differencePct != null && Math.abs(r.tickets[0].differencePct) < 3);
+    assert.deepEqual(r.tickets.map(x => x.day), ['2026-12-22'], 'not the 21st');
+    assert.equal(r.thresholdKg, 4000);
+  });
+
+  await t.test('review finding 87: a vehicle not registered to a company shows no trips', async () => {
+    const r = await json(b, '/api/payload?deviceId=2&from=2026-12-22T00:00:00.000Z&to=2026-12-23T00:00:00.000Z');
+    assert.equal(r.status, 'calibration_required'); assert.ok(!('trips' in r));
   });
 
   await t.test('another company gets nothing for this vehicle; bad input is refused', async () => {
@@ -180,3 +272,19 @@ test('the screen asks for calibration and shows no number without one, and expor
   assert.match(app, /xlsxOut\('weighbridge-'\+nm,ptTicketHead\(\),ptTicketRows\(PT\.r\)\)/);
   assert.match(app, /ليس نسبة دقة معتمدة للحساس/);
 });
+
+test('review findings 85, 86 and 88: the trips screen marks trips to review and unknown places, and says the threshold', async () => {
+  const { readFileSync } = await import('node:fs'), vm = await import('node:vm');
+  const app = readFileSync(new URL('../app.html', import.meta.url), 'utf8');
+  const code = app.slice(app.indexOf('function ptTime(v)'), app.indexOf('function ptTicketHead()'));
+  const ctx = { T: a => a, fDT: t => new Date(t).toISOString() }; vm.createContext(ctx); vm.runInContext(code, ctx);
+  const trips = [{ loadAt: null, loadPlace: null, unloadAt: '2026-12-22T08:00:00Z', unloadPlace: { lat: 24.8, lon: 46.7 }, deliveredKg: 20000, km: null, tonKm: null, estimated: ['load'] },
+    { loadAt: '2026-12-22T05:00:00Z', loadPlace: { lat: 24.7, lon: 46.7 }, unloadAt: '2026-12-22T06:00:00Z', unloadPlace: { lat: 24.8, lon: 46.7 }, deliveredKg: 42000, km: 20, tonKm: 840, review: ['above_limit'] }];
+  const rows = ctx.ptTripRows({ trips });
+  assert.equal(ctx.ptTripHead().length, rows[0].length);
+  assert.deepEqual([rows[0][0], rows[0][5], rows[0][6], rows[0][7]], ['', '', '', 'مكان التحميل غير معروف'], 'no made-up time or distance');
+  assert.equal(rows[1][7], 'للمراجعة: أثقل مما تحمله المركبة');
+  const screen = app.slice(app.indexOf('function ptH(p)'), app.indexOf('function ptBind(p)'));
+  assert.match(screen, /tt\.review\?/); assert.match(screen, /r\.thresholdKg/); assert.match(screen, /t\.km==null\?'—'/);
+});
+
