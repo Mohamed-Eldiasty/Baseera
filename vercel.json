@@ -48,6 +48,10 @@
     {
       "source": "/api/drivers",
       "destination": "/api/views?view=drivers"
+    },
+    {
+      "source": "/api/share",
+      "destination": "/api/views?view=share"
     }
   ]
 }

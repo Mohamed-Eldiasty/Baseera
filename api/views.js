@@ -5,13 +5,16 @@
 //   /api/readiness  -> _view-readiness.js   (phase 8)
 //   /api/payload    -> _view-payload.js     (trips and tonnes from the weight sensor)
 //   /api/drivers    -> _view-drivers.js     (drivers and their scores)
+//   /api/share      -> _view-share.js       (tracking links)
 import analytics from './_view-analytics.js';
 import accounts from './_view-accounts.js';
 import readiness from './_view-readiness.js';
 import payload from './_view-payload.js';
 import drivers from './_view-drivers.js';
+import share from './_view-share.js';
 
-const VIEWS = { analytics, accounts, readiness, payload, drivers };
+const VIEWS = { analytics, accounts, readiness, payload, drivers, share };
+
 
 
 export default async function handler(req, res) {
