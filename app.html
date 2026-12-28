@@ -1688,18 +1688,39 @@ function rDrawer(){var d=$('#drawer');var u=byId[S.sel];d.parentNode.classList.t
  (inside.length?'<div class="small" style="margin-top:10px">'+ic('geo','width:14px;height:14px;vertical-align:-2px')+' '+T('داخل: ','Inside: ')+inside.join('، ')+'</div>':'')+
  (u.sp&&u.sp.length>2?'<div style="margin-top:10px"><div class="small muted">'+T('السرعة (آخر التحديثات)','Speed (recent updates)')+'</div>'+spark(u.sp,300,46)+'</div>':'')+
  '<div class="acts"><button class="btn sm" type="button" id="dFollow">'+ic('target')+(S.follow?T('إيقاف التتبع','Unfollow'):T('تتبع على الخريطة','Follow'))+'</button><button class="btn sm" type="button" id="dReplay">'+ic('replay')+T('إعادة المسار','Replay')+'</button>'+
- '<button class="btn sm" type="button" id="dCopy">'+ic('copy')+T('نسخ رابط الموقع','Copy location')+'</button><button class="btn sm" type="button" id="dRep">'+ic('reports')+T('تقرير اليوم','Today report')+'</button>'+
+ '<button class="btn sm" type="button" id="dCopy">'+ic('copy')+T('نسخ رابط الموقع','Copy location')+'</button><button class="btn sm" type="button" id="dRep">'+ic('reports')+T('تقرير اليوم','Today report')+'</button>'+(geoLive()&&u.devId!=null?'<button class="btn sm" type="button" id="dShare">'+ic('copy')+T('رابط تتبع مؤقت','Tracking link')+'</button>':'')+
  '<button class="btn sm d" type="button" id="dCut"'+(isDemo?'':' disabled title="'+esc(T('الأوامر عن بعد تتطلب صلاحيات خادم آمنة','Remote commands require secure server authorization'))+'"')+'>'+ic(u.cut?'unlock':'lock')+(u.cut?T('إعادة تشغيل المحرك','Restore engine'):T('إيقاف المحرك','Immobilize'))+'</button><button class="btn sm" type="button" id="dPing"'+(isDemo?'':' disabled')+'>'+ic('pin')+T('طلب الموقع','Request position')+'</button></div>'+
  (isDemo?'<div class="small muted" style="margin-top:8px">'+T('الأوامر في النسخة التجريبية محاكاة فقط.','Commands in demo mode are simulated only.')+'</div>':'<div class="small muted" style="margin-top:8px">'+T('الأوامر عن بعد معطلة في الوضع المباشر حتى إضافة صلاحيات وتوثيق آمن.','Remote commands are disabled in live mode until secure authorization is added.')+'</div>')+'</div>';
  $('#dClose').onclick=function(){S.sel=null;S.follow=false;rDrawer();rList();updMarkers()};
  $('#dFollow').onclick=function(){S.follow=!S.follow;rDrawer();updMarkers()};
  $('#dReplay').onclick=function(){rpSel=u.id;go('replay');$('#rpU').value=u.id;$('#rpD').value=$('#rpD2').value=ymd(Date.now());rpLoad()};
  $('#dRep').onclick=function(){repPreset={type:'summary',unit:u.id};go('reports')};
+ if($('#dShare'))$('#dShare').onclick=function(){shModal(u)};
  $('#dCopy').onclick=function(){if(u.lat==null)return;copyText('https://maps.google.com/?q='+u.lat.toFixed(6)+','+u.lon.toFixed(6))};
  $('#dCut').onclick=function(){if(S.source!=='demo')return;if(u.cut){u.cut=false;addEv(u,'cmd',{txt:T('إعادة تشغيل المحرك','Engine restored')},true);toast(T('تم إرسال أمر إعادة التشغيل','Restore command sent'),'ok');rDrawer();return}
   confirmBox(T('إيقاف المحرك عن بعد','Remote immobilization'),T('سيتم تنفيذ الأمر عند انخفاض سرعة ','The command will execute when ')+esc(u.name)+T(' إلى أقل من 5 كم/س حفاظًا على السلامة. هل تريد المتابعة؟',' slows below 5 km/h for safety. Continue?'),T('تأكيد الإيقاف','Confirm'),function(){u.cut=true;addEv(u,'cmd',{txt:T('أمر إيقاف المحرك','Immobilize command')},true);toast(T('تم إرسال أمر الإيقاف (محاكاة)','Immobilize command sent (simulated)'),'warn');rDrawer()})};
  $('#dPing').onclick=function(){if(S.source!=='demo')return;u.last=Date.now();toast(T('تم استلام الموقع: ','Position received: ')+u.name,'ok');rDrawer()};
 }
+/* Tracking links (item 5): the company admin shares one vehicle's place for 1 hour, 1 day or 3 days. The server keeps only a hash,
+   so the link is shown here once; after that it can only be revoked. Anyone who has it sees the place and the last update, nothing else. */
+function shReq(body){return fetch('api/share',{method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:body?{'Content-Type':'application/json',Accept:'application/json'}:{Accept:'application/json'},body:body?JSON.stringify(body):undefined})
+ .then(function(r){return r.json().catch(function(){return {}}).then(function(j){if(!r.ok)throw new Error(j.error?String(j.error).slice(0,160):T('تعذّر الطلب','The request failed')+' ('+r.status+')');return j})})}
+function shModal(u){var dev=u.devId,made=null;
+ var draw=function(j,err){var mine=((j&&j.links)||[]).filter(function(l){return l.deviceId===dev});
+  openModal('<h4>'+T('رابط تتبع: ','Tracking link: ')+esc(u.name)+'</h4>'+
+   '<p class="small muted">'+T('من معه الرابط يرى مكان المركبة وآخر تحديث فقط، حتى تنتهي المدة أو تلغيه. يتوقف أيضًا إذا خرجت المركبة من شركتك.','Whoever has the link sees the vehicle\'s place and last update only, until it expires or you revoke it. It also stops if the vehicle leaves your company.')+'</p>'+
+   (err?'<div class="note">'+esc(err)+'</div>':'')+
+   (made?'<div class="note"><b>'+T('انسخ الرابط الآن، فلن يظهر مرة أخرى:','Copy the link now; it will not be shown again:')+'</b><div dir="ltr" class="mono small" style="word-break:break-all;margin:6px 0">'+esc(made)+'</div><button class="btn sm" type="button" id="shCp">'+T('نسخ','Copy')+'</button></div>':'')+
+   (j&&j.canCreate?'<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0">'+T('المدة','Duration')+' <select id="shH"><option value="1">'+T('ساعة','1 hour')+'</option><option value="24" selected>'+T('يوم','1 day')+'</option><option value="72">'+T('3 أيام','3 days')+'</option></select> <button class="btn p" type="button" id="shNew">'+T('إنشاء رابط','Create link')+'</button></div>':
+    (j?'<p class="small muted">'+T('مدير الشركة فقط يُنشئ روابط التتبع ويلغيها.','Only the company admin creates and revokes tracking links.')+'</p>':''))+
+   (mine.length?'<div class="tw"><table><thead><tr><th>'+T('أُنشئ','Created')+'</th><th>'+T('ينتهي','Expires')+'</th><th>'+T('الحالة','Status')+'</th><th></th></tr></thead><tbody>'+mine.map(function(l){
+    return '<tr><td class="small">'+fDT(l.createdAt)+'</td><td class="small">'+fDT(l.expiresAt)+'</td><td>'+(l.revokedAt?T('ملغي','Revoked'):l.active?T('ساري','Active'):T('منتهي','Expired'))+'</td><td>'+(l.active&&j.canCreate?'<button class="btn sm d" type="button" data-shr="'+esc(l.id)+'">'+T('إلغاء','Revoke')+'</button>':'')+'</td></tr>'}).join('')+'</tbody></table></div>':(j?'<div class="empty">'+T('لا روابط لهذه المركبة.','No links for this vehicle.')+'</div>':'<div class="empty">'+T('جارٍ التحميل…','Loading…')+'</div>'))+
+   '<div class="ft"><button class="btn" type="button" id="mC">'+T('إغلاق','Close')+'</button></div>');
+  $('#mC').onclick=closeModal;var cp=$('#shCp');if(cp)cp.onclick=function(){copyText(made)};
+  var nw=$('#shNew');if(nw)nw.onclick=function(){nw.disabled=true;shReq({op:'create',deviceId:dev,hours:+$('#shH').value}).then(function(r){made=location.origin+'/track.html#t='+r.token;return load()},function(e){draw(j,e.message)})};
+  $$('#mbox [data-shr]').forEach(function(b){b.onclick=function(){b.disabled=true;shReq({op:'revoke',id:b.dataset.shr}).then(load,function(e){draw(j,e.message)})}})};
+ var load=function(){return shReq().then(function(j){draw(j)},function(e){draw(null,e.message)})};
+ draw(null);load()}
 function copyText(t){var done=function(){toast(T('تم النسخ','Copied')+': '+t,'ok')};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done,function(){fallbackCopy(t,done)})}else fallbackCopy(t,done)}
 function fallbackCopy(t,done){var a=document.createElement('textarea');a.value=t;a.style.position='absolute';a.style.opacity='0';document.body.appendChild(a);a.select();try{document.execCommand('copy');done()}catch(e){toast(t,'info')}a.remove()}
 
