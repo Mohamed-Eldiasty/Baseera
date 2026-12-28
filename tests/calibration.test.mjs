@@ -170,6 +170,14 @@ async function suite(t, env) {
     const page = await json(b, '/api/store?c=calibrations');
     assert.deepEqual(page.records, []);
   });
+
+  await t.test('a calibration with no company on it is never used for the live weight', async () => {
+    const r = await put(admin, { c: 'calibrations', r: { ...CAL, id: 'CAL-0', deviceId: 2 } });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.deepEqual(await weightOf(b, 2), { status: 'calibration_required' }, 'the company that sees the vehicle');
+    assert.deepEqual(await weightOf(admin, 2), { status: 'calibration_required' }, 'the administrator too');
+    assert.equal((await weightOf(a, 1)).calibrationId, 'CAL-2', 'a company\'s own calibration still works');
+  });
 }
 
 test('calibration: JSON file', t => suite(t, {}));
