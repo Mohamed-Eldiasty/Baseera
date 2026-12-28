@@ -20,6 +20,9 @@ export const POSITIONS = [
   { id: 11, deviceId: 1, valid: true, latitude: 26.42, longitude: 50.09, speed: 27, course: 90, fixTime: '2026-12-23T10:00:00.000Z',
     attributes: { ignition: true, motion: true, sat: 12, rpm: 1450, hours: 3600000 * 1250.5, engineLoad: 61, coolantTemp: 88, fuel: 140, power: 27.6, odometer: 152345000, io89: 47, io4135: 412, io9: 2965, dtcs: 'P0300, P0171 junk' } },
   { id: 12, deviceId: 2, valid: false, latitude: 0, longitude: 0, speed: 0, fixTime: '2026-01-01T00:00:00.000Z', attributes: { ignition: false, power: 0 } }];
+export const TRIPS = [
+  { deviceId: 1, startTime: '2026-12-22T05:00:00.000Z', endTime: '2026-12-22T06:00:00.000Z', distance: 42300, duration: 3600000, maxSpeed: 43.2, averageSpeed: 22.8, startLat: 26.4, startLon: 50.1, endLat: 26.6, endLon: 50.0 },
+  { deviceId: 1, startTime: '2026-12-22T09:00:00.000Z', endTime: '2026-12-22T09:30:00.000Z', distance: 15000, duration: 1800000, maxSpeed: 30, averageSpeed: 16, startLat: 26.6, startLon: 50.0, endLat: 26.4, endLon: 50.1 }];
 const HISTORY = [0, 1, 2].map(i => ({ ...POSITIONS[0], id: 100 + i, fixTime: `2026-12-22T0${i}:00:00.000Z`, attributes: { ignition: true, rpm: 1000 + i } }));
 
 const listen = s => new Promise(r => s.listen(0, '127.0.0.1', () => r(s.address().port)));
@@ -61,6 +64,10 @@ export async function startTraccar() {
       const want = u.searchParams.getAll('deviceId').map(Number).filter(d => me.devices.includes(d));
       return send(200, want.map(d => d === 1 ? { deviceId: 1, engineHours: 100 * 3600000, distance: 2000000, spentFuel: 300, maxSpeed: 54 }
         : { deviceId: d, engineHours: 0, distance: 50000, spentFuel: 0, maxSpeed: 40 }));
+    }
+    if (u.pathname === '/api/reports/trips') { // Truck A1 drove twice on 22 Dec; nothing for Truck B1
+      const q = u.searchParams, want = q.getAll('deviceId').map(Number).filter(d => me.devices.includes(d));
+      return send(200, TRIPS.filter(x => want.includes(x.deviceId) && x.startTime >= q.get('from') && x.startTime < q.get('to')));
     }
     if (u.pathname === '/api/positions') {
       if (server.slow) await new Promise(r => setTimeout(r, server.slow));
