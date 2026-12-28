@@ -2080,12 +2080,14 @@ function anSheet(){return {h:[T('المركبة','Vehicle'),T('الحمولة (�
   T('الاستغلال %','Utilization %'),T('الأعطال','Failures'),T('الإتاحة %','Availability %'),'MTBF','MTTR',T('تكلفة الصيانة','Maintenance cost')],
  rows:anVeh().map(function(v){var pr=v.productivity||{},u=v.utilization||{},x=v.reliability||{};return [v.name,pr.tonnage,pr.trips,pr.targetTonnage,pr.percent,u.engineHours,u.distanceKm,u.utilization,x.failures,x.availability,x.mtbfH,x.mttrH,x.cost]})}}
 function anRender(){var el=$('#anSrv');if(!el)return;AN2.uk=atKey();if(!anOn()){el.innerHTML='<div class="note" style="margin-top:14px">'+T('الإنتاجية والاعتمادية والحمولات تظهر هنا لحساب مسجّل الدخول.','Productivity, reliability and loads show here for an account signed in.')+'</div>';return}
- var p=anRange(),k=p.from+'|'+p.to;if(AN2.tab!=='loads'&&(AN2.key!==k||AN2.gen!==GEN)&&!AN2.loading)return anLoad();if(AN2.tab==='loads'&&(AN2.lKey!==k||AN2.lGen!==GEN)&&!AN2.lLoading)return anLoads();
- var tabs=[['sum',T('الأداء والإنتاجية','Performance and productivity')],['rel',T('الاعتمادية','Reliability')],['loads',T('الحمولات','Loads')]],h='<div class="card" style="margin:14px 0"><div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap"><div class="tabs2" role="tablist">'+
+ var p=anRange(),k=p.from+'|'+p.to;if(AN2.tab!=='loads'&&AN2.tab!=='trips'&&(AN2.key!==k||AN2.gen!==GEN)&&!AN2.loading)return anLoad();if(AN2.tab==='loads'&&(AN2.lKey!==k||AN2.lGen!==GEN)&&!AN2.lLoading)return anLoads();
+ if(AN2.tab==='trips'&&PT.dev&&ptDays(p)<=7&&(PT.key!==PT.dev+'|'+k||PT.gen!==GEN)&&!PT.loading)return ptLoad(p);
+ var tabs=[['sum',T('الأداء والإنتاجية','Performance and productivity')],['rel',T('الاعتمادية','Reliability')],['loads',T('الحمولات','Loads')],['trips',T('الرحلات من الحساس','Sensor trips')]],h='<div class="card" style="margin:14px 0"><div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap"><div class="tabs2" role="tablist">'+
   tabs.map(function(t){return '<button type="button" role="tab" data-an2="'+t[0]+'" class="'+(AN2.tab===t[0]?'on':'')+'" aria-selected="'+(AN2.tab===t[0])+'">'+t[1]+'</button>'}).join('')+'</div><div class="row" style="gap:6px;flex-wrap:wrap">'+
   '<label class="small">'+T('من','From')+' <input type="date" id="an2F" value="'+p.from+'"></label><label class="small">'+T('إلى','To')+' <input type="date" id="an2T" value="'+p.to+'"></label><button class="btn sm" type="button" id="an2Go">'+T('عرض','Show')+'</button>'+
-  (AN2.tab!=='loads'?'<button class="btn sm" type="button" id="an2Csv"'+(AN2.r?'':' disabled')+'>'+ic('dl')+'CSV</button><button class="btn sm" type="button" id="an2Xl"'+(AN2.r?'':' disabled')+'>'+ic('dl')+'Excel</button>':'')+'</div></div><p class="small muted" style="margin-top:6px">'+T('من الخادم: الحمولات المسجلة وأوامر العمل وتقارير Traccar للفترة.','From the server: the recorded loads, work orders and Traccar reports for the period.')+'</p></div>';
+  (AN2.tab!=='loads'&&AN2.tab!=='trips'?'<button class="btn sm" type="button" id="an2Csv"'+(AN2.r?'':' disabled')+'>'+ic('dl')+'CSV</button><button class="btn sm" type="button" id="an2Xl"'+(AN2.r?'':' disabled')+'>'+ic('dl')+'Excel</button>':'')+'</div></div><p class="small muted" style="margin-top:6px">'+T('من الخادم: الحمولات المسجلة وأوامر العمل وتقارير Traccar للفترة.','From the server: the recorded loads, work orders and Traccar reports for the period.')+'</p></div>';
  if(AN2.tab==='loads')h+=anLoadsH(p);
+ else if(AN2.tab==='trips')h+=ptH(p);
  else if(AN2.loading)h+='<div class="card"><div class="empty">'+T('جارٍ الحساب على الخادم…','Working it out on the server…')+'</div></div>';
  else if(AN2.err)h+='<div class="card"><div class="note" style="color:var(--crit)">'+esc(AN2.err)+'</div></div>';
  else if(AN2.r){var r=AN2.r;h+=(r.partial?'<div class="note">'+T('تعذّرت قراءة بعض بيانات Traccar الآن، فبعض الأرقام ناقصة.','Some Traccar data could not be read just now, so some figures are incomplete.')+'</div>':'')+(r.notes&&r.notes.length?'<div class="note">'+r.notes.map(function(n){return esc(anNote(n))}).join('<br>')+'</div>':'');
@@ -2103,11 +2105,61 @@ function anRender(){var el=$('#anSrv');if(!el)return;AN2.uk=atKey();if(!anOn()){
  el.innerHTML=h;
  $$('[data-an2]').forEach(function(b){b.onclick=function(){AN2.tab=b.dataset.an2;anRender()}});
  $('#an2Go').onclick=function(){AN2.from=$('#an2F').value;AN2.to=$('#an2T').value;anRender()};
+ if(AN2.tab==='trips')ptBind(p);
  var xl=$('#an2Xl');if(xl)xl.onclick=function(){var s=anSheet();xlsxOut('analytics-'+p.from,s.h,s.rows)};var cv=$('#an2Csv');if(cv)cv.onclick=function(){var s=anSheet();csv('analytics-'+p.from,s.h,s.rows)};
  var fm=$('#an2Ld');if(fm)fm.onsubmit=function(e){e.preventDefault();var v=function(n){return fm.elements[n].value},btn=fm.querySelector('button[type=submit]'),t=Number(v('t'));
   if(!v('d')){toast(T('اختر المركبة','Pick the vehicle'),'err');return}if(!(t>=0&&t<=10000)||v('t')===''){toast(T('أدخل الحمولة بالطن','Enter the tonnage in tonnes'),'err');return}
   var r={id:mlId('LD'),deviceId:+v('d'),date:v('date'),tonnage:t,trips:Math.round(Number(v('trips'))||0),source:v('src'),ticketNo:v('no').trim(),material:v('m').trim(),notes:v('n').trim()},g=GEN;btn.disabled=true;
   stPost([{c:'loads',r:r}]).then(function(){if(g!==GEN)return;toast(T('تم حفظ الحمولة','Load saved'),'ok');AN2.lKey='';AN2.key='';anRender()},function(err){btn.disabled=false;toast(T('تعذّر الحفظ: ','Could not save: ')+err.message,'err')})}}
+/* Trips and tonnes from a vehicle's calibrated weight sensor (api/payload, api/_payload-trips.js). Without a usable
+   calibration the screen says "Calibration Required" and shows no number. At most 7 days, one vehicle at a time.
+   The difference beside a weighbridge ticket is for the company's own check; it is not an accuracy figure. */
+var PT={dev:'',key:'',r:null,err:null,loading:false,gen:-1};
+var PTP={'the device IMEI changed: calibrate again':1,'the device was renamed: calibrate again':1,'saved without the device identity: calibrate again':1};
+function ptDays(p){return Math.round((p.endD-p.fromD)/86400000)}
+function ptLoad(p){var g=GEN,k=PT.dev+'|'+p.from+'|'+p.to;PT.key=k;PT.gen=g;PT.loading=true;PT.err=null;PT.r=null;anRender();
+ fetch('api/payload?deviceId='+encodeURIComponent(PT.dev)+'&from='+encodeURIComponent(p.fromD.toISOString())+'&to='+encodeURIComponent(p.endD.toISOString()),{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}})
+  .then(function(r){return r.json().catch(function(){return {}}).then(function(j){if(!r.ok)throw new Error(j.error==='store-not-configured'?T('قاعدة البيانات غير مُعدّة بعد، فالمعايرات غير متاحة.','The database is not set up yet, so calibrations are not available.'):j.error?String(j.error).slice(0,160):T('تعذّر الحساب','Could not work it out')+' ('+r.status+')');return j})})
+  .then(function(j){if(g!==GEN||PT.key!==k)return;PT.loading=false;PT.r=j;anRender()},function(e){if(g!==GEN||PT.key!==k)return;PT.loading=false;PT.err=e.message;anRender()})}
+function ptPlace(pl){return pl&&pl.lat!=null?'<bdi dir="ltr" class="small">'+num(pl.lat,4)+', '+num(pl.lon,4)+'</bdi>':'—'}
+function ptTripRows(r){return (r.trips||[]).map(function(t){return [fDT(Date.parse(t.loadAt)),t.loadPlace&&t.loadPlace.lat!=null?t.loadPlace.lat+','+t.loadPlace.lon:'',fDT(Date.parse(t.unloadAt)),t.unloadPlace&&t.unloadPlace.lat!=null?t.unloadPlace.lat+','+t.unloadPlace.lon:'',t.deliveredKg/1000,t.km,t.tonKm]})}
+function ptTripHead(){return [T('وقت التحميل','Load time'),T('مكان التحميل','Load place'),T('وقت التفريغ','Unload time'),T('مكان التفريغ','Unload place'),T('الحمولة المفرغة (طن)','Delivered (t)'),T('المسافة (كم)','Distance (km)'),T('طن·كم','t·km')]}
+function ptTicketHead(){return [T('اليوم','Day'),T('رحلات الحساس','Sensor trips'),T('أطنان الحساس','Sensor tonnes'),T('أطنان تذاكر الميزان','Weighbridge tonnes'),T('أرقام التذاكر','Ticket numbers'),T('الفرق %','Difference %')]}
+function ptTicketRows(r){return (r.tickets||[]).map(function(x){return [x.day,x.sensorTrips,x.sensorTonnes,x.ticketTonnes,(x.tickets||[]).join(' '),x.differencePct]})}
+function ptH(p){var us=sortUnits(atUnits()).filter(function(u){return u.live}),days=ptDays(p);
+ var h='<div class="card"><h3>'+T('الرحلات والأطنان من حساس الوزن','Trips and tonnes from the weight sensor')+'<small>'+T('معاينة','Preview')+'</small></h3>'+
+  '<div class="row" style="gap:8px"><label class="f" style="min-width:220px">'+T('المركبة','Vehicle')+'<select id="ptDev"><option value="">—</option>'+us.map(function(u){var d=u.live.id;return '<option value="'+esc(d)+'"'+(String(d)===String(PT.dev)?' selected':'')+'>'+esc(u.name)+'</option>'}).join('')+'</select></label></div>'+
+  '<p class="small muted" style="margin-top:8px">'+T('الرحلة = ارتفاع ثابت في الوزن والمركبة واقفة (تحميل) ثم انخفاض ثابت (تفريغ). القراءات أثناء الحركة لا تدخل في الوزن بسبب المطبات. الوزن من المعايرة المحفوظة فقط.','A trip is a steady rise in weight while the vehicle stands (load), then a steady drop (unload). Readings taken while moving are left out of the weight because of road bumps. The weight comes only from the saved calibration.')+'</p></div>';
+ if(!PT.dev)return h+'<div class="card"><div class="empty">'+T('اختر مركبة لها حساس وزن.','Pick a vehicle with a weight sensor.')+'</div></div>';
+ if(days>7)return h+'<div class="card"><div class="note">'+T('اختر فترة لا تزيد عن 7 أيام.','Pick a period of 7 days or less.')+' <button class="btn sm" type="button" id="pt7">'+T('آخر 7 أيام','Last 7 days')+'</button></div></div>';
+ if(PT.loading)return h+'<div class="card"><div class="empty">'+T('جارٍ الحساب على الخادم…','Working it out on the server…')+'</div></div>';
+ if(PT.err)return h+'<div class="card"><div class="note" style="color:var(--crit)">'+esc(PT.err)+'</div></div>';
+ var r=PT.r;if(!r)return h;
+ if(r.status==='calibration_required')return h+'<div class="card"><span class="chip sv-warn">'+T('تحتاج معايرة','Calibration Required')+'</span>'+(r.problem&&PTP[r.problem]?'<div class="small muted" style="margin-top:6px">'+esc(calProblem(r.problem))+'</div>':'')+
+  '<p class="small muted" style="margin-top:8px">'+T('لا تُعرض رحلات ولا أطنان قبل معايرة حساس هذه المركبة بتذكرتي ميزان (فارغة ومحمّلة). المعايرة المعتمدة هي السارية في نهاية الفترة.','No trips or tonnes show until this vehicle\'s sensor is calibrated with two weighbridge tickets (empty and loaded). The calibration used is the one in force at the end of the period.')+'</p>'+
+  (byId['L'+PT.dev]?'<button class="btn sm p" type="button" id="ptCal">'+T('معايرة الوزن','Weight calibration')+'</button>':'')+'</div>';
+ if(r.status==='no_readings')return h+'<div class="card"><div class="note">'+T('لا توجد قراءات وزن والمركبة واقفة في هذه الفترة.','No weight readings while the vehicle stood in this period.')+'</div></div>';
+ var tt=r.totals||{},c=r.cost,dd=Math.max(1,days);
+ h+='<div class="kpis">'+kpi('reports',num(tt.trips||0),T('رحلات مكتملة','Complete trips'))+kpi('target',num(tt.tonnes||0,1),T('أطنان مفرغة','Tonnes delivered'))+kpi('speed',num((tt.tonnes||0)/dd,1),T('طن في اليوم','Tonnes per day'))+kpi('route',num(tt.tonKm||0),T('طن·كم','Tonne-km'))+
+  (c?kpi('maint',num(c.perTonne,2),T('تكلفة الصيانة للطن','Maintenance cost per tonne')):'')+'</div>';
+ h+='<div class="card"><h3>'+T('الرحلات','Trips')+'<small>'+T('معايرة ','Calibration ')+esc(fD(Date.parse((r.calibration||{}).date)||0))+((r.calibration||{}).ticketNo?' · '+esc(r.calibration.ticketNo):'')+'</small>'+
+  '<span class="row" style="gap:6px"><button class="btn sm" type="button" id="ptCsv">'+ic('dl')+'CSV</button><button class="btn sm" type="button" id="ptXl">'+ic('dl')+'Excel</button></span></h3>'+
+  '<div class="tw"><table><thead><tr>'+ptTripHead().map(function(x){return '<th>'+x+'</th>'}).join('')+'</tr></thead><tbody>'+
+  ((r.trips||[]).length?r.trips.map(function(t){return '<tr><td class="small">'+esc(fDT(Date.parse(t.loadAt)))+'</td><td>'+ptPlace(t.loadPlace)+'</td><td class="small">'+esc(fDT(Date.parse(t.unloadAt)))+'</td><td>'+ptPlace(t.unloadPlace)+'</td><td><bdi dir="ltr">'+num(t.deliveredKg/1000,2)+'</bdi></td><td>'+num(t.km,1)+'</td><td>'+num(t.tonKm,1)+'</td></tr>'}).join(''):'<tr><td colspan="7" class="empty">'+T('لا توجد رحلات مكتملة في الفترة.','No complete trips in the period.')+'</td></tr>')+'</tbody></table></div>'+
+  ((r.partial||[]).length?'<p class="small muted">'+num(r.partial.length)+T(' رحلة غير مكتملة في حدود الفترة (بدأت قبلها أو لم تنتهِ)، ولا تدخل في الإجمالي.',' trip(s) cut by the edges of the period (started before it or not finished), not counted in the totals.')+'</p>':'')+
+  (r.outOfRange?'<p class="small muted">'+num(r.outOfRange)+T(' قراءة خارج مدى المعايرة لم تُحسب.',' reading(s) outside the calibrated range were left out.')+'</p>':'')+
+  (c?'<p class="small muted">'+T('تكلفة الصيانة من أوامر العمل المسجلة في الفترة (','Maintenance cost from the work orders recorded in the period (')+num(c.workOrders)+T(' أمر، ',' orders, ')+num(c.cost,2)+T(' ر.س).',' SAR).')+'</p>':'')+'</div>';
+ h+='<div class="card"><h3>'+T('مقارنة مع تذاكر الميزان','Against the weighbridge tickets')+'<span class="row" style="gap:6px"><button class="btn sm" type="button" id="ptTCsv">'+ic('dl')+'CSV</button><button class="btn sm" type="button" id="ptTXl">'+ic('dl')+'Excel</button></span></h3>'+
+  '<div class="tw"><table><thead><tr>'+ptTicketHead().map(function(x){return '<th>'+x+'</th>'}).join('')+'</tr></thead><tbody>'+
+  ((r.tickets||[]).length?r.tickets.map(function(x){return '<tr><td>'+esc(x.day)+'</td><td>'+num(x.sensorTrips)+'</td><td>'+num(x.sensorTonnes,2)+'</td><td>'+(x.ticketTonnes==null?'—':num(x.ticketTonnes,2))+'</td><td class="small">'+esc((x.tickets||[]).join('، '))+'</td><td>'+(x.differencePct==null?'—':'<bdi dir="ltr">'+(x.differencePct>0?'+':'')+num(x.differencePct,1)+'%</bdi>')+'</td></tr>'}).join(''):'<tr><td colspan="6" class="empty">'+T('لا توجد أيام في الفترة.','No days in the period.')+'</td></tr>')+'</tbody></table></div>'+
+  '<p class="small muted">'+T('تذاكر الميزان هي الحمولات المسجلة بمصدر «تذكرة ميزان» في تبويب الحمولات. الفرق = (الحساس − التذكرة) ÷ التذكرة × 100، للمراجعة الداخلية وليس نسبة دقة معتمدة للحساس.','Weighbridge tickets are the loads recorded with the source "Weighbridge ticket" in the Loads tab. Difference = (sensor − ticket) ÷ ticket × 100, for your own check; it is not an accuracy figure for the sensor.')+'</p></div>';
+ return h}
+function ptBind(p){var s=$('#ptDev');if(s)s.onchange=function(){PT.dev=s.value;PT.key='';anRender()};
+ var b7=$('#pt7');if(b7)b7.onclick=function(){var to=p.to;var d=new Date(to+'T00:00:00');d.setDate(d.getDate()-6);AN2.from=anDay(d);AN2.to=to;anRender()};
+ var cb=$('#ptCal');if(cb)cb.onclick=function(){calOpen('L'+PT.dev)};
+ var nm='trips-'+PT.dev+'-'+p.from;
+ var a=$('#ptCsv');if(a)a.onclick=function(){csv(nm,ptTripHead(),ptTripRows(PT.r))};var x=$('#ptXl');if(x)x.onclick=function(){xlsxOut(nm,ptTripHead(),ptTripRows(PT.r))};
+ var tc=$('#ptTCsv');if(tc)tc.onclick=function(){csv('weighbridge-'+nm,ptTicketHead(),ptTicketRows(PT.r))};var tx=$('#ptTXl');if(tx)tx.onclick=function(){xlsxOut('weighbridge-'+nm,ptTicketHead(),ptTicketRows(PT.r))}}
 var ANSRC={manual:['إدخال يدوي','Manual entry'],weighbridge:['تذكرة ميزان','Weighbridge ticket'],import:['استيراد','Import']};
 function anLoadsH(p){if(AN2.lLoading)return '<div class="card"><div class="empty">'+T('جارٍ تحميل الحمولات…','Loading the loads…')+'</div></div>';if(AN2.lErr)return '<div class="card"><div class="note" style="color:var(--crit)">'+esc(AN2.lErr)+'</div></div>';
  var list=(AN2.loads||[]).filter(function(l){return cuvHas(l.deviceId)}).sort(function(a,b){return String(b.date).localeCompare(String(a.date))||String(b.id).localeCompare(String(a.id))}),known=function(x){return x!==null&&x!==undefined&&x!==''&&isFinite(+x)};
