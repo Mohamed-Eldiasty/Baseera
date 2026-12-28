@@ -35,10 +35,14 @@ const intId = v => { const x = Number(v); if (!Number.isInteger(x) || x <= 0) th
 const pairs = v => (Array.isArray(v) ? v : []).slice(0, 40).map(x => [str(x?.[0], 80), !!x?.[1]]);
 
 // Whitelist every field: these records are shown to other users.
+// The fault code a work order was opened for (item 7): OBD-II as P0123, or J1939 as "SPN 110 FMI 0".
+const faultCode = v => { const c = String(v).trim().toUpperCase().replace(/\s+/g, ' ');
+  if (!/^[PCBU][0-9A-F]{4}$/.test(c) && !/^SPN \d{1,7} FMI \d{1,2}$/.test(c)) throw new Bad('كود العطل غير صالح'); return c; };
 const CLEAN = {
   workOrders: r => ({ id: ident(r.id), deviceId: intId(r.deviceId), type: pick(r.type, ['PM', 'CM', 'BD', 'INS']), status: pick(r.status, ['open', 'progress', 'waiting', 'closed']),
     assignee: str(r.assignee, 120), opened: date(r.opened), closed: r.closed ? date(r.closed) : null, downtimeH: opt(r.downtimeH, 0, 1e5), cost: opt(r.cost, 0, 1e9), desc: str(r.desc, 4000),
-    vehicle: str(r.vehicle, 120) }), // the vehicle's name when saved, shown once the vehicle is no longer in the list (review finding 76)
+    vehicle: str(r.vehicle, 120), // the vehicle's name when saved, shown once the vehicle is no longer in the list (review finding 76)
+    ...(r.fault ? { fault: faultCode(r.fault) } : {}) }),
   inspections: r => { const items = pairs(r.items); return { id: ident(r.id), deviceId: intId(r.deviceId), by: str(r.by, 120), date: date(r.date), items, fails: items.filter(x => !x[1]).length, notes: str(r.notes, 2000) }; },
   installs: r => ({ id: ident(r.id), deviceId: intId(r.deviceId), name: str(r.name, 120), date: date(r.date), done: num(r.done, 0, 100), photos: num(r.photos, 0, 1000),
     installer: str(r.installer, 120), receiver: str(r.receiver, 120), notes: str(r.notes, 2000), checklist: pairs(r.checklist) }),
@@ -247,6 +251,14 @@ async function put(changes, { me, admin, mine, co, role, deviceOf }) {
         await t.set(c, r.id, r, { owner: r.userId, tenant: r.tenantId }, prev);
       } else {
         if (c === 'calibrations') r = await calibrationChange(prev, r, me, deviceOf);
+        if (c === 'workOrders') { // a work order keeps the fault it was opened for, and one fault gets one open work order
+          if (prev?.fault) r = { ...r, fault: prev.fault }; else if (prev) { const { fault, ...rest } = r; r = rest; }
+          if (r.fault && r.status !== 'closed') {
+            const open = (await t.all('workOrders', { devices: [r.deviceId], within: fleetTenant }))
+              .find(w => w.id !== r.id && w.deviceId === r.deviceId && w.fault === r.fault && w.status !== 'closed');
+            if (open) throw new Bad('يوجد أمر عمل مفتوح لهذا العطل: ' + open.id, 409);
+          }
+        }
         await t.set(c, r.id, r, { device: r.deviceId, tenant: fleetTenant }, prev);
       }
     }
