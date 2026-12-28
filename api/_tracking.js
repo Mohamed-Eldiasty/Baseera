@@ -53,36 +53,55 @@ const round = (v, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
 // A device with no model, or a model not listed here, is read by Traccar names only and its io numbers stay raw.
 // A reading the device did not send is left out, never shown as 0. Values are as the device sent them, scaled by the
 // multiplier Teltonika publishes; check them against a real device before a customer relies on them.
+//
+// Review findings 106 to 108 (checked against Traccar's TeltonikaProtocolDecoder and Teltonika's pages, Dec 28, 2026):
+// - When the device's model is exactly a Teltonika name Traccar knows, Traccar names some io numbers itself, with the
+//   FMB meaning. On an FMC650 that gives wrong values (io30 to io37 are CAN adapter elements there, not fault count,
+//   engine load, coolant and rpm; io110, io113 and io115 are other things; Dallas temperatures are 2 bytes, not 4).
+//   `untrusted` lists those Traccar names: for that model they are never read.
+// - On an FMC130 Traccar names io110 fuelConsumption and io115 engineTemp; `traccar` on a signal reads that name.
+//   Traccar also names the GPS estimate (io12, io13) fuelUsed and fuelConsumption, so a value read under those names may
+//   be an estimate: `maybeEstimate` marks it, and the screen says «تقديري».
+// - Temperature and humidity sensors send error codes in place of a reading (`errors`): those never show as a value.
+//   `signed` is the element's size in bytes when Teltonika lists it as signed, for a raw io that Traccar left unsigned.
+const DALLAS_ERRORS = { 850: 'not_ready', 2000: 'read_error', 3000: 'not_connected', 4000: 'id_failed', 5000: 'not_ready' };
+// BLE temperature: from firmware 03.28.00; before it 4000, 3000 and 2000, which are also real 40, 30 and 20 °C readings.
+const BLE_TEMP_ERRORS = { 32767: 'not_found', 32766: 'parse_failed', 32765: 'abnormal' }, BLE_TEMP_MAYBE = [4000, 3000, 2000];
+const BLE_HUM_ERRORS = { 65535: 'not_found', 65534: 'parse_failed', 65533: 'abnormal' };
 const range = (from, to, make) => Object.fromEntries(Array.from({ length: to - from + 1 }, (_, i) => make(i + 1, from + i)));
 export const MODEL_IO = {
   FMC130: {
     // CAN adapter elements (LVCAN200 / ALLCAN300): only sent when such an adapter is wired.
     signals: {
-      wheelSpeed: { io: 81 }, fuelUsed: { io: 83, scale: 0.1 }, fuelVolume: { io: 84, scale: 0.1 }, engineRpm: { io: 85 },
+      wheelSpeed: { io: 81 }, fuelUsed: { io: 83, scale: 0.1, traccar: 'fuelUsed', maybeEstimate: true }, fuelVolume: { io: 84, scale: 0.1 }, engineRpm: { io: 85 },
       vehicleDistance: { io: 87, scale: 1 / 1000 }, fuelLevel: { io: 89 }, engineHours: { io: 102, scale: 1 / 60 },
-      fuelRate: { io: 110, scale: 0.1 }, engineLoad: { io: 114 }, coolantTemp: { io: 115, scale: 0.1 },
+      fuelRate: { io: 110, scale: 0.1, traccar: 'fuelConsumption', maybeEstimate: true }, engineLoad: { io: 114 },
+      coolantTemp: { io: 115, scale: 0.1, traccar: 'engineTemp' },
     },
     readings: {
       analogInput2: { io: 6, unit: 'mV', traccar: 'adc2', traccarScale: 1000 },
-      ...range(1, 4, (n, io) => ['dallasTemp' + n, { io: 71 + n, scale: 0.1, unit: '°C', traccar: 'temp' + n }]),
-      ...range(1, 4, (n, io) => ['bleTemp' + n, { io: 24 + n, scale: 0.01, unit: '°C', traccar: 'bleTemp' + n, sensorScale: true }]),
-      ...Object.fromEntries([86, 104, 106, 108].map((io, i) => ['bleHumidity' + (i + 1), { io, scale: 0.1, unit: '%RH', sensorScale: true }])),
+      ...range(1, 4, (n, io) => ['dallasTemp' + n, { io: 71 + n, scale: 0.1, unit: '°C', traccar: 'temp' + n, signed: 4, errors: DALLAS_ERRORS }]),
+      ...range(1, 4, (n, io) => ['bleTemp' + n, { io: 24 + n, scale: 0.01, unit: '°C', traccar: 'bleTemp' + n, sensorScale: true, signed: 2, errors: BLE_TEMP_ERRORS, maybeErrors: BLE_TEMP_MAYBE }]),
+      ...Object.fromEntries([86, 104, 106, 108].map((io, i) => ['bleHumidity' + (i + 1), { io, scale: 0.1, unit: '%RH', sensorScale: true, errors: BLE_HUM_ERRORS, max: 1000 }])),
       ...range(118, 122, (n, io) => ['axleLoad' + (io - 117), { io, unit: 'kg' }]),
       driverId: { io: 78, text: true, traccar: 'driverUniqueId' },
     },
   },
   FMC650: {
+    untrusted: ['faultCount', 'engineLoad', 'coolantTemp', 'rpm', 'fuelUsed', 'fuelConsumption', 'engineTemp', 'batteryLevel', 'temp1', 'temp2', 'temp3', 'temp4'],
     signals: {
       engineLoad: { io: 85 }, fuelUsed: { io: 86 }, fuelLevel: { io: 87 }, engineRpm: { io: 88 }, engineHours: { io: 104 },
-      coolantTemp: { io: 127 }, fuelRate: { io: 135 },
+      // Teltonika lists io127 as 1 byte, signed, «offset by -40»: which of the two applies is not yet checked on a device
+      coolantTemp: { io: 127, unconfirmed: true }, fuelRate: { io: 135 },
     },
     readings: {
       analogInput1: { io: 9, unit: 'mV' },
       ...range(89, 103, (n, io) => ['axleLoad' + (io - 88), { io, unit: 'kg' }]),
       grossWeight: { io: 139, unit: 'kg' },
-      pto: { io: 83, state: true },
-      ptoDrive: { io: 137, unit: null }, // 0 to 3 as the vehicle reports it
-      ...range(1, 4, (n) => ['dallasTemp' + n, { io: 71 + n, scale: 0.1, unit: '°C', traccar: 'temp' + n }]),
+      pto: { io: 83, state: true, notAvailable: [2] }, // 0 off, 1 set, 2 not available
+      ptoDrive: { io: 137, unit: null, states: { 0: 'off', 1: 'engaged', 2: 'error', 3: 'not_available' } },
+      // 2 bytes, signed; Traccar's temp1..4 read 4 bytes here, so only the raw io is used (untrusted above)
+      ...range(1, 4, (n) => ['dallasTemp' + n, { io: 71 + n, scale: 0.1, unit: '°C', signed: 2, errors: DALLAS_ERRORS }]),
       driverId: { io: 78, text: true, traccar: 'driverUniqueId' },
       // Teltonika lists these in kPa with no multiplier; the unit is not yet checked on a real device, so they stay raw.
       ...range(10192, 10215, (n, io) => ['tyrePressure' + (io - 10191), { io, unit: null, unconfirmed: true }]),
@@ -98,21 +117,31 @@ export function modelOf(model) {
 }
 
 // The model's own readings (axle weights, humidity, PTO ...), each only when the device sent it.
+// A raw io as Traccar left it (unsigned) -> the signed value, for an element Teltonika lists as signed.
+const signedOf = (n, bytes) => { const top = 2 ** (8 * bytes); return bytes && n >= top / 2 && n < top ? n - top : n; };
+
 export function modelReadingsFrom(a = {}, model = null) {
   const key = modelOf(model);
   if (!key) return null;
-  const readings = {};
+  const readings = {}, untrusted = MODEL_IO[key].untrusted || [];
   for (const [name, r] of Object.entries(MODEL_IO[key].readings)) {
     let raw, source;
-    if (r.traccar && a[r.traccar] !== undefined && a[r.traccar] !== null && a[r.traccar] !== '') { raw = a[r.traccar]; source = r.traccar; }
+    if (r.traccar && !untrusted.includes(r.traccar) && a[r.traccar] !== undefined && a[r.traccar] !== null && a[r.traccar] !== '') { raw = a[r.traccar]; source = r.traccar; }
     else if (a['io' + r.io] !== undefined && a['io' + r.io] !== null && a['io' + r.io] !== '') { raw = a['io' + r.io]; source = 'io' + r.io; }
     else continue;
     if (r.text) { readings[name] = { value: String(raw).slice(0, 40), source }; continue; }
-    const n = num(raw);
+    let n = num(raw);
     if (n === undefined) continue;
-    if (r.state) { readings[name] = { value: n, state: n !== 0, source }; continue; }
+    if (r.state) { readings[name] = r.notAvailable?.includes(n) ? { value: n, state: null, notAvailable: true, source } : { value: n, state: n !== 0, source }; continue; }
+    if (r.states) { readings[name] = { value: n, stateName: r.states[n] ?? null, source }; continue; }
+    if (source !== r.traccar && r.signed) n = signedOf(n, r.signed);
+    // The element's own number, as Teltonika lists its error codes: Traccar's name is already scaled by the same multiplier
+    const code = source === r.traccar && !r.traccarScale ? Math.round(n / (r.scale || 1)) : n;
+    if (r.errors && r.errors[code]) { readings[name] = { value: null, error: r.errors[code], code, unit: r.unit, source }; continue; }
+    if (r.max != null && code > r.max) { readings[name] = { value: null, error: 'out_of_range', code, unit: r.unit, source }; continue; }
     const scale = source === r.traccar ? (r.traccarScale || 1) : (r.scale || 1); // Traccar has already scaled its own names
-    readings[name] = { value: round(n * scale, 3), unit: r.unit, source, ...(r.sensorScale ? { scaleBySensor: true } : {}), ...(r.unconfirmed ? { unconfirmed: true } : {}) };
+    readings[name] = { value: round(n * scale, 3), unit: r.unit, source, ...(r.sensorScale ? { scaleBySensor: true } : {}), ...(r.unconfirmed ? { unconfirmed: true } : {}),
+      ...(r.maybeErrors?.includes(code) ? { maybeError: true } : {}) };
   }
   return { model: key, readings };
 }
@@ -120,18 +149,20 @@ export function modelReadingsFrom(a = {}, model = null) {
 // Engine signals from one Traccar position. Values outside the physical range are kept but marked,
 // so a bad sensor shows up as a fault instead of a believable number.
 export function signalsFrom(attributes = {}, time = null, extra = attributeMap(), model = null) {
-  const out = {}, byModel = MODEL_IO[modelOf(model)]?.signals || {};
+  const def = MODEL_IO[modelOf(model)], out = {}, byModel = def?.signals || {}, untrusted = def?.untrusted || [];
   for (const [name, s] of Object.entries(SIGNALS)) {
     const m = extra[name], io = byModel[name];
-    let attr, scale;
+    let attr, scale, estimate = false;
     if (m) { attr = m.attr; scale = m.scale; }
-    else if (s.key && num(attributes[s.key]) !== undefined) { attr = s.key; scale = s.scale || 1; }
+    else if (io?.traccar && num(attributes[io.traccar]) !== undefined) { attr = io.traccar; scale = 1; estimate = !!io.maybeEstimate; }
+    else if (s.key && !untrusted.includes(s.key) && num(attributes[s.key]) !== undefined) { attr = s.key; scale = s.scale || 1; }
     else if (io) { attr = 'io' + io.io; scale = io.scale || 1; }
     if (!attr) continue;
     const raw = num(attributes[attr]);
     if (raw === undefined) continue;
     const value = round(raw * scale);
-    out[name] = { value, unit: s.unit, spn: s.spn, time, source: attr, quality: value < s.min || value > s.max ? 'out_of_range' : 'ok' };
+    out[name] = { value, unit: s.unit, spn: s.spn, time, source: attr, quality: value < s.min || value > s.max ? 'out_of_range' : 'ok',
+      ...(estimate ? { maybeEstimate: true } : {}), ...(attr === 'io' + io?.io && io?.unconfirmed ? { unconfirmed: true } : {}) };
   }
   return out;
 }

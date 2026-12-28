@@ -12,12 +12,12 @@
 //   alerts?from=&to=[&deviceId=][&type=]   stored events of the company's vehicles, at most 31 days     scope alerts
 // Read only: there is no route that changes anything. A company's vehicles are those the device registry gives it; nothing of
 // another company is ever read or returned. A revoked, expired or unknown key gets 401; a suspended company gets 403; more than
-// PER_MINUTE requests a minute on one key get 429. Positions and trips are read on the server with a Traccar account kept in
-// Vercel (TRACCAR_API_USER / TRACCAR_API_PASS): a read-only Traccar user linked to the customers' vehicles is enough and is the
-// documented setting. The administrator account is used only when that user is not set, and never reaches the browser.
+// PER_MINUTE requests a minute on one key get 429. Positions and trips are read on the server with a read-only Traccar user
+// kept in Vercel (TRACCAR_API_USER / TRACCAR_API_PASS). Without both the API answers 503 and no key is made (review finding 97);
+// there is no fallback to the administrator account. A vehicle that user is not linked to is said, never left out (finding 98).
 // Keys are kept in business_records as config records "apikey:<sha-256>", so no migration is needed.
 import { createHash } from 'node:crypto';
-import { adminAuth, base, readBody } from './_lib.js';
+import { base, readBody, readerAuth } from './_lib.js';
 import { storeReady, transaction } from './_store.js';
 import { Bad, fail, traccarRead } from './_auth.js';
 import { blockedBy, roleOf } from './_roles.js';
@@ -27,14 +27,13 @@ const MAX_EVENTS = 2000, TRIP_DAYS = 7, EVENT_DAYS = 31, FAILS = 30, FAIL_WINDOW
 const KNOTS = 1.852, r1 = v => Math.round(v * 10) / 10;
 const ipOf = req => createHash('sha256').update('baseera|' + String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || 'local').split(',')[0].trim().slice(0, 60)).digest('hex').slice(0, 32);
 
-function apiAuth() {
-  const u = process.env.TRACCAR_API_USER, p = process.env.TRACCAR_API_PASS;
-  return u && p ? 'Basic ' + Buffer.from(u + ':' + p).toString('base64') : adminAuth();
-}
+export const apiAuth = () => readerAuth('TRACCAR_API_USER', 'TRACCAR_API_PASS');
+const NOT_SET = 'The customer API is not enabled: the read-only Traccar user is not set on the server';
 async function apiGet(path) {
-  const a = apiAuth(); if (!a) throw new Bad('الربط غير مفعّل على الخادم', 503);
+  const a = apiAuth(); if (!a) throw new Bad(NOT_SET, 503);
   const r = await fetch(base() + path, { headers: { Authorization: a, Accept: 'application/json' } });
-  if (r.status === 401 || r.status === 403) throw new Bad('حساب القراءة على الخادم لا يرى هذه المركبات', 503);
+  if (r.status === 401) throw new Bad('The server\'s read-only Traccar user was refused by Traccar', 503);
+  if (r.status === 403) throw new Bad('The server\'s read-only Traccar user cannot read these vehicles', 503);
   if (!r.ok) throw new Error('Traccar ' + path.split('?')[0] + ' -> ' + r.status);
   return r.json();
 }
@@ -55,6 +54,7 @@ export async function v1(req, res) {
     if (req.method !== 'GET') throw new Bad('Method not allowed', 405);
     const what = String(req.query?.r || '');
     if (!SCOPES.includes(what)) throw new Bad('Not found', 404);
+    if (!apiAuth()) throw new Bad(NOT_SET, 503);
     const key = keyFrom(req), now = Date.now();
     const ctx = await transaction(null, async t => {
       if (!key) { if (await t.hit('apikey-fail:' + ipOf(req), FAIL_WINDOW) > FAILS) throw new Bad('Too many requests', 429); return null; }
@@ -80,12 +80,14 @@ export async function v1(req, res) {
       // Every vehicle the registry gives the company is listed; one the reading account can't see comes with status unknown.
       const seen = new Map(ids.length ? (await apiGet('/devices')).filter(d => mine(d.id)).map(d => [d.id, d]) : []);
       return res.status(200).json({ vehicles: ids.map(id => { const a = ctx.vehicles.get(id), d = seen.get(id);
-        return { id, name: d?.name ?? a?.name ?? null, plate: a?.plate ?? null, category: a?.category ?? d?.category ?? null,
+        return { id, name: d?.name ?? a?.name ?? null, plate: a?.plate ?? null, category: a?.category ?? d?.category ?? null, readable: !!d,
           status: ['online', 'offline'].includes(d?.status) ? d.status : 'unknown', lastUpdate: d?.lastUpdate ?? null }; }) });
     }
     if (what === 'positions') {
       const list = ids.length ? (await apiGet('/positions')).filter(p => mine(p.deviceId)) : [];
-      return res.status(200).json({ positions: list.map(p => { const fixed = p.valid !== false && Number.isFinite(p.latitude) && Number.isFinite(p.longitude) && !(p.latitude === 0 && p.longitude === 0);
+      // Finding 98: the company's vehicles with no position from the reading user (not linked to it in Traccar, or none sent yet)
+      const got = new Set(list.map(p => p.deviceId));
+      return res.status(200).json({ missing: ids.filter(id => !got.has(id)), positions: list.map(p => { const fixed = p.valid !== false && Number.isFinite(p.latitude) && Number.isFinite(p.longitude) && !(p.latitude === 0 && p.longitude === 0);
         const a = p.attributes || {};
         return { deviceId: p.deviceId, time: p.fixTime ?? null, valid: fixed, latitude: fixed ? p.latitude : null, longitude: fixed ? p.longitude : null,
           speedKmh: Number.isFinite(p.speed) ? r1(p.speed * KNOTS) : null, course: Number.isFinite(p.course) ? p.course : null,
@@ -94,6 +96,10 @@ export async function v1(req, res) {
     if (what === 'trips') {
       const id = deviceIdOf(q.deviceId); if (!mine(id)) throw new Bad('Not found', 404);
       const w = span(q, TRIP_DAYS);
+      // Finding 98: an empty list must mean no trips, never "the reading user can't see this vehicle"
+      const seen = await apiGet('/devices?id=' + id);
+      if (!Array.isArray(seen) || !seen.some(d => d.id === id)) return res.status(409).json({ error: 'vehicle_not_readable',
+        message: 'The server\'s read-only Traccar user is not linked to this vehicle, so its trips cannot be read' });
       const list = await apiGet(`/reports/trips?deviceId=${id}&from=${encodeURIComponent(w.from)}&to=${encodeURIComponent(w.to)}`);
       return res.status(200).json({ deviceId: id, ...w, trips: (Array.isArray(list) ? list : []).filter(x => x.deviceId === id).map(x => ({
         start: x.startTime ?? null, end: x.endTime ?? null, distanceKm: Number.isFinite(x.distance) ? r1(x.distance / 1000) : null,
@@ -131,17 +137,19 @@ export async function keys(req, res) {
     if (req.method === 'GET') {
       if (own == null) return res.status(200).json({ keys: [], canCreate: false, scopes: SCOPES, days: DAYS });
       const list = await transaction(me.id, t => companyKeys(t, own));
-      return res.status(200).json({ canCreate: role === 'tenant_admin', scopes: SCOPES, days: DAYS,
+      return res.status(200).json({ canCreate: role === 'tenant_admin', ready: !!apiAuth(), scopes: SCOPES, days: DAYS,
         keys: list.sort((a, c) => String(c.createdAt).localeCompare(String(a.createdAt))).map(k => ({ ...pub(k), active: live(k) })) });
     }
     if (req.method !== 'POST') throw new Bad('Method not allowed', 405);
     if (me.administrator || own == null) throw new Bad('مفاتيح الربط تُنشأ من حساب الشركة', 403);
     if (role !== 'tenant_admin') throw new Bad('مدير الشركة فقط يُنشئ مفاتيح الربط ويلغيها', 403);
     if (b?.op === 'create') {
+      if (!apiAuth()) throw new Bad('ربط الأنظمة غير مفعّل: حساب القراءة غير مُعدّ على الخادم', 503);
       const v = cleanRequest(b), key = newKey(), id = PREFIX + hashKey(key), now = Date.now();
       const k = { id, name: v.name, scopes: v.scopes, hint: key.slice(0, 8) + '…', tenantId: own, createdBy: me.id,
         createdAt: new Date(now).toISOString(), expiresAt: new Date(now + v.days * 86400000).toISOString(), revokedAt: null };
       await transaction(me.id, async t => {
+        await t.lock('apikeys:' + own); // finding 100: the count of live keys is read one create at a time
         if ((await companyKeys(t, own)).filter(x => live(x, now)).length >= MAX_LIVE) throw new Bad('عدد المفاتيح السارية وصل للحد الأقصى، ألغِ بعضها', 409);
         await t.set('config', id, k, { tenant: own });
       });

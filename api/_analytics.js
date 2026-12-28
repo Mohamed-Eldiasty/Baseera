@@ -83,7 +83,7 @@ export function engineState(position, coolantMax) {
   const ok = k => s[k] && s[k].quality === 'ok' ? s[k].value : null;
   const coolant = ok('coolantTemp');
   return {
-    engineHours: ok('engineHours'), coolantTemp: coolant, overheating: coolant !== null && coolant > coolantMax,
+    engineHours: ok('engineHours'), coolantTemp: coolant, overheating: coolant !== null && !s.coolantTemp.unconfirmed && coolant > coolantMax, // finding 108: no alarm on an unconfirmed reading
     faults: position?.faults || [], badSignals: Object.keys(s).filter(k => s[k].quality !== 'ok'),
     reported: Object.keys(s),
   };

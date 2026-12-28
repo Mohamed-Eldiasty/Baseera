@@ -2,12 +2,13 @@
 // with how urgent each is and a first step. app.html keeps the same table as DTC; tests/dtc.test.mjs checks they match.
 // Not covered: maker-specific codes (P1xxx and the like) and J1939 codes (SPN + FMI) from heavy trucks. Those, and any
 // code not listed here, are shown as «غير معروف» with their number, never guessed.
+// Urgency follows public sources (review finding 101), not a maker's manual: a technician should check the table once.
 // sev: 3 = stop the vehicle safely now, 2 = check soon (before the next trip where possible), 1 = at the next service.
 // [code]: [Arabic meaning, English meaning, sev, Arabic first step, English first step]
 export const DTC = {
   P0045: ['خلل في دائرة التحكم بضغط التيربو', 'Turbo boost control circuit fault', 2, 'افحص توصيلات صمام التحكم بالتيربو والأسلاك', 'Check the turbo boost control valve wiring and connector'],
-  P0087: ['ضغط الوقود في مجمع الحقن منخفض', 'Fuel rail pressure too low', 2, 'افحص فلتر الوقود ومضخة الوقود وأي تسريب', 'Check the fuel filter, the fuel pump and for leaks'],
-  P0088: ['ضغط الوقود في مجمع الحقن مرتفع', 'Fuel rail pressure too high', 2, 'افحص منظم ضغط الوقود وحساس الضغط', 'Check the fuel pressure regulator and pressure sensor'],
+  P0087: ['ضغط الوقود في مجمع الحقن منخفض', 'Fuel rail pressure too low', 3, 'أوقف المركبة بأمان، فقد يتوقف المحرك فجأة، ثم افحص فلتر الوقود ومضخة الوقود وأي تسريب', 'Stop safely, as the engine may cut out; then check the fuel filter, the fuel pump and for leaks'],
+  P0088: ['ضغط الوقود في مجمع الحقن مرتفع', 'Fuel rail pressure too high', 3, 'أوقف المركبة بأمان وأطفئ المحرك، فالضغط الزائد قد يتلف الحاقنات أو يسبب تسريبًا، ثم افحص منظم الضغط وحساسه', 'Stop safely and switch off: too much pressure can damage the injectors or cause a leak. Then check the regulator and its sensor'],
   P0093: ['تسريب كبير في نظام الوقود', 'Large fuel system leak', 3, 'أوقف المركبة بأمان وأطفئ المحرك وافحص التسريب، خطر حريق', 'Stop safely, switch off and look for the leak: fire risk'],
   P0100: ['خلل في دائرة حساس تدفق الهواء', 'Mass air flow sensor circuit fault', 1, 'افحص توصيلة حساس تدفق الهواء', 'Check the mass air flow sensor connector'],
   P0101: ['قراءة حساس تدفق الهواء خارج المتوقع', 'Mass air flow sensor reading out of range', 1, 'افحص فلتر الهواء وأي تسريب في مجرى الهواء', 'Check the air filter and the intake for leaks'],
@@ -25,16 +26,16 @@ export const DTC = {
   P0219: ['سرعة دوران المحرك تجاوزت الحد', 'Engine overspeed', 2, 'راجع أسلوب القيادة والتعشيق مع السائق', 'Review gear use and driving with the driver'],
   P0234: ['ضغط التيربو أعلى من الحد', 'Turbo overboost', 2, 'افحص صمام التحكم بالتيربو', 'Check the turbo boost control valve'],
   P0299: ['ضغط التيربو أقل من المطلوب', 'Turbo underboost', 2, 'افحص خراطيم التيربو وأي تسريب هواء', 'Check the turbo hoses for air leaks'],
-  P0300: ['احتراق غير منتظم في أكثر من سلندر', 'Random or multiple cylinder misfire', 2, 'افحص البخاخات والضغط وجودة الوقود', 'Check the injectors, compression and fuel quality'],
-  P0301: ['احتراق غير منتظم في السلندر 1', 'Misfire, cylinder 1', 2, 'افحص بخاخ السلندر 1 والضغط فيه', 'Check the cylinder 1 injector and compression'],
-  P0302: ['احتراق غير منتظم في السلندر 2', 'Misfire, cylinder 2', 2, 'افحص بخاخ السلندر 2 والضغط فيه', 'Check the cylinder 2 injector and compression'],
-  P0303: ['احتراق غير منتظم في السلندر 3', 'Misfire, cylinder 3', 2, 'افحص بخاخ السلندر 3 والضغط فيه', 'Check the cylinder 3 injector and compression'],
-  P0304: ['احتراق غير منتظم في السلندر 4', 'Misfire, cylinder 4', 2, 'افحص بخاخ السلندر 4 والضغط فيه', 'Check the cylinder 4 injector and compression'],
-  P0305: ['احتراق غير منتظم في السلندر 5', 'Misfire, cylinder 5', 2, 'افحص بخاخ السلندر 5 والضغط فيه', 'Check the cylinder 5 injector and compression'],
-  P0306: ['احتراق غير منتظم في السلندر 6', 'Misfire, cylinder 6', 2, 'افحص بخاخ السلندر 6 والضغط فيه', 'Check the cylinder 6 injector and compression'],
-  P0335: ['خلل في دائرة حساس عمود الكرنك', 'Crankshaft position sensor circuit fault', 2, 'افحص الحساس وتوصيلته، فقد يتوقف المحرك أو لا يدور', 'Check the sensor and wiring; the engine may stall or not start'],
+  P0300: ['احتراق غير منتظم في أكثر من سلندر', 'Random or multiple cylinder misfire', 2, 'افحص البخاخات والضغط وجودة الوقود. إذا كانت لمبة المحرك تومض فأوقف المركبة بأمان، فقد يتلف المحفّز', 'Check the injectors, compression and fuel quality. If the engine lamp is flashing, stop safely: the catalyst can be damaged'],
+  P0301: ['احتراق غير منتظم في السلندر 1', 'Misfire, cylinder 1', 2, 'افحص بخاخ السلندر 1 والضغط فيه. إذا كانت لمبة المحرك تومض فأوقف المركبة بأمان، فقد يتلف المحفّز', 'Check the cylinder 1 injector and compression. If the engine lamp is flashing, stop safely: the catalyst can be damaged'],
+  P0302: ['احتراق غير منتظم في السلندر 2', 'Misfire, cylinder 2', 2, 'افحص بخاخ السلندر 2 والضغط فيه. إذا كانت لمبة المحرك تومض فأوقف المركبة بأمان، فقد يتلف المحفّز', 'Check the cylinder 2 injector and compression. If the engine lamp is flashing, stop safely: the catalyst can be damaged'],
+  P0303: ['احتراق غير منتظم في السلندر 3', 'Misfire, cylinder 3', 2, 'افحص بخاخ السلندر 3 والضغط فيه. إذا كانت لمبة المحرك تومض فأوقف المركبة بأمان، فقد يتلف المحفّز', 'Check the cylinder 3 injector and compression. If the engine lamp is flashing, stop safely: the catalyst can be damaged'],
+  P0304: ['احتراق غير منتظم في السلندر 4', 'Misfire, cylinder 4', 2, 'افحص بخاخ السلندر 4 والضغط فيه. إذا كانت لمبة المحرك تومض فأوقف المركبة بأمان، فقد يتلف المحفّز', 'Check the cylinder 4 injector and compression. If the engine lamp is flashing, stop safely: the catalyst can be damaged'],
+  P0305: ['احتراق غير منتظم في السلندر 5', 'Misfire, cylinder 5', 2, 'افحص بخاخ السلندر 5 والضغط فيه. إذا كانت لمبة المحرك تومض فأوقف المركبة بأمان، فقد يتلف المحفّز', 'Check the cylinder 5 injector and compression. If the engine lamp is flashing, stop safely: the catalyst can be damaged'],
+  P0306: ['احتراق غير منتظم في السلندر 6', 'Misfire, cylinder 6', 2, 'افحص بخاخ السلندر 6 والضغط فيه. إذا كانت لمبة المحرك تومض فأوقف المركبة بأمان، فقد يتلف المحفّز', 'Check the cylinder 6 injector and compression. If the engine lamp is flashing, stop safely: the catalyst can be damaged'],
+  P0335: ['خلل في دائرة حساس عمود الكرنك', 'Crankshaft position sensor circuit fault', 3, 'أوقف المركبة بأمان، فقد يتوقف المحرك أثناء السير ولا يدور بعدها، ثم افحص الحساس وتوصيلته', 'Stop safely: the engine may stall while driving and not restart. Then check the sensor and its wiring'],
   P0340: ['خلل في دائرة حساس عمود الكامات', 'Camshaft position sensor circuit fault', 2, 'افحص الحساس وتوصيلته', 'Check the sensor and its connector'],
-  P0016: ['عدم توافق توقيت الكرنك والكامات', 'Crankshaft and camshaft timing mismatch', 2, 'افحص سير أو جنزير التوقيت والحساسين', 'Check the timing belt or chain and both sensors'],
+  P0016: ['عدم توافق توقيت الكرنك والكامات', 'Crankshaft and camshaft timing mismatch', 3, 'أوقف المركبة بأمان، فالاستمرار قد يتلف المحرك، ثم افحص سير أو جنزير التوقيت والحساسين', 'Stop safely: driving on can damage the engine. Then check the timing belt or chain and both sensors'],
   P0380: ['خلل في دائرة شمعات التسخين', 'Glow plug circuit fault', 1, 'افحص شمعات التسخين ومرحّلها', 'Check the glow plugs and their relay'],
   P0401: ['تدفق غازات إعادة التدوير (EGR) قليل', 'EGR flow insufficient', 1, 'افحص صمام EGR ونظفه من الكربون', 'Check and clean the EGR valve'],
   P0402: ['تدفق غازات إعادة التدوير (EGR) زائد', 'EGR flow excessive', 1, 'افحص صمام EGR من الالتصاق مفتوحًا', 'Check the EGR valve for sticking open'],
@@ -45,7 +46,7 @@ export const DTC = {
   P0500: ['خلل في حساس سرعة المركبة', 'Vehicle speed sensor fault', 2, 'افحص الحساس وتوصيلته', 'Check the sensor and its connector'],
   P0506: ['سرعة الدوران في الوضع الخامل أقل من المتوقع', 'Idle speed lower than expected', 1, 'افحص نظام التحكم بالخمول وتسريب الهواء', 'Check the idle control and for air leaks'],
   P0507: ['سرعة الدوران في الوضع الخامل أعلى من المتوقع', 'Idle speed higher than expected', 1, 'افحص نظام التحكم بالخمول وتسريب الهواء', 'Check the idle control and for air leaks'],
-  P0520: ['خلل في دائرة حساس ضغط الزيت', 'Oil pressure sensor circuit fault', 2, 'افحص مستوى الزيت والحساس، فمؤشر الضغط قد لا يكون دقيقًا', 'Check the oil level and the sensor; the gauge may be wrong'],
+  P0520: ['خلل في دائرة حساس ضغط الزيت', 'Oil pressure sensor circuit fault', 3, 'أوقف المركبة بأمان وأطفئ المحرك، فالحساس العاطل قد يخفي ضغط زيت منخفضًا فعلًا، ثم افحص مستوى الزيت والحساس', 'Stop safely and switch off: a failed sensor can hide truly low oil pressure. Then check the oil level and the sensor'],
   P0524: ['ضغط زيت المحرك منخفض جدًا', 'Engine oil pressure too low', 3, 'أوقف المركبة بأمان وأطفئ المحرك فورًا، ثم افحص مستوى الزيت', 'Stop safely and switch off now, then check the oil level'],
   P0562: ['جهد كهرباء المركبة منخفض', 'System voltage low', 2, 'افحص البطارية والدينامو وأطراف التوصيل', 'Check the battery, the alternator and the terminals'],
   P0563: ['جهد كهرباء المركبة مرتفع', 'System voltage high', 2, 'افحص منظم الجهد في الدينامو', 'Check the alternator voltage regulator'],
@@ -53,7 +54,7 @@ export const DTC = {
   P0715: ['خلل في حساس سرعة دخول ناقل الحركة', 'Transmission input speed sensor fault', 2, 'افحص الحساس وتوصيلته', 'Check the sensor and its connector'],
   P0740: ['خلل في دائرة قابض محوّل العزم', 'Torque converter clutch circuit fault', 2, 'افحص دائرة القابض وزيت ناقل الحركة', 'Check the clutch circuit and transmission fluid'],
   P2002: ['كفاءة فلتر جسيمات الديزل (DPF) أقل من الحد', 'Diesel particulate filter efficiency below threshold', 2, 'افحص فلتر الجسيمات وحساس فرق الضغط', 'Check the particulate filter and its pressure sensor'],
-  P2463: ['تراكم السخام في فلتر جسيمات الديزل (DPF)', 'Diesel particulate filter soot build-up', 2, 'نفّذ تجديد الفلتر حسب دليل الشركة المصنعة', 'Run a filter regeneration as the maker’s manual says'],
+  P2463: ['تراكم السخام في فلتر جسيمات الديزل (DPF)', 'Diesel particulate filter soot build-up', 2, 'ابحث أولًا عن سبب التراكم (رحلات قصيرة، حساس فرق الضغط، البخاخات)، ثم نفّذ التجديد حسب دليل الشركة المصنعة', 'First find why soot builds up (short trips, the pressure sensor, the injectors), then run a regeneration as the maker’s manual says'],
   P20EE: ['كفاءة نظام تقليل الانبعاثات (SCR) أقل من الحد', 'SCR NOx catalyst efficiency below threshold', 2, 'افحص مستوى وجودة سائل AdBlue', 'Check the AdBlue level and quality']
 };
 

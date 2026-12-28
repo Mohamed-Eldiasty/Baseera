@@ -1,27 +1,38 @@
 // Drivers: the company's driver list and each driver's behaviour over a period (item 3 of the comparison workbook).
 //   GET  ?from=ISO&to=ISO                 -> drivers with trips, distance, hours, overspeed and harsh events and a score,
 //                                            time with no driver, and the saved driver list
-//   POST {op:'save', driver:{id?, name, key, notes?, active?}}  -> add or change a driver [company admin, fleet manager]
-// A driver is a name and the key the vehicle reads (iButton / RFID, Traccar's driverUniqueId). Nothing else is kept:
-// no ID number, no birth date, no phone. Drivers are stored per company in business_records (collection 'drivers',
+//   POST {op:'save', driver:{id?, name, key, from?, to?, notes?, active?}}  -> add or change a driver [company admin, dispatcher]
+// A driver is a name and the key the vehicle reads (iButton / RFID, Traccar's driverUniqueId), with the days the card is
+// theirs (review finding 104). Nothing else is kept: no ID number, no birth date, no phone.
+// Who sees drivers' names and scores: the platform admin, the company admin and the dispatcher (DEFAULT until Mohamed
+// decides, review finding 104). Other company roles get 403. Drivers are stored per company in business_records (collection 'drivers',
 // db/migrations/010_drivers.sql); a company only ever reads and changes its own. Rules for the score: api/_drivers.js.
 import { randomBytes } from 'node:crypto';
 import { base, readBody } from './_lib.js';
 import { storeReady, transaction } from './_store.js';
 import { Bad, fail, traccarRead } from './_auth.js';
 import { blockedBy, roleOf } from './_roles.js';
-import { driverReport, keyOf } from './_drivers.js';
+import { driverReport, holds, keyOf, sendsFrom, spansMeet } from './_drivers.js';
 
-const MAX_DAYS = 31, BATCH = 100, MAX_EVENTS = 20000, MAX_DRIVERS = 5000;
-const EDITORS = ['tenant_admin', 'fleet_manager'];
+const MAX_DAYS = 31, BATCH = 100, MAX_EVENTS = 20000, MAX_DRIVERS = 5000, SENDS_DAYS = 180;
+// Default until Mohamed decides who sees drivers' names and scores (review finding 104): company admin and dispatcher.
+export const SEES = ['super_admin', 'legacy', 'tenant_admin', 'dispatcher'];
+const EDITORS = ['tenant_admin', 'dispatcher'];
 const str = (v, n) => String(v ?? '').trim().slice(0, n);
+const today = () => new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
+const dayOk = v => /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v));
 
-// Only these fields are kept, whatever else is sent.
-function cleanDriver(d) {
+// Only these fields are kept, whatever else is sent. A new card starts today unless a start day is given.
+function cleanDriver(d, prev) {
   const name = str(d?.name, 120), key = keyOf(d?.key);
   if (!name) throw new Bad('اكتب اسم السائق');
   if (!key) throw new Bad('رقم بطاقة السائق غير صالح (حروف إنجليزية وأرقام فقط، حتى 40)');
-  return { name, key, notes: str(d?.notes, 300), active: d?.active !== false };
+  const from = d?.from == null || d.from === '' ? prev ? prev.from ?? null : today() : str(d.from, 10);
+  const to = d?.to == null || d.to === '' ? null : str(d.to, 10);
+  if (from != null && !dayOk(from)) throw new Bad('تاريخ بداية البطاقة غير صالح');
+  if (to != null && !dayOk(to)) throw new Bad('تاريخ نهاية البطاقة غير صالح');
+  if (from != null && to != null && to < from) throw new Bad('تاريخ نهاية البطاقة قبل بدايتها');
+  return { name, key, from, to, notes: str(d?.notes, 300), active: d?.active !== false };
 }
 
 async function who(req) {
@@ -42,14 +53,17 @@ async function save(req, res, { me, role, own }) {
   if (!EDITORS.includes(role)) throw new Bad(role === 'viewer' ? 'حسابك للمشاهدة فقط' : 'صلاحيتك لا تسمح بهذا التعديل', 403);
   const b = await readBody(req);
   if (b?.op !== 'save') throw new Bad('unknown op');
-  const d = cleanDriver(b.driver);
   const id = b.driver?.id == null ? 'DRV-' + randomBytes(9).toString('hex') : str(b.driver.id, 40);
   if (!/^DRV-[0-9a-f]{18}$/.test(id)) throw new Bad('invalid id');
   const out = await transaction(me.id, async t => {
+    // finding 104: two saves at once for the same company read the list one after the other, so a card is never given twice
+    await t.lock('drivers:' + own);
     const prev = b.driver?.id == null ? null : await t.get('drivers', id);
     if (b.driver?.id != null && (!prev || await t.tenantOf('drivers', id) !== own)) throw new Bad('غير موجود', 404);
+    const d = cleanDriver(b.driver, prev);
     const mine = await t.all('drivers', { tenant: own, owners: [] });
-    if (d.active && mine.some(x => x.id !== id && x.active !== false && x.key === d.key)) throw new Bad('هذه البطاقة مسجلة لسائق آخر في شركتك', 409);
+    if (d.active && mine.some(x => x.id !== id && x.active !== false && x.key === d.key && spansMeet(x, d)))
+      throw new Bad('هذه البطاقة مسجلة لسائق آخر في شركتك في نفس الفترة. ضع تاريخ نهاية لبطاقته أولًا', 409);
     if (!prev && mine.length >= MAX_DRIVERS) throw new Bad('عدد السائقين وصل للحد الأقصى', 409);
     const r = { id, ...d, tenantId: own, createdAt: prev?.createdAt ?? new Date().toISOString(), date: prev?.date ?? new Date().toISOString() };
     await t.set('drivers', id, r, { tenant: own }, prev);
@@ -63,6 +77,7 @@ export default async function handler(req, res) {
   if (!base()) return res.status(503).json({ error: 'TRACCAR_URL is not configured' });
   try {
     const w = await who(req);
+    if (!SEES.includes(w.role)) throw new Bad('أسماء السائقين ودرجاتهم يراها مدير حساب الشركة ومنسق التشغيل فقط', 403);
     if (req.method === 'POST') return await save(req, res, w);
     if (req.method !== 'GET') throw new Bad('Method not allowed', 405);
     const { me, role, own } = w, q = req.query || {};
@@ -79,13 +94,14 @@ export default async function handler(req, res) {
       catch (e) { if (e.code === 401) throw e; partial = true; }
     }
 
-    let events = [], eventsStored = false, list = [], companyOf = () => own, truncated = false;
+    let events = [], sends = new Map(), list = [], companyOf = () => own, truncated = false;
     if (!storeReady()) notes.push('store not configured: no driver names and no scores');
     else if (ids.length) await transaction(me.id, async t => {
       // A company counts only its own events and those of no company, never a vehicle's earlier company (as /api/vehicles)
       const scope = me.administrator ? {} : { within: own };
       const span = { ...period, devices: ids, ...scope };
-      eventsStored = (await t.events({ ...span, limit: 1 })).length > 0;
+      // finding 103: which vehicles have ever sent overspeed and harsh events (in the days events are kept)
+      sends = sendsFrom(await t.eventKinds({ from: new Date(to - SENDS_DAYS * 86400000).toISOString(), to: period.to, devices: ids, ...scope }));
       for (const type of ['deviceOverspeed', 'alarm']) {
         const got = await t.events({ ...span, type, limit: MAX_EVENTS });
         if (got.length === MAX_EVENTS) truncated = true;
@@ -98,11 +114,13 @@ export default async function handler(req, res) {
         companyOf = d => reg.get(d) ?? null;
       }
     });
-    if (!eventsStored && trips.length) notes.push('no events stored for these vehicles in this period: no scores');
     const byKey = new Map();
-    for (const d of list) { const k = (d.tenantId ?? '-') + '|' + d.key; if (!byKey.has(k) || d.active !== false) byKey.set(k, d); }
-    const report = driverReport({ trips, events, eventsStored, companyOf, driverOf: (c, k) => byKey.get((c ?? '-') + '|' + k) ?? null });
+    for (const d of list) { const k = (d.tenantId ?? '-') + '|' + d.key; (byKey.get(k) ?? byKey.set(k, []).get(k)).push(d); }
+    // The driver whose card span holds the trip's start; an active card first
+    const driverOf = (c, k, at) => { const all = (byKey.get((c ?? '-') + '|' + k) || []).filter(d => holds(d, at));
+      return all.find(d => d.active !== false) ?? all[0] ?? null; };
+    const report = driverReport({ trips, events, sends, companyOf, driverOf });
     return res.status(200).json({ period, partial, truncated, notes, canEdit: !me.administrator && own != null && EDITORS.includes(role), ...report,
-      list: list.map(({ id, name, key, notes: n, active, tenantId }) => ({ id, name, key, notes: n, active: active !== false, ...(me.administrator && { tenantId }) })) });
+      list: list.map(({ id, name, key, from: f, to: u, notes: n, active, tenantId }) => ({ id, name, key, from: f ?? null, to: u ?? null, notes: n, active: active !== false, ...(me.administrator && { tenantId }) })) });
   } catch (e) { return fail(res, e, 'drivers'); }
 }

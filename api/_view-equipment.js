@@ -79,7 +79,7 @@ export default async function handler(req, res) {
     const rows = devices.map(d => {
       const type = typeOf(d), target = targetsOf(d.id)[type] ?? null;
       if (failed.has(d.id)) return { deviceId: d.id, name: d.name, type, target, split: null, use: null };
-      const split = splitDay(byDevice.get(d.id), start);
+      const split = splitDay(byDevice.get(d.id), start, d.model);
       return { deviceId: d.id, name: d.name, type, target, split, use: useOf(split, target) };
     });
     return res.status(200).json({ day, from: new Date(start).toISOString(), to, rows, partial: failed.size > 0, truncated: all.length > devices.length,

@@ -9,16 +9,17 @@ import { startTraccar, startBaseera, freshDatabase } from './helpers.mjs';
 
 const DAY = '2026-12-27T21:00:00.000Z'; // 28 Dec in Riyadh
 const at = (min, ignition, motion, speed = 0) => ({ fixTime: new Date(Date.parse(DAY) + min * 60000).toISOString(), speed, attributes: { ignition, ...(motion === undefined ? {} : { motion }) } });
-const sum = x => Math.round((x.moving + x.idle + x.off + x.unknown) * 100) / 100;
+const sum = x => Math.round((x.moving + x.idle + x.standing + x.off + x.unknown) * 100) / 100;
 
 test('a day with no positions is 24 hours unknown', () => {
-  assert.deepEqual(splitDay([], DAY), { moving: 0, idle: 0, off: 0, unknown: 24 });
+  assert.deepEqual(splitDay([], DAY), { moving: 0, idle: 0, standing: 0, off: 0, unknown: 24 });
 });
 
 test('the state between two positions is the earlier one, and the day starts from the position before it', () => {
   const x = splitDay([at(-30, false, false), at(60, true, true), at(70, true, true), at(80, true, false), at(90, false, false)], DAY);
-  // off 00:00-00:60 is cut at the 90-minute gap from -30 -> 60 minutes; moving 20 min; stopped 10 min; off 90 min after the last
-  assert.deepEqual(x, { moving: 0.33, idle: 0.17, off: 2.5, unknown: 21 });
+  // off 00:00-00:60 is cut at the 90-minute gap from -30 -> 60 minutes; moving 20 min; ignition on and stopped 10 min, with
+  // no engine speed sent: standing, not idle (finding 102); off 90 min after the last
+  assert.deepEqual(x, { moving: 0.33, idle: 0, standing: 0.17, off: 2.5, unknown: 21 });
   assert.equal(sum(x), 24);
 });
 
@@ -35,7 +36,14 @@ test('a device outage is unknown, never off', () => {
 test('a position that does not say the ignition is unknown; speed decides moving when motion is not sent', () => {
   assert.equal(stateOf({ attributes: {} }), 'unknown');
   assert.equal(stateOf({ speed: 10, attributes: { ignition: true } }), 'moving');
-  assert.equal(stateOf({ speed: 1, attributes: { ignition: true } }), 'idle');
+  // Review finding 102: ignition alone is not proof the engine runs
+  assert.equal(stateOf({ speed: 1, attributes: { ignition: true } }), 'standing');
+  assert.equal(stateOf({ speed: 0, attributes: { ignition: true, rpm: 0 } }), 'standing');
+  assert.equal(stateOf({ speed: 0, attributes: { ignition: true, rpm: 800 } }), 'idle');
+  assert.equal(stateOf({ speed: 0, attributes: { ignition: true, engineLoad: 30 } }), 'idle');
+  assert.equal(stateOf({ speed: 0, attributes: { ignition: true, io85: 900 } }, 'FMC130'), 'idle', 'the model\'s own io for engine speed');
+  assert.equal(stateOf({ speed: 0, attributes: { ignition: true, io85: 0 } }, 'FMC130'), 'standing');
+  assert.equal(stateOf({ speed: 0, attributes: { ignition: false, rpm: 800 } }), 'off');
   const x = splitDay([{ fixTime: DAY, attributes: {} }, { fixTime: at(10).fixTime, attributes: {} }], DAY);
   assert.equal(x.unknown, 24);
 });
@@ -78,7 +86,7 @@ async function suite(t, env) {
     await ok('/api/tenants', { op: 'member', userId: 3, tenantId: coB, role: 'tenant_admin' });
     const ra = (await get(a)).json;
     assert.deepEqual(ra.rows.map(r => r.deviceId), [1]);
-    assert.deepEqual(ra.rows[0].split, { moving: 0.33, idle: 0.17, off: 1.5, unknown: 22 });
+    assert.deepEqual(ra.rows[0].split, { moving: 0.33, idle: 0, standing: 0.17, off: 1.5, unknown: 22 });
     assert.equal(ra.rows[0].use, null, 'no target yet'); assert.equal(ra.canEdit, true);
     assert.deepEqual((await get(b)).json.rows.map(r => r.deviceId), [2]);
     assert.equal((await get(viewer)).json.canEdit, false);
@@ -90,7 +98,7 @@ async function suite(t, env) {
     assert.equal((await save(a, { other: 99 })).status, 400);
     assert.equal((await save(a, { other: 2 })).status, 200);
     const ra = (await get(a)).json;
-    assert.equal(ra.rows[0].target, 2); assert.equal(ra.rows[0].use, 25); assert.deepEqual(ra.targets, { other: 2 });
+    assert.equal(ra.rows[0].target, 2); assert.equal(ra.rows[0].use, 17, '20 min moving of a 2-hour target; ignition on and standing is not use (102)'); assert.deepEqual(ra.targets, { other: 2 });
     assert.equal((await get(b)).json.rows[0].target, null, 'B keeps its own targets');
     assert.equal((await get(admin)).json.rows.length, 2);
   });

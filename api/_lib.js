@@ -18,6 +18,14 @@ export function base() {
   const u = (process.env.TRACCAR_URL || '').replace(/\/+$/, '');
   return u ? u + '/api' : '';
 }
+// Review finding 97. The Basic header of a read-only Traccar account kept in Vercel (the tracking link's and the customer API's),
+// or null when its user or its password is missing. There is no fallback to the administrator account: what is open to people
+// outside the platform must not read with the account that sees and changes everything.
+export function readerAuth(userVar, passVar) {
+  const u = String(process.env[userVar] || '').trim(), p = String(process.env[passVar] || '');
+  return u && p ? 'Basic ' + Buffer.from(u + ':' + p).toString('base64') : null;
+}
+
 export function adminAuth() {
   const u = process.env.TRACCAR_ADMIN_USER, p = process.env.TRACCAR_ADMIN_PASS;
   return u && p ? 'Basic ' + Buffer.from(u + ':' + p).toString('base64') : '';

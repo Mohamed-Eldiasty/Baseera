@@ -88,9 +88,9 @@ test('a read-only user is enough, and one that does not see the vehicle gives a 
   await ok('/api/tenants', { op: 'member', userId: 2, tenantId: co, role: 'tenant_admin' });
   await ok('/api/registry', { op: 'import', rows: [{ imei: '350000000000014' }] }); await ok('/api/registry', { op: 'link' });
   await ok('/api/registry', { op: 'move', deviceId: 1, to: 'assigned', tenantId: co });
-  const made = (await s.call('/api/share', { cookie: a, body: { op: 'create', deviceId: 1, hours: 1 } })).json;
-  const r = await s.call('/api/share', { body: { op: 'view', t: made.token } });
-  assert.equal(r.status, 503, 'b@test is not linked to Truck A1'); assert.match(r.json.error, /لا يرى هذه المركبة/);
+  // finding 98: a link that could never show the vehicle is not made, and the reason is said
+  const made = await s.call('/api/share', { cookie: a, body: { op: 'create', deviceId: 1, hours: 1 } });
+  assert.equal(made.status, 409, 'b@test is not linked to Truck A1'); assert.match(made.json.error, /غير مربوط بهذه المركبة/);
 });
 
 test('the tracking page keeps the key out of URLs the server sees', () => {

@@ -1,10 +1,12 @@
-// Item 3: drivers and their scores. Score = 100 - 5 per overspeed - 3 per harsh event, on the driver's own trips only;
-// no score with too little driving or when no event was stored; time with no driver stays apart; a company only sees
-// and changes its own drivers; no ID number or birth date is ever kept.
+// Item 3: drivers and their scores. Score = 100 - (5 per overspeed + 3 per harsh event) per 100 km, on the driver's own
+// trips only, and only on vehicles whose device sends both kinds of event (review finding 103); no score with too little
+// driving or no such vehicle; time with no driver stays apart; a card belongs to a driver for a span of days (finding 104);
+// a company only sees and changes its own drivers, and only its admin and dispatcher see names and scores (104, default
+// until the owner decides); no ID number or birth date is ever kept.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startTraccar, startBaseera, freshDatabase } from './helpers.mjs';
-import { driverReport, scoreOf, keyOf } from '../api/_drivers.js';
+import { driverReport, scoreOf, keyOf, sendsFrom, holds, spansMeet } from '../api/_drivers.js';
 
 const H = 3600000, T0 = Date.parse('2026-12-20T05:00:00Z');
 const at = h => new Date(T0 + h * H).toISOString();
@@ -12,17 +14,48 @@ const trip = (deviceId, fromH, toH, km, key) => ({ deviceId, startTime: at(fromH
 const ev = (deviceId, h, type, alarm) => ({ deviceId, time: at(h), type, data: alarm ? { alarm } : {} });
 
 test('the score counts only the driver\'s own trips, and says why when there is none', () => {
-  const r = driverReport({ eventsStored: true, trips: [trip(1, 0, 2, 120, 'aa01'), trip(1, 3, 4, 60, null), trip(2, 0, 0.5, 5, 'BB02')],
+  const both = { overspeed: true, harsh: true };
+  const r = driverReport({ sends: new Map([[1, both], [2, both]]), trips: [trip(1, 0, 2, 120, 'aa01'), trip(1, 3, 4, 60, null), trip(2, 0, 0.5, 5, 'BB02')],
     events: [ev(1, 1, 'deviceOverspeed'), ev(1, 1.5, 'alarm', 'hardBraking'), ev(1, 1.6, 'alarm', 'powerCut'), ev(1, 3.5, 'deviceOverspeed'), ev(1, 2.5, 'alarm', 'hardCornering')],
     driverOf: (c, k) => k === 'AA01' ? { id: 'DRV-x', name: 'Ali' } : null });
   const ali = r.drivers.find(d => d.key === 'AA01'), b = r.drivers.find(d => d.key === 'BB02');
-  assert.deepEqual([ali.name, ali.trips, ali.km, ali.hours, ali.overspeed, ali.harsh, ali.score], ['Ali', 1, 120, 2, 1, 1, 92]);
+  // (5 + 3) points on 120 km = 6.67 per 100 km
+  assert.deepEqual([ali.name, ali.trips, ali.km, ali.hours, ali.overspeed, ali.harsh, ali.score], ['Ali', 1, 120, 2, 1, 1, 93]);
   assert.deepEqual([b.name, b.score, b.noScore], [null, null, 'too_little'], 'half an hour and 5 km is too little to judge');
   assert.deepEqual(r.noDriver, { trips: 1, km: 60, hours: 1, overspeed: 1, harsh: 0 }, 'a trip with no key is never given to anyone');
   assert.deepEqual(r.outsideTrips, { overspeed: 0, harsh: 1 }, 'an event between trips counts for nobody');
-  const none = driverReport({ eventsStored: false, trips: [trip(1, 0, 5, 300, 'AA01')], events: [] });
-  assert.deepEqual([none.drivers[0].score, none.drivers[0].noScore], [null, 'no_events'], 'no stored events is not a perfect driver');
-  assert.equal(scoreOf({ hours: 10, km: 900, overspeed: 30, harsh: 0 }, true).score, 0, 'never below 0');
+  assert.deepEqual(r.noData, []);
+  assert.equal(scoreOf({ hours: 10, km: 900, overspeed: 300, harsh: 0, trips: 3 }).score, 0, 'never below 0');
+});
+
+test('finding 103: a vehicle whose device never sent overspeed and harsh events gives no score, not 100', () => {
+  const none = driverReport({ trips: [trip(1, 0, 5, 300, 'AA01')], events: [] });
+  assert.deepEqual([none.drivers[0].score, none.drivers[0].noScore, none.drivers[0].unscoredTrips], [null, 'no_data', 1]);
+  assert.deepEqual(none.noData, [1]);
+  // a device that sends overspeed but never a harsh event is not scored either
+  const half = driverReport({ sends: sendsFrom([{ deviceId: 1, type: 'deviceOverspeed' }]), trips: [trip(1, 0, 5, 300, 'AA01')], events: [] });
+  assert.equal(half.drivers[0].noScore, 'no_data');
+  // a driver on two vehicles is scored on the one that sends both, and the other is counted apart
+  const two = driverReport({ sends: sendsFrom([{ deviceId: 1, type: 'deviceOverspeed' }, { deviceId: 1, type: 'alarm', alarm: 'hardBraking' }, { deviceId: 2, type: 'alarm', alarm: 'powerCut' }]),
+    trips: [trip(1, 0, 2, 100, 'AA01'), trip(2, 3, 9, 500, 'AA01')], events: [ev(1, 1, 'deviceOverspeed')] });
+  assert.deepEqual([two.drivers[0].score, two.drivers[0].scoredKm, two.drivers[0].unscoredTrips, two.drivers[0].km], [95, 100, 1, 600]);
+  assert.deepEqual(two.noData, [2]);
+  // the same events on a longer drive weigh less: per 100 km
+  assert.equal(scoreOf({ hours: 2, km: 100, overspeed: 2, harsh: 0, trips: 1 }).score, 90);
+  assert.equal(scoreOf({ hours: 20, km: 1000, overspeed: 2, harsh: 0, trips: 9 }).score, 99);
+});
+
+test('finding 104: a card belongs to a driver for a span of days, and a trip goes to the card holder on its day', () => {
+  const old = { from: '2026-12-01', to: '2026-12-15' }, now = { from: '2026-12-16', to: null }, open = { from: null, to: null };
+  assert.equal(holds(old, Date.parse('2026-12-15T20:59:00Z')), true, 'the last day counts to its end in Riyadh');
+  assert.equal(holds(old, Date.parse('2026-12-15T21:00:00Z')), false);
+  assert.equal(holds(now, Date.parse('2026-12-15T21:00:00Z')), true);
+  assert.equal(holds(open, 0), true, 'a card saved before spans holds from the beginning');
+  assert.equal(spansMeet(old, now), false); assert.equal(spansMeet(old, { from: '2026-12-15' }), true); assert.equal(spansMeet(open, now), true);
+  const cards = [{ id: 'DRV-old', name: 'Old', ...old }, { id: 'DRV-new', name: 'New', ...now }];
+  const r = driverReport({ trips: [trip(1, -24 * 10, -24 * 10 + 2, 50, 'K1'), trip(1, 0, 2, 60, 'K1')], events: [],
+    driverOf: (c, k, at) => cards.find(d => holds(d, at)) ?? null });
+  assert.deepEqual(r.drivers.map(d => d.name).sort(), ['New', 'Old'], 'the same card, two drivers, each on their own days');
 });
 
 test('a driver key is a short code; zeros, spaces and long text are not keys', () => {
@@ -31,7 +64,7 @@ test('a driver key is a short code; zeros, spaces and long text are not keys', (
 });
 
 test('the same key in two companies names two different drivers', () => {
-  const r = driverReport({ eventsStored: true, trips: [trip(1, 0, 2, 100, 'K1'), trip(2, 0, 2, 100, 'K1')], events: [],
+  const r = driverReport({ trips: [trip(1, 0, 2, 100, 'K1'), trip(2, 0, 2, 100, 'K1')], events: [],
     companyOf: d => d === 1 ? 7 : 8, driverOf: (c, k) => ({ id: 'DRV-' + c, name: c === 7 ? 'A' : 'B' }) });
   assert.deepEqual(r.drivers.map(d => d.name).sort(), ['A', 'B']);
 });
@@ -45,32 +78,47 @@ async function suite(t, env) {
   const span = `?from=${at(-24)}&to=${at(24)}`;
   let ali;
 
-  await t.test('only the company admin or fleet manager adds a driver, and only the name and the key are kept', async () => {
+  await t.test('only the company admin or dispatcher adds a driver, and only the name, the key and the card days are kept', async () => {
     const coA = (await json(admin, '/api/tenants', { op: 'save', tenant: { name: 'Co A' } })).id;
     const coB = (await json(admin, '/api/tenants', { op: 'save', tenant: { name: 'Co B' } })).id;
     for (const [userId, tenantId, role] of [[2, coA, 'tenant_admin'], [4, coA, 'viewer'], [5, coA, 'dispatcher'], [3, coB, 'tenant_admin']])
       await json(admin, '/api/tenants', { op: 'member', userId, tenantId, role });
-    const r = await save(a, { name: 'Ali Hassan', key: '01a2b3c4d5e6f708', nationalId: '1012345678', birthDate: '1990-01-01', phone: '0550000000' });
+    const r = await save(a, { name: 'Ali Hassan', key: '01a2b3c4d5e6f708', from: '2026-12-01', nationalId: '1012345678', birthDate: '1990-01-01', phone: '0550000000' });
     assert.equal(r.status, 200, JSON.stringify(r.json)); ali = r.json.driver;
-    assert.deepEqual(Object.keys(ali).sort(), ['active', 'createdAt', 'date', 'id', 'key', 'name', 'notes', 'tenantId']);
+    assert.deepEqual(Object.keys(ali).sort(), ['active', 'createdAt', 'date', 'from', 'id', 'key', 'name', 'notes', 'tenantId', 'to']);
     assert.equal(ali.key, '01A2B3C4D5E6F708');
-    assert.equal((await save(disp, { name: 'X', key: 'AB12' })).status, 403);
+    const n = (await save(a, { name: 'No start day', key: 'CD34' })).json.driver;
+    assert.equal(n.from, new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10), 'a new card starts today in Riyadh');
+    assert.equal((await save(a, { name: 'Bad', key: 'CD35', from: '2026-12-10', to: '2026-12-01' })).status, 400);
+    assert.equal((await save(disp, { name: 'By dispatcher', key: 'AB12', from: '2026-12-01' })).status, 200, 'the dispatcher keeps the list');
     assert.equal((await save(viewer, { name: 'X', key: 'AB12' })).status, 403);
     assert.equal((await save(admin, { name: 'X', key: 'AB12' })).status, 403, 'drivers belong to a company');
-    assert.equal((await save(a, { name: 'Second', key: '01A2B3C4D5E6F708' })).status, 409, 'one active driver per key in a company');
-    assert.equal((await save(b, { name: 'Other company', key: '01A2B3C4D5E6F708' })).status, 200, 'another company may use the same key');
+    assert.equal((await save(a, { name: 'Second', key: '01A2B3C4D5E6F708' })).status, 409, 'one driver per card on the same days');
+    assert.equal((await save(a, { name: 'Before Ali', key: '01A2B3C4D5E6F708', from: '2026-11-01', to: '2026-11-30' })).status, 200, 'the card had another holder before');
+    assert.equal((await save(b, { name: 'Other company', key: '01A2B3C4D5E6F708', from: '2026-12-01' })).status, 200, 'another company may use the same key');
+    // two saves at once for the same card: the lock lets one through
+    const race = await Promise.all([save(a, { name: 'R1', key: 'RACE1' }), save(a, { name: 'R2', key: 'RACE1' })]);
+    assert.deepEqual(race.map(x => x.status).sort(), [200, 409]);
     assert.equal((await save(b, { id: ali.id, name: 'Taken', key: 'FF01' })).status, 404, 'B cannot change A\'s driver');
     assert.equal((await save(a, { name: 'No key', key: '0000' })).status, 400);
+  });
+
+  await t.test('a viewer or fleet manager does not see drivers\' names or scores (default until the owner decides)', async () => {
+    const r = await s.call('/api/drivers' + span, { cookie: viewer });
+    assert.equal(r.status, 403); assert.ok(!JSON.stringify(r.json).includes('Ali'));
+    assert.equal((await json(disp, '/api/drivers' + span)).canEdit, true);
   });
 
   await t.test('with trips but no stored events there is no score, and time with no driver is shown apart', async () => {
     traccar.trips = [trip(1, 0, 2, 120, '01A2B3C4D5E6F708'), trip(1, 3, 4, 40, null), trip(2, 0, 3, 150, '01A2B3C4D5E6F708')];
     const r = await json(a, '/api/drivers' + span);
     assert.equal(r.drivers.length, 1, 'only A\'s vehicle');
-    assert.deepEqual([r.drivers[0].name, r.drivers[0].score, r.drivers[0].noScore], ['Ali Hassan', null, 'no_events']);
+    assert.deepEqual([r.drivers[0].name, r.drivers[0].score, r.drivers[0].noScore], ['Ali Hassan', null, 'no_data']);
+    assert.deepEqual(r.noData, [1]);
     assert.deepEqual([r.noDriver.trips, r.noDriver.km], [1, 40]);
     assert.equal(r.canEdit, true);
-    assert.deepEqual(r.list.map(d => d.name), ['Ali Hassan'], 'A\'s list only');
+    assert.ok(r.list.some(d => d.name === 'Ali Hassan' && d.from === '2026-12-01' && d.to === null), 'A\'s list, with the card days');
+    assert.ok(!r.list.some(d => d.name === 'Other company'));
   });
 
   await t.test('stored events give the score on the trip they happened in', async () => {
@@ -79,15 +127,16 @@ async function suite(t, env) {
     for (const [id, h, type, alarm] of [[1, 0.5, 'deviceOverspeed'], [2, 1, 'alarm', 'hardBraking'], [3, 1.2, 'alarm', 'hardAcceleration'], [4, 3.5, 'deviceOverspeed'], [5, 2.5, 'ignitionOff']])
       assert.equal((await hook(id, h, type, alarm)).status, 200);
     const r = await json(a, '/api/drivers' + span), d = r.drivers[0];
-    assert.deepEqual([d.overspeed, d.harsh, d.score], [1, 2, 89]);
+    // (5 + 3 + 3) points on 120 km = 9.17 per 100 km
+    assert.deepEqual([d.overspeed, d.harsh, d.score], [1, 2, 91]);
     assert.equal(r.noDriver.overspeed, 1, 'the overspeed with no driver stays with no driver');
-    const v = await json(viewer, '/api/drivers' + span);
-    assert.equal(v.canEdit, false); assert.equal(v.drivers[0].score, 89);
+    assert.deepEqual(r.noData, []);
   });
 
   await t.test('company B never sees A\'s drivers, names or events', async () => {
     const r = await json(b, '/api/drivers' + span);
     assert.deepEqual(r.list.map(d => d.name), ['Other company']);
+    assert.deepEqual(r.noData, [2], 'B\'s device sent no events');
     assert.equal(r.drivers.length, 1); assert.equal(r.drivers[0].name, 'Other company');
     assert.deepEqual([r.drivers[0].overspeed, r.drivers[0].harsh], [0, 0]);
     assert.ok(!JSON.stringify(r).includes('Ali'));

@@ -26,8 +26,25 @@ export const ALARMS = {
   tampering: ['عبث بالجهاز', 'Tampering'],
   removing: ['نزع الجهاز', 'Device removed'],
   gpsAntennaCut: ['فصل هوائي GPS', 'GPS antenna cut'],
-  jamming: ['تشويش', 'Jamming']
+  jamming: ['تشويش', 'Jamming'],
+  // The rest of Traccar's Position.ALARM_* codes (review finding 111)
+  lowspeed: ['سرعة منخفضة', 'Low speed'],
+  fallDown: ['سقوط', 'Fall'],
+  powerOn: ['تشغيل الجهاز', 'Device on'],
+  lock: ['قفل', 'Locked'],
+  unlock: ['فتح القفل', 'Unlocked'],
+  geofence: ['منطقة', 'Geofence'],
+  geofenceEnter: ['دخول منطقة', 'Geofence entered'],
+  geofenceExit: ['خروج من منطقة', 'Geofence exited'],
+  laneChange: ['تغيير المسار', 'Lane change'],
+  parking: ['ركن', 'Parking'],
+  bonnet: ['فتح غطاء المحرك', 'Bonnet opened'],
+  footBrake: ['فرامل القدم', 'Foot brake'],
+  fuelLeak: ['تسرب الوقود', 'Fuel leak']
 };
+
+// Codes that tell of a normal event, not a problem: shown without the red of an alarm (finding 111).
+export const ALARM_INFO = ['powerRestored',  'powerOn',  'geofenceEnter',  'geofenceExit',  'lock',  'unlock',  'parking',  'geofence'];
 
 // "sos,powerCut" -> "استغاثة، فصل الكهرباء"; an unknown code keeps its own text (cut to 40 characters).
 export function alarmName(code, lang = 'ar') {

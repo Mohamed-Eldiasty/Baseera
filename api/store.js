@@ -254,6 +254,8 @@ async function put(changes, { me, admin, mine, co, role, deviceOf }) {
         if (c === 'workOrders') { // a work order keeps the fault it was opened for, and one fault gets one open work order
           if (prev?.fault) r = { ...r, fault: prev.fault }; else if (prev) { const { fault, ...rest } = r; r = rest; }
           if (r.fault && r.status !== 'closed') {
+            // finding 100: two saves at once for the same vehicle and code look for an open one one after the other
+            await t.lock('wo-fault:' + r.deviceId + ':' + String(r.fault).toUpperCase());
             const open = (await t.all('workOrders', { devices: [r.deviceId], within: fleetTenant }))
               .find(w => w.id !== r.id && w.deviceId === r.deviceId && w.fault === r.fault && w.status !== 'closed');
             if (open) throw new Bad('يوجد أمر عمل مفتوح لهذا العطل: ' + open.id, 409);

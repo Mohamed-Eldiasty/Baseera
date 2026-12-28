@@ -31,7 +31,7 @@ test('solution cards that are a demo or missing carry a Preview or Coming soon t
   const SOL = arrayFrom(index, 'SOL');
   const byEn = en => SOL.find(s => s.en === en);
   const want = {
-    'Vehicle Cameras': 's', 'Integrations & API': 's', 'Security & Immobilization': 's',
+    'Vehicle Cameras': 's', 'Integrations & API': 'p', 'Security & Immobilization': 's',
     'Trips & Dispatch (JMS)': 'p', 'Tonnage Utilization': 'p', 'Cold Chain': 'p', 'Compliance & Wasl': 'p',
     'Smart Insights': 'p', 'Total Cost of Ownership': 'p', 'Driver App': 'p', 'Rental Management': 'p',
     'Billing & Subscriptions': 'p', 'Preventive Maintenance': 'p', 'Digital Inspections': 'p', 'Sensors': 'p',
@@ -59,7 +59,8 @@ test('the Why-us table lists each capability with its status today and makes no 
 test('FAQ and assistant answer the ERP question with "not yet", and engine data depends on the device', () => {
   const FAQ = arrayFrom(index, 'FAQ');
   const erp = FAQ.find(q => /ERP/.test(q[1]));
-  assert.match(erp[2], /^ليس بعد/); assert.match(erp[3], /^Not yet/);
+  // a read-only API is in preview since #64 (finding 105): partly, never "yes"
+  assert.match(erp[2], /^جزئيًا/); assert.match(erp[3], /^Partly/); assert.doesNotMatch(erp[2], /^نعم/);
   const engine = FAQ.find(q => /engine data/.test(q[1]));
   assert.doesNotMatch(engine[2], /^نعم/); assert.match(engine[3], /the engine data the device sends/);
   assert.match(bot, /ليس متاحًا بعد، وهو ضمن خطتنا/);

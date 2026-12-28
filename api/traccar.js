@@ -37,6 +37,10 @@ async function whoIs(B, req) {
   catch { return null; }
 }
 
+// Traccar's permission fields (Permission.java: the owner and the owned object of a link)
+const LINK_FIELDS = ['userId', 'deviceId', 'groupId', 'geofenceId', 'notificationId', 'calendarId', 'attributeId', 'driverId',
+  'managedUserId', 'commandId', 'maintenanceId', 'orderId', 'reportId'];
+
 export default async function handler(req, res) {
   const B = base();
   if (!B) return res.status(503).json({ error: 'TRACCAR_URL is not configured on Vercel' });
@@ -84,6 +88,14 @@ export default async function handler(req, res) {
         && (!link || list.every(x => x && typeof x === 'object' && !('userId' in x) && !('managedUserId' in x)));
       if (!allowed) return res.status(403).json({ error: 'غير مصرّح — تواصل مع إدارة بصيرة' });
     }
+  }
+  // Review finding 96: Traccar (6.13 on) takes a link's field names in any case, so "UserId" would pass the guards below.
+  // A link may carry only Traccar's own field names, exactly as spelt.
+  if ((p === '/permissions' || p.startsWith('/permissions/')) && req.method !== 'GET') {
+    const body = typeof req.body === 'string' ? parse(req.body) : req.body;
+    const list = Array.isArray(body) ? body : [body];
+    if (list.some(x => x && typeof x === 'object' && Object.keys(x).some(k => !LINK_FIELDS.includes(k))))
+      return res.status(400).json({ error: 'حقل غير معروف في طلب الربط' });
   }
   // Review finding 74: staff may not link a device that the registry gives to a company to someone outside that company.
   // The registry move archives the old record and starts a new one; a plain link would show the new customer the old trips.

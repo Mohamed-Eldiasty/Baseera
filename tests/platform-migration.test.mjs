@@ -81,7 +81,7 @@ test('the migration map lists every old screen and redirects none before it is m
 test('device health reads only what the device last sent, and the screen is reachable from both platforms', () => {
   const ctx = { Date, T: (a, b) => a, TN: () => 'شاحنة', TYPES: { truck: { ar: 'شاحنة', en: 'Truck' } }, state: {} };
   vm.createContext(ctx);
-  vm.runInContext('function cc(u){return u.s};var' + app.match(/ ALARMS=\{[^\n]*\};\n/)[0] + app.match(/function alarmName\(c\)\{[^\n]*\n/)[0] + app.slice(app.indexOf('function devHealth('), app.indexOf('var dQ=')) + ';this.devHealth=devHealth;this.devCat=devCat;', ctx);
+  vm.runInContext('function cc(u){return u.s};var' + app.match(/ ALARMS=\{[^\n]*\};\n/)[0] + app.match(/var ALARM_INFO=[^\n]*\n/)[0] + app.match(/function alarmName\(c\)\{[^\n]*\n/)[0] + app.slice(app.indexOf('function devHealth('), app.indexOf('var dQ=')) + ';this.devHealth=devHealth;this.devCat=devCat;', ctx);
   const now = Date.now(), H = u => ctx.devHealth(u).map(x => x[1]);
   assert.equal(J(H({ s: 'stopped', last: now, volt: 12.6, sat: 9, live: { attributes: {} } })), J([]), 'a healthy device has no tags');
   assert.equal(J(H({ s: 'nodata', last: 0, volt: null, sat: null, live: { attributes: {} } })), J(['لم يرسل أي بيانات']), 'nothing else is said about a device that never sent');

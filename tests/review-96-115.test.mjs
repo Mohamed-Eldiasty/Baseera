@@ -1,0 +1,180 @@
+// Review of part three (53314dc, PR #65), findings 96 to 115: one lasting test per fix. Findings 102, 103 and 104 are in
+// tests/equipment.test.mjs and tests/drivers.test.mjs; 98 in tests/share.test.mjs.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { startTraccar, startBaseera, freshDatabase } from './helpers.mjs';
+import { signalsFrom, modelReadingsFrom } from '../api/_tracking.js';
+import { engineState } from '../api/_analytics.js';
+import { ALARMS, ALARM_INFO, alarmName } from '../api/_alarms.js';
+import { DTC } from '../api/_dtc.js';
+import { newKey } from '../api/_apikeys.js';
+
+const app = readFileSync(new URL('../app.html', import.meta.url), 'utf8');
+const ADMIN = { TRACCAR_ADMIN_USER: 'admin@test', TRACCAR_ADMIN_PASS: 'pw-test-1' };
+
+async function company(s) {
+  const [admin, a] = await Promise.all([1, 2].map(s.login));
+  const ok = async (path, body) => { const r = await s.call(path, { cookie: admin, body }); assert.equal(r.status, 200, JSON.stringify(r.json)); return r.json; };
+  const co = (await ok('/api/tenants', { op: 'save', tenant: { name: 'Co A' } })).id;
+  await ok('/api/tenants', { op: 'member', userId: 2, tenantId: co, role: 'tenant_admin' });
+  await ok('/api/registry', { op: 'import', rows: [{ imei: '350000000000014' }] }); await ok('/api/registry', { op: 'link' });
+  await ok('/api/registry', { op: 'move', deviceId: 1, to: 'assigned', tenantId: co });
+  return { admin, a, co, ok };
+}
+
+// 97: the tracking link and the customer API never fall back to the Traccar admin account
+for (const [name, env] of [['no reading user at all', {}], ['a reading user with no password', { TRACCAR_SHARE_USER: 'v@test', TRACCAR_API_USER: 'v@test' }]])
+  test('97: ' + name + ' turns links and keys off, never the admin account', async t => {
+    const traccar = await startTraccar();
+    const s = await startBaseera({ TRACCAR_URL: 'http://127.0.0.1:' + traccar.port, ...ADMIN, ...env });
+    t.after(() => { s.stop(); traccar.close(); });
+    const { a } = await company(s);
+    const list = await s.call('/api/share', { cookie: a });
+    assert.equal(list.json.ready, false);
+    const made = await s.call('/api/share', { cookie: a, body: { op: 'create', deviceId: 1, hours: 1 } });
+    assert.equal(made.status, 503); assert.match(made.json.error, /حساب القراءة غير مُعدّ/);
+    assert.equal((await s.call('/api/keys', { cookie: a })).json.ready, false);
+    const key = await s.call('/api/keys', { cookie: a, body: { op: 'create', name: 'ERP', scopes: ['vehicles'], days: 30 } });
+    assert.equal(key.status, 503);
+    const before = traccar.seen.length;
+    assert.equal((await s.call('/api/v1/vehicles', { headers: { Authorization: 'Bearer ' + newKey() } })).status, 503);
+    assert.ok(!traccar.seen.slice(before).some(x => /devices|positions/.test(x)), 'no vehicle is read at all, so never as the admin');
+  });
+
+test('97: the screens hide the new-link and new-key buttons when the server has no reading user', () => {
+  assert.match(app, /ready===false/);
+});
+
+// 99 and 112: a suspended company's link stops; the link shows the time of the place itself
+async function shareSuite(t, env) {
+  const traccar = await startTraccar();
+  const s = await startBaseera({ TRACCAR_URL: 'http://127.0.0.1:' + traccar.port, ...ADMIN, TRACCAR_SHARE_USER: 'v@test', TRACCAR_SHARE_PASS: 'pw-test-4', ...env });
+  t.after(() => { s.stop(); traccar.close(); });
+  const { a, co, ok } = await company(s);
+  const made = (await s.call('/api/share', { cookie: a, body: { op: 'create', deviceId: 1, hours: 24 } })).json;
+  const view = () => s.call('/api/share', { body: { op: 'view', t: made.token } });
+  await t.test('112: the place comes with its own time, apart from the device\'s last contact', async () => {
+    const r = (await view()).json;
+    assert.equal(r.fixTime, '2026-12-23T10:00:00.000Z'); assert.ok(r.lastUpdate && r.lastUpdate !== r.fixTime);
+    const page = readFileSync(new URL('../track.html', import.meta.url), 'utf8');
+    assert.match(page, /وقت هذا المكان/); assert.match(page, /آخر اتصال من الجهاز/);
+  });
+  await t.test('99: the link stops while the company is suspended, and works again after', async () => {
+    await ok('/api/tenants', { op: 'save', tenant: { id: co, name: 'Co A', status: 'suspended' } });
+    assert.equal((await view()).status, 404);
+    await ok('/api/tenants', { op: 'save', tenant: { id: co, name: 'Co A', status: 'active' } });
+    assert.equal((await view()).status, 200);
+  });
+}
+test('99 and 112: JSON file', t => shareSuite(t, {}));
+test('99 and 112: PostgreSQL', { skip: !process.env.TEST_DATABASE_URL && 'TEST_DATABASE_URL not set' }, async t =>
+  shareSuite(t, { DATABASE_URL: await freshDatabase(process.env.TEST_DATABASE_URL, 'baseera_r96_share') }));
+
+// 100: two work orders for the same fault sent at the same moment give one open work order
+async function woSuite(t, env) {
+  const traccar = await startTraccar();
+  const s = await startBaseera({ TRACCAR_URL: 'http://127.0.0.1:' + traccar.port, ...env });
+  t.after(() => { s.stop(); traccar.close(); });
+  const a = await s.login(2);
+  const put = id => s.call('/api/store', { cookie: a, body: { op: 'put', changes: [{ c: 'workOrders', r: { id, type: 'CM', status: 'open', opened: '2026-12-28T08:00:00.000Z', desc: 'x', deviceId: 1, fault: 'P0217' } }] } });
+  const r = await Promise.all(['WO-R1', 'WO-R2', 'WO-R3'].map(put));
+  assert.deepEqual(r.map(x => x.status).sort(), [200, 409, 409]);
+  const open = (await s.call('/api/store', { cookie: a })).json.workOrders.filter(w => w.fault === 'P0217' && w.status === 'open');
+  assert.equal(open.length, 1);
+}
+test('100: JSON file', t => woSuite(t, {}));
+test('100: PostgreSQL', { skip: !process.env.TEST_DATABASE_URL && 'TEST_DATABASE_URL not set' }, async t =>
+  woSuite(t, { DATABASE_URL: await freshDatabase(process.env.TEST_DATABASE_URL, 'baseera_r96_wo') }));
+
+// 101: faults where driving on can wreck the engine are the most urgent, with a stop-safely step
+test('101: fuel pressure, crank sensor, timing and oil pressure faults say stop safely', () => {
+  for (const c of ['P0520', 'P0087', 'P0088', 'P0335', 'P0016']) {
+    assert.equal(DTC[c][2], 3, c); assert.match(DTC[c][3], /أوقف المركبة بأمان/, c); assert.match(DTC[c][4], /Stop safely/i, c);
+  }
+  for (let n = 0; n <= 6; n++) assert.match(DTC['P030' + n][4], /flashing, stop safely/, 'P030' + n);
+  assert.match(DTC.P2463[3], /^ابحث أولًا عن سبب/);
+});
+
+// 106 to 108: FMC650 names, a sensor error is never a temperature, and the overheating alert on an FMC130 with a CAN reader
+test('106: on an FMC650 Traccar\'s FMB names are never read; the model\'s own io is', () => {
+  const a = { faultCount: 62, engineLoad: 20, coolantTemp: 23, rpm: 1507, fuelUsed: 327.75, temp1: 1638407.3, io85: 55, io86: 45000, io88: 1320, io127: 88 };
+  const s = signalsFrom(a, null, {}, 'FMC650');
+  assert.deepEqual([s.engineLoad.value, s.engineLoad.source, s.engineRpm.value, s.fuelUsed.value], [55, 'io85', 1320, 45000]);
+  assert.equal(s.coolantTemp.source, 'io127'); assert.equal(s.coolantTemp.unconfirmed, true);
+  const r = modelReadingsFrom(a, 'FMC650').readings;
+  assert.equal(r.dallasTemp1, undefined, 'Traccar\'s 4-byte temp1 is not read on an FMC650');
+  // FMC650 Dallas is 2 bytes, signed: 65481 is -5.5 °C
+  assert.equal(modelReadingsFrom({ io72: 250, io73: 65481 }, 'FMC650').readings.dallasTemp2.value, -5.5);
+});
+
+test('106: PTO «not available» is not «engaged», and PTO drive says its state', () => {
+  const r = modelReadingsFrom({ io83: 2, io137: 3 }, 'FMC650').readings;
+  assert.equal(r.pto.state, null); assert.equal(r.pto.notAvailable, true);
+  assert.equal(r.ptoDrive.stateName, 'not_available');
+  assert.equal(modelReadingsFrom({ io137: 1 }, 'FMC650').readings.ptoDrive.stateName, 'engaged');
+  assert.equal(modelReadingsFrom({ io83: 1 }, 'FMC650').readings.pto.state, true);
+});
+
+test('107: a temperature or humidity sensor\'s error code is never shown as a reading', () => {
+  // Traccar's own names (already scaled): Dallas 85 / 200 / 300 / 400, BLE 327.67, humidity 6553.5
+  const t = modelReadingsFrom({ temp1: 85, temp2: 200, temp3: 300, temp4: 400, bleTemp4: 327.67 }, 'FMC130').readings;
+  assert.deepEqual(['dallasTemp1', 'dallasTemp2', 'dallasTemp3', 'dallasTemp4', 'bleTemp4'].map(k => [t[k].value, t[k].error]),
+    [[null, 'not_ready'], [null, 'read_error'], [null, 'not_connected'], [null, 'id_failed'], [null, 'not_found']]);
+  const raw = modelReadingsFrom({ io72: 3000, io86: 65535, io104: 65533 }, 'FMC130').readings;
+  assert.equal(raw.dallasTemp1.error, 'not_connected'); assert.equal(raw.bleHumidity1.error, 'not_found'); assert.equal(raw.bleHumidity2.error, 'abnormal');
+  // a raw negative Dallas reading (4 bytes on the FMC130) is signed
+  assert.equal(modelReadingsFrom({ io72: 4294967241 }, 'FMC130').readings.dallasTemp1.value, -5.5);
+  // BLE 40, 30 and 20 °C are real readings, but older firmware sent them as errors: marked, not hidden
+  const b = modelReadingsFrom({ bleTemp1: 40 }, 'FMC130').readings.bleTemp1;
+  assert.equal(b.value, 40); assert.equal(b.maybeError, true);
+  assert.equal(modelReadingsFrom({ temp1: 25.5 }, 'FMC130').readings.dallasTemp1.value, 25.5);
+  // the screen says the sensor is disconnected or faulty, never a number
+  const s0 = app.indexOf('var MIO='), src = app.slice(s0, app.indexOf('function snConn(', s0));
+  const ctx = vm.createContext({ T: a => a, num: v => String(v), esc: v => String(v) }); vm.runInContext(src, ctx);
+  ctx.r = { dallasTemp1: { value: null, error: 'not_connected', code: 3000, unit: '°C' }, dallasTemp2: { value: null, error: 'read_error', code: 2000, unit: '°C' }, pto: { value: 2, state: null, notAvailable: true } };
+  const h = vm.runInContext("snModel({modelIo:{model:'FMC130',readings:r}})", ctx);
+  assert.match(h, /الحساس مفصول/); assert.match(h, /الحساس عطلان/); assert.match(h, /PTO: <bdi dir="ltr">غير متاح/);
+  assert.doesNotMatch(h, /<bdi dir="ltr">\d/, 'no number in place of the reading');
+});
+
+test('108: on an FMC130 with a CAN reader, coolant and fuel rate come through, and overheating is raised', () => {
+  // with the model exactly «FMC130» Traccar names io115 engineTemp and io110 fuelConsumption
+  const s = signalsFrom({ engineTemp: 112.4, fuelConsumption: 18.5, rpm: 1450 }, null, {}, 'FMC130');
+  assert.deepEqual([s.coolantTemp.value, s.coolantTemp.source], [112.4, 'engineTemp']);
+  assert.equal(s.fuelRate.value, 18.5); assert.equal(s.fuelRate.maybeEstimate, true, 'Traccar also names the GPS estimate fuelConsumption');
+  assert.equal(engineState({ signals: s }, 105).overheating, true);
+  // a model name Traccar does not know: the raw io
+  const raw = signalsFrom({ io115: 884, io110: 185 }, null, {}, 'Teltonika FMC130');
+  assert.deepEqual([raw.coolantTemp.value, raw.fuelRate.value], [88.4, 18.5]); assert.equal(raw.fuelRate.maybeEstimate, undefined);
+  // no alert on a coolant reading whose meaning is not yet checked (FMC650 io127)
+  assert.equal(engineState({ signals: signalsFrom({ io127: 128 }, null, {}, 'FMC650') }, 105).overheating, false);
+  assert.match(app, /\(تقديري\)/);
+});
+
+// 111: every Traccar alarm has a name, and normal events are not red
+test('111: geofence enter and exit and the rest of Traccar\'s alarms have names', () => {
+  assert.equal(alarmName('geofenceEnter'), 'دخول منطقة'); assert.equal(alarmName('geofenceExit', 'en'), 'Geofence exited');
+  for (const c of ['lowspeed', 'fallDown', 'powerOn', 'lock', 'unlock', 'geofence', 'laneChange', 'parking', 'bonnet', 'footBrake', 'fuelLeak'])
+    assert.ok(ALARMS[c], c);
+  assert.equal(Object.keys(ALARMS).length, 38);
+  assert.ok(ALARM_INFO.includes('powerRestored') && ALARM_INFO.includes('geofenceEnter') && !ALARM_INFO.includes('sos'));
+  assert.deepEqual(JSON.parse(app.match(/var ALARM_INFO=(\[[^\]]*\])/)[1]), ALARM_INFO);
+});
+
+// 96: a link with a field name Traccar does not use, in any case, is refused before it reaches Traccar
+test('96: «UserId» and other unknown link fields are refused', async t => {
+  const traccar = await startTraccar();
+  const s = await startBaseera({ TRACCAR_URL: 'http://127.0.0.1:' + traccar.port });
+  t.after(() => { s.stop(); traccar.close(); });
+  const [admin, a] = await Promise.all([1, 2].map(s.login));
+  for (const [cookie, body] of [[admin, { UserId: 3, DeviceId: 1 }], [admin, [{ deviceId: 1, geofenceId: 2 }, { userid: 3, deviceId: 1 }]], [a, { deviceId: 1, ManagedUserId: 3 }]]) {
+    const before = traccar.seen.length;
+    const r = await s.call('/api/traccar?p=/permissions', { cookie, body });
+    assert.equal(r.status, 400, JSON.stringify(body));
+    assert.ok(!traccar.seen.slice(before).some(x => x.includes('/permissions')), 'never sent on');
+  }
+  const ok = await s.call('/api/traccar?p=/permissions', { cookie: admin, body: { deviceId: 1, geofenceId: 2 } });
+  assert.notEqual(ok.status, 400, 'Traccar\'s own field names still pass');
+});

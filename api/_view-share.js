@@ -5,10 +5,11 @@
 //   POST {op:'view', t}                             [anyone]         -> { lat, lon, fixTime, lastUpdate, expiresAt } and nothing else
 // The token is 32 random bytes. Only its SHA-256 is stored (as the record id), so a database copy opens no link, and it travels
 // in the page's #fragment and a POST body, never in a URL the server or Vercel logs. The vehicle's place is read on the server
-// with the Traccar administrator account, which never reaches the browser. A link dies when it expires, when it is revoked, and
-// when the vehicle leaves the company in the device registry. Stored in business_records as 'shares' (db/migrations/011_shares.sql).
+// with a read-only Traccar user (TRACCAR_SHARE_USER / PASS); without it no link is made or opened (review finding 97). A link
+// dies when it expires, when it is revoked, when the vehicle leaves the company in the device registry, and while the company
+// is suspended (finding 99). Stored in business_records as 'shares' (db/migrations/011_shares.sql).
 import { createHash, randomBytes } from 'node:crypto';
-import { adminAuth, base, readBody } from './_lib.js';
+import { base, readBody, readerAuth } from './_lib.js';
 import { storeReady, transaction } from './_store.js';
 import { Bad, fail, traccarRead } from './_auth.js';
 import { blockedBy, roleOf } from './_roles.js';
@@ -29,30 +30,37 @@ async function view(req, res, b) {
     if (await x.hit(visitor(req), VIEW_WINDOW) > VIEW_LIMIT) throw new Bad('محاولات كثيرة، حاول بعد قليل', 429);
     const s = await x.get('shares', hashOf(t));
     if (!s || !live(s, now)) return null;
-    // the vehicle must still be the company's in the registry
+    // the vehicle must still be the company's in the registry, and the company must not be suspended (finding 99)
     const reg = (await x.rows('devices', { traccarId: s.deviceId })).find(d => d.tenantId != null);
-    return reg?.tenantId === s.tenantId ? s : null;
+    if (reg?.tenantId !== s.tenantId) return null;
+    const [co] = await x.tenants(s.tenantId);
+    return co && co.status !== 'suspended' ? s : null;
   });
   if (!s) return gone();
-  if (!shareAuth()) throw new Bad('روابط التتبع غير مفعّلة على الخادم', 503);
-  let p;
-  try { [p] = await shareGet('/positions?deviceId=' + s.deviceId); } catch (e) { if (e instanceof Bad) throw e; console.error('share position:', e.message.split(' -> ')[1] || 'error'); throw new Bad('تعذّر قراءة موقع المركبة الآن', 502); }
-  let d = null; try { [d] = await shareGet('/devices?id=' + s.deviceId); } catch { /* the place is enough */ }
+  if (!shareAuth()) throw new Bad(NOT_SET, 503);
+  let p, d;
+  try {
+    // Finding 98: Traccar leaves out, with no error, a vehicle the reading user is not linked to. Say so, never show an empty place.
+    [d] = await shareGet('/devices?id=' + s.deviceId);
+    if (!d || d.id !== s.deviceId) throw new Bad(NOT_LINKED, 503);
+    [p] = await shareGet('/positions?deviceId=' + s.deviceId);
+  } catch (e) { if (e instanceof Bad) throw e; console.error('share position:', e.message.split(' -> ')[1] || 'error'); throw new Bad('تعذّر قراءة موقع المركبة الآن', 502); }
   const fixed = p && p.valid !== false && Number.isFinite(p.latitude) && Number.isFinite(p.longitude) && !(p.latitude === 0 && p.longitude === 0);
+  // Finding 112: the time of the place itself goes with it, so an old place is never shown as "now".
   return res.status(200).json({ lat: fixed ? p.latitude : null, lon: fixed ? p.longitude : null, fixTime: fixed ? p.fixTime ?? null : null,
     lastUpdate: d?.lastUpdate ?? p?.serverTime ?? null, expiresAt: s.expiresAt });
 }
 
-// The Traccar account that reads a shared vehicle's place, server-side only. A read-only Traccar user linked to the company
-// vehicles that may be shared (TRACCAR_SHARE_USER / TRACCAR_SHARE_PASS) is enough and is the documented setting: it can
-// only read. The admin account (TRACCAR_ADMIN_USER / PASS) is used only when that user is not set.
-function shareAuth() {
-  const u = process.env.TRACCAR_SHARE_USER, p = process.env.TRACCAR_SHARE_PASS;
-  return u && p ? 'Basic ' + Buffer.from(u + ':' + p).toString('base64') : adminAuth();
-}
+// The Traccar account that reads a shared vehicle's place, server-side only: a read-only Traccar user linked to the company
+// vehicles that may be shared (TRACCAR_SHARE_USER / TRACCAR_SHARE_PASS). Without both, links are off (finding 97).
+const NOT_SET = 'روابط التتبع غير مفعّلة: حساب القراءة غير مُعدّ على الخادم';
+const NOT_LINKED = 'حساب القراءة على الخادم غير مربوط بهذه المركبة في Traccar';
+export const shareAuth = () => readerAuth('TRACCAR_SHARE_USER', 'TRACCAR_SHARE_PASS');
 async function shareGet(path) {
-  const r = await fetch(base() + path, { headers: { Authorization: shareAuth(), Accept: 'application/json' } });
-  if (r.status === 401 || r.status === 403) throw new Bad('حساب القراءة على الخادم لا يرى هذه المركبة', 503);
+  const a = shareAuth(); if (!a) throw new Bad(NOT_SET, 503);
+  const r = await fetch(base() + path, { headers: { Authorization: a, Accept: 'application/json' } });
+  if (r.status === 401) throw new Bad('حساب القراءة على الخادم مرفوض من Traccar (راجع اسمه وكلمة السر)', 503);
+  if (r.status === 403) throw new Bad(NOT_LINKED, 503);
   if (!r.ok) throw new Error('Traccar ' + path + ' -> ' + r.status);
   return r.json();
 }
@@ -80,7 +88,7 @@ export default async function handler(req, res) {
     if (req.method === 'GET') {
       if (own == null && !me.administrator) return res.status(200).json({ links: [], canCreate: false });
       const list = await transaction(me.id, t => t.all('shares', me.administrator ? undefined : { tenant: own, owners: [] }));
-      return res.status(200).json({ canCreate: !me.administrator && w.role === 'tenant_admin', hours: HOURS,
+      return res.status(200).json({ canCreate: !me.administrator && w.role === 'tenant_admin', ready: !!shareAuth(), hours: HOURS,
         links: list.sort((a, c) => String(c.createdAt).localeCompare(String(a.createdAt))).slice(0, 500).map(s => ({ ...pub(s), active: live(s, Date.now()) })) });
     }
     if (req.method !== 'POST') throw new Bad('Method not allowed', 405);
@@ -89,12 +97,17 @@ export default async function handler(req, res) {
       const deviceId = Number(b.deviceId), hours = Number(b.hours);
       if (!Number.isSafeInteger(deviceId) || deviceId <= 0) throw new Bad('invalid deviceId');
       if (!HOURS.includes(hours)) throw new Bad('المدة ساعة أو يوم أو 3 أيام');
+      if (!shareAuth()) throw new Bad(NOT_SET, 503);
       const dev = (await traccarRead(req, '/devices')).find(d => d.id === deviceId);
       if (!dev) throw new Bad('المركبة غير موجودة في حسابك', 404);
+      // Finding 98: the reading user must see this vehicle now, or the link would only ever say it can't refresh.
+      const seen = await shareGet('/devices?id=' + deviceId).catch(e => { if (e instanceof Bad) throw e; throw new Bad('تعذّر التحقق من حساب القراءة الآن', 502); });
+      if (!Array.isArray(seen) || !seen.some(d => d.id === deviceId)) throw new Bad(NOT_LINKED + '، اربطه بها أولًا', 409);
       const token = randomBytes(32).toString('base64url'), id = hashOf(token), now = Date.now();
       const s = { id, deviceId, vehicle: String(dev.name || '').slice(0, 120), hours, tenantId: own, createdBy: me.id,
         createdAt: new Date(now).toISOString(), expiresAt: new Date(now + hours * 3600000).toISOString(), revokedAt: null, date: new Date(now).toISOString() };
       await transaction(me.id, async t => {
+        await t.lock('shares:' + own); // finding 100: two creates at once count one after the other
         const reg = (await t.rows('devices', { traccarId: deviceId })).find(d => d.tenantId != null);
         if (reg?.tenantId !== own) throw new Bad('هذه المركبة ليست مسجلة لشركتك في سجل الأجهزة', 409);
         const mine = await t.all('shares', { tenant: own, owners: [] });
