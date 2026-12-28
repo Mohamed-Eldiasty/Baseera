@@ -44,6 +44,10 @@
     {
       "source": "/api/payload",
       "destination": "/api/views?view=payload"
+    },
+    {
+      "source": "/api/drivers",
+      "destination": "/api/views?view=drivers"
     }
   ]
 }
