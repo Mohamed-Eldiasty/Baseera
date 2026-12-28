@@ -2,6 +2,7 @@
 import { readBody, sameSecret, sendWhatsApp, sendTelegram, postWebhook } from './_lib.js';
 import { storeReady, transaction } from './_store.js';
 import { eventFrom } from './_tracking.js';
+import { alarmName } from './_alarms.js';
 
 const AR = {
   deviceOverspeed: 'تجاوز السرعة', geofenceEnter: 'دخول منطقة', geofenceExit: 'خروج من منطقة',
@@ -10,8 +11,6 @@ const AR = {
   maintenance: 'موعد صيانة', deviceFuelDrop: 'انخفاض مفاجئ في الوقود', driverChanged: 'تغيير السائق',
   commandResult: 'نتيجة أمر'
 };
-const ALARM_AR = { powerCut: 'فصل الكهرباء', tampering: 'عبث بالجهاز', sos: 'استغاثة SOS', lowBattery: 'بطارية ضعيفة',
-  hardBraking: 'فرملة قوية', hardAcceleration: 'تسارع قوي', hardCornering: 'انعطاف حاد', powerOff: 'إطفاء الجهاز', jamming: 'تشويش' };
 
 export default async function handler(req, res) {
   if (!process.env.FORWARD_SECRET) return res.status(503).json({ error: 'FORWARD_SECRET is not configured' });
@@ -33,7 +32,7 @@ export default async function handler(req, res) {
   if (!allowed.includes(ev.type)) return res.status(200).json({ skipped: ev.type, stored });
 
   let what = AR[ev.type] || ev.type;
-  if (ev.type === 'alarm') what += ': ' + (ALARM_AR[ev.attributes?.alarm] || ev.attributes?.alarm || '');
+  if (ev.type === 'alarm') what += ': ' + (alarmName(ev.attributes?.alarm) || 'غير محدد');
   if (ev.type === 'deviceOverspeed' && ev.attributes?.speed) what += ` (${Math.round(ev.attributes.speed * 1.852)} كم/س)`;
   if (b.geofence?.name) what += ' — ' + b.geofence.name;
   if (b.maintenance?.name) what += ' — ' + b.maintenance.name;

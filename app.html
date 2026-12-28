@@ -1851,11 +1851,12 @@ var ATRULES=[['deviceOverspeed','تجاوز السرعة','Overspeed'],['geofenc
 var ATEV={deviceOverspeed:['تجاوز السرعة','Overspeed'],geofenceEnter:['دخول منطقة','Geofence enter'],geofenceExit:['خروج من منطقة','Geofence exit'],ignitionOn:['تشغيل المحرك','Ignition on'],ignitionOff:['إيقاف المحرك','Ignition off'],
  deviceOffline:['انقطاع الاتصال','Offline'],deviceOnline:['عودة الاتصال','Online'],alarm:['إنذار','Alarm'],maintenance:['موعد صيانة','Maintenance due'],deviceFuelDrop:['انخفاض الوقود','Fuel drop'],deviceStopped:['توقف','Stopped'],
  deviceMoving:['حركة','Moving'],driverChanged:['تغيير السائق','Driver changed'],deviceUnknown:['حالة غير معروفة','Unknown state'],commandResult:['نتيجة أمر','Command result']},
- ATAL={powerCut:['فصل الكهرباء','Power cut'],tampering:['عبث بالجهاز','Tampering'],sos:['استغاثة','SOS'],lowBattery:['بطارية ضعيفة','Low battery'],hardBraking:['فرملة قوية','Hard braking'],hardAcceleration:['تسارع قوي','Hard acceleration'],
- hardCornering:['انعطاف حاد','Hard cornering'],powerOff:['إطفاء الجهاز','Device off'],jamming:['تشويش','Jamming'],overspeed:['سرعة زائدة','Overspeed']};
+ ALARMS={general:['إنذار عام','General alarm'],sos:['استغاثة','SOS'],accident:['حادث','Accident'],tow:['سحب المركبة','Towing'],movement:['حركة المركبة','Movement'],vibration:['اهتزاز','Vibration'],overspeed:['سرعة زائدة','Overspeed'],idle:['تشغيل المحرك دون حركة','Idling'],highRpm:['دوران محرك مرتفع','High RPM'],hardBraking:['فرملة قوية','Hard braking'],hardAcceleration:['تسارع قوي','Hard acceleration'],hardCornering:['انعطاف حاد','Hard cornering'],fatigueDriving:['إرهاق السائق','Driver fatigue'],temperature:['درجة حرارة خارج الحد','Temperature out of range'],door:['فتح الباب','Door opened'],fault:['عطل','Fault'],powerCut:['فصل الكهرباء','Power cut'],powerRestored:['عودة الكهرباء','Power restored'],lowPower:['جهد كهرباء المركبة منخفض','Low vehicle power'],lowBattery:['بطارية الجهاز ضعيفة','Low device battery'],powerOff:['إطفاء الجهاز','Device off'],tampering:['عبث بالجهاز','Tampering'],removing:['نزع الجهاز','Device removed'],gpsAntennaCut:['فصل هوائي GPS','GPS antenna cut'],jamming:['تشويش','Jamming']};
+// Traccar alarm codes; the same table as api/_alarms.js (tests/alarms.test.mjs). "sos,powerCut" names both; an unknown code shows as it came.
+function alarmName(c){return String(c==null?'':c).split(',').map(function(x){return x.trim()}).filter(Boolean).map(function(x){var y=Object.prototype.hasOwnProperty.call(ALARMS,x)?ALARMS[x]:null;return y?T(y[0],y[1]):x.slice(0,40)}).join(T('، ',', '))}
 function atOn(){return S.source==='live'&&S.via==='session'}
 function atText(e){var a=e.attributes||{},x=ATEV[e.type],s=x?T(x[0],x[1]):String(e.type||'');
- if(e.type==='alarm'&&a.alarm){var y=ATAL[a.alarm];s+=': '+(y?T(y[0],y[1]):String(a.alarm))}
+ if(e.type==='alarm'&&a.alarm)s+=': '+alarmName(a.alarm);
  if(e.type==='deviceOverspeed'&&a.speed!=null)s+=' ('+num(a.speed*1.852)+T(' كم/س',' km/h')+')';
  if(e.geofenceId){var g=geos.find(function(z){return z.tid===e.geofenceId});s+=' — '+(g?g.name:'#'+e.geofenceId)}return s}
 function atUnits(){return units.filter(function(u){return u.devId!=null&&cuvHas(u.devId)})}
@@ -3625,11 +3626,9 @@ function devHealth(u){var o=[],s=cc(u),off=s==='offline'||s==='nodata',a=u.live&
  else if(off)o.push(['sv-warn',T('غير متصل حاليًا','Not connected now')]);
  if(typeof u.volt==='number'&&isFinite(u.volt)&&(u.volt>18?u.volt<23:u.volt<11.5))o.push(['sv-crit',T('جهد منخفض ','Low voltage ')+u.volt.toFixed(1)+' V']);
  if(typeof u.sat==='number'&&u.last&&!off&&u.sat<4)o.push(['sv-warn',T('إشارة GPS ضعيفة (','Weak GPS (')+u.sat+T(' أقمار)',' satellites)')]);
- if(typeof a.alarm==='string'&&a.alarm.trim()){var an=a.alarm.trim().slice(0,40),am=DALARM[an];o.push(['sv-crit',T('إنذار: ','Alarm: ')+(am?T(am[0],am[1]):an)])}
+ if(typeof a.alarm==='string'&&a.alarm.trim()){o.push(['sv-crit',T('إنذار: ','Alarm: ')+alarmName(a.alarm)])}
  if(typeof a.dtcs==='string'&&a.dtcs.trim())o.push(['sv-warn',T('أكواد أعطال: ','Fault codes: ')+a.dtcs.trim().slice(0,60)]);
  return o}
-var DALARM={powerCut:['فصل الكهرباء','Power cut'],tampering:['عبث بالجهاز','Tampering'],sos:['استغاثة','SOS'],lowBattery:['بطارية ضعيفة','Low battery'],hardBraking:['فرملة قوية','Hard braking'],
- hardAcceleration:['تسارع قوي','Hard acceleration'],hardCornering:['انعطاف حاد','Hard cornering'],powerOff:['إطفاء الجهاز','Device off'],jamming:['تشويش','Jamming'],overspeed:['سرعة زائدة','Overspeed']};
 function devCat(u){if(!u.live)return TN(u);var c=u.live.category;return c&&TYPES[c]?T(TYPES[c].ar,TYPES[c].en):c&&c!=='default'?String(c):'—'}
 var dQ={q:'',f:'all'};
 function devRows(){return sortUnits(units.slice()).map(function(u){return {u:u,h:devHealth(u)}})}
