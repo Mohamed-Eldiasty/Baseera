@@ -66,7 +66,7 @@ export async function startTraccar() {
       if (server.slow) await new Promise(r => setTimeout(r, server.slow));
       if (server.broken) return send(500, {});
       const q = u.searchParams, dev = +q.get('deviceId');
-      if (dev) return me.devices.includes(dev) ? send(200, HISTORY.filter(p => p.fixTime >= q.get('from') && p.fixTime < q.get('to'))) : send(403, {});
+      if (dev) return me.devices.includes(dev) ? send(200, (server.history || HISTORY).filter(p => p.fixTime >= q.get('from') && p.fixTime < q.get('to'))) : send(403, {});
       const mine = POSITIONS.filter(p => me.devices.includes(p.deviceId));
       return send(200, q.get('id') ? mine.filter(p => p.id === +q.get('id')) : mine);
     }
@@ -106,4 +106,14 @@ export async function freshDatabase(url, name) {
   const u = new URL(url); u.pathname = '/' + name;
   const c = new pg.Client({ connectionString: u.toString() }); await c.connect(); await c.query(await migrations()); await c.end();
   return u.toString();
+}
+
+// Registers Traccar device 1 (IMEI 350000000000014) to a company in the device registry, as the Baseera team does before a
+// company may calibrate its weight sensor (review finding 87). `json` is the test's checked call, `admin` the staff cookie.
+export async function registerDevice1(json, admin, tenantId) {
+  const reg = body => json(admin, '/api/registry', body);
+  const dev = (await reg({ op: 'saveDevice', device: { imei: '350000000000014', model: 'FMC130' } })).device.id;
+  await reg({ op: 'link' });
+  await reg({ op: 'move', deviceId: dev, to: 'assigned', tenantId });
+  return dev;
 }

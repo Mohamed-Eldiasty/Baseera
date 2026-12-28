@@ -224,6 +224,9 @@ async function put(changes, { me, admin, mine, co, role, deviceOf }) {
       let fleetTenant = null;
       if (FLEET.includes(c)) {
         const before = prev ? await t.tenantOf(c, r.id) : null, device = await companyOfDevice(r.deviceId);
+        // Finding 87: a calibration is saved only for a vehicle registered to a company, so its trips and tickets stay with
+        // that company and the next one to get the device starts with none. Cancelling an old one is still allowed.
+        if (c === 'calibrations' && !prev && device == null) throw new Bad('سجّل المركبة لشركة في سجل الأجهزة قبل معايرة الوزن', 409);
         if (!admin && before != null && before !== own) throw new Bad('غير موجود', 404);
         if (!admin && device != null && device !== own) throw new Bad('المركبة مسجلة لشركة أخرى', 403);
         fleetTenant = before ?? device ?? own;
