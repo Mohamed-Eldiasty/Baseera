@@ -15,20 +15,31 @@ import { Bad, fail, traccarRead } from './_auth.js';
 import { blockedBy, roleOf } from './_roles.js';
 
 export const HOURS = [1, 24, 72];
-const VIEW_LIMIT = 120, VIEW_WINDOW = 900, MAX_LIVE = 200;
+// Limits (decided Dec 29, see fixes.md): one open page asks once a minute, 15 times in 15 minutes. VIEW_LIMIT counts one
+// visitor's asks for one link, so people behind the same mobile network address no longer share one count across different
+// links. MISS_LIMIT counts one visitor's asks for links that are wrong, revoked or over; past it the visitor is turned away
+// before any lookup, so trying keys costs one read.
+const VIEW_LIMIT = 120, MISS_LIMIT = 60, VIEW_WINDOW = 900, MAX_LIVE = 200;
 export const hashOf = token => createHash('sha256').update('baseera-share|' + token).digest('hex');
-const visitor = req => 'share-view:' + createHash('sha256').update('baseera|' + String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || 'local').split(',')[0].trim().slice(0, 60)).digest('hex').slice(0, 32);
+const ipHash = req => createHash('sha256').update('baseera|' + String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || 'local').split(',')[0].trim().slice(0, 60)).digest('hex').slice(0, 32);
+const viewKey = (req, id) => 'share-view:' + ipHash(req) + ':' + id.slice(0, 16), missKey = req => 'share-miss:' + ipHash(req);
+const TOO_MANY = 'محاولات كثيرة، حاول بعد قليل';
 const live = (s, now) => !s.revokedAt && Date.parse(s.expiresAt) > now;
 const pub = s => ({ id: s.id, deviceId: s.deviceId, vehicle: s.vehicle, hours: s.hours, createdAt: s.createdAt, expiresAt: s.expiresAt, revokedAt: s.revokedAt ?? null, createdBy: s.createdBy });
 
 async function view(req, res, b) {
   const t = typeof b.t === 'string' && /^[A-Za-z0-9_-]{43}$/.test(b.t) ? b.t : null;
   const gone = () => res.status(404).json({ error: 'الرابط غير صالح أو انتهت مدته' });
-  if (!t) return gone();
+  if (!t) {
+    const over = await transaction(null, async x => (await x.peek(missKey(req))) >= MISS_LIMIT || (await x.hit(missKey(req), VIEW_WINDOW), false));
+    return over ? res.status(429).json({ error: TOO_MANY }) : gone();
+  }
   const now = Date.now();
+  const id = hashOf(t);
   const s = await transaction(null, async x => {
-    if (await x.hit(visitor(req), VIEW_WINDOW) > VIEW_LIMIT) throw new Bad('محاولات كثيرة، حاول بعد قليل', 429);
-    const s = await x.get('shares', hashOf(t));
+    if (await x.peek(missKey(req)) >= MISS_LIMIT) throw new Bad(TOO_MANY, 429);
+    if (await x.hit(viewKey(req, id), VIEW_WINDOW) > VIEW_LIMIT) throw new Bad(TOO_MANY, 429);
+    const s = await x.get('shares', id);
     if (!s || !live(s, now)) return null;
     // the vehicle must still be the company's in the registry, and the company must not be suspended (finding 99)
     const reg = (await x.rows('devices', { traccarId: s.deviceId })).find(d => d.tenantId != null);
@@ -40,7 +51,7 @@ async function view(req, res, b) {
     const [co] = await x.tenants(s.tenantId);
     return co && co.status !== 'suspended' ? s : null;
   });
-  if (!s) return gone();
+  if (!s) { await transaction(null, x => x.hit(missKey(req), VIEW_WINDOW)); return gone(); }
   if (!shareAuth()) throw new Bad(NOT_SET, 503);
   let p, d;
   try {
