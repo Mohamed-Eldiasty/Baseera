@@ -40,6 +40,14 @@
     {
       "source": "/api/readiness",
       "destination": "/api/views?view=readiness"
+    },
+    {
+      "source": "/api/keys",
+      "destination": "/api/views?view=keys"
+    },
+    {
+      "source": "/api/v1/:r",
+      "destination": "/api/views?view=v1&r=:r"
     }
   ]
 }

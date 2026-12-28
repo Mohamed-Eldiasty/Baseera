@@ -3,14 +3,20 @@
 //   /api/analytics  -> _view-analytics.js   (phase 6)
 //   /api/accounts   -> _view-accounts.js    (phase 7)
 //   /api/readiness  -> _view-readiness.js   (phase 8)
+//   /api/keys       -> _view-apikeys.js     keys of the customer API (item 9)
+//   /api/v1/<what>  -> _view-apikeys.js     the read-only customer API itself, ?view=v1&r=<what>
 import analytics from './_view-analytics.js';
 import accounts from './_view-accounts.js';
 import readiness from './_view-readiness.js';
+import { keys, v1 } from './_view-apikeys.js';
 
-const VIEWS = { analytics, accounts, readiness };
+const VIEWS = { analytics, accounts, readiness, keys, v1 };
 
 export default async function handler(req, res) {
-  const name = String(req.query?.view || (req.url || '').split('?')[0].split('/').pop());
+  const path = (req.url || '').split('?')[0], v1Path = path.match(/^\/api\/v1\/([a-z]+)$/);
+  req.query ||= {};
+  if (!req.query.view && v1Path) { req.query.view = 'v1'; req.query.r = v1Path[1]; } // the local server; Vercel rewrites to ?view=v1&r=
+  const name = String(req.query.view || path.split('/').pop());
   if (!Object.hasOwn(VIEWS, name)) { res.setHeader('Cache-Control', 'no-store'); return res.status(404).json({ error: 'Not found' }); }
   delete req.query.view; // the view's own parameters only
   return VIEWS[name](req, res);
