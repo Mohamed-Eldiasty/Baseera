@@ -269,6 +269,8 @@ async function calibrationChange(prev, r, me, deviceOf) {
 const CAL_KEPT = ['uniqueId', 'deviceName', 'savedBy', 'savedAt', 'cancelledAt', 'cancelledBy', 'cancelReason'];
 const keptOf = x => Object.fromEntries(CAL_KEPT.filter(k => typeof x?.[k] === 'string').map(k => [k, str(x[k], 300)]));
 
+// Review finding 94: a customer known by name only is the same customer whatever the spaces or letter case
+const nameKey = n => String(n ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
 async function issue(input, req, me) {
   const v = { ...cleanInvoice(input), paid: false };
   const find = await ownerFinder(req);
@@ -283,7 +285,7 @@ async function issue(input, req, me) {
     await t.lock('invoice-issue');
     const tenantOf = v.customerUserId ? (await t.membership(v.customerUserId))?.tenantId ?? null : null;
     const same = (await t.all('invoices', tenantOf != null ? { tenant: tenantOf, owners: [v.customerUserId] } : v.customerUserId ? { owner: v.customerUserId } : undefined))
-      .find(i => i.month === v.month && (tenantOf != null || v.customerUserId ? true : i.customerUserId == null && i.customer === v.customer));
+      .find(i => i.month === v.month && (tenantOf != null || v.customerUserId ? true : i.customerUserId == null && nameKey(i.customer) === nameKey(v.customer)));
     if (same && input.again !== true) throw new Bad(`صدرت فاتورة لهذا العميل عن شهر ${v.month}: ${same.no}`, 409);
     for (;;) {
       const inv = { no: 'INV-' + riyadhYear() + '-' + String(await t.next('invoice')).padStart(5, '0'), ...v };

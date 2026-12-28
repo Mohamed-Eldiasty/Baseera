@@ -87,9 +87,14 @@ export default async function handler(req, res) {
   }
   // Review finding 74: staff may not link a device that the registry gives to a company to someone outside that company.
   // The registry move archives the old record and starts a new one; a plain link would show the new customer the old trips.
-  if (req.method === 'POST' && p === '/permissions' && storeReady()) {
+  // Review finding 93: the same guard for /permissions/bulk, and for ids sent as text ("3"), which Traccar also accepts.
+  if (req.method === 'POST' && (p === '/permissions' || p === '/permissions/bulk') && storeReady()) {
     const body = typeof req.body === 'string' ? parse(req.body) : req.body;
-    const pairs = (Array.isArray(body) ? body : [body]).filter(x => x && Number.isInteger(x.userId) && Number.isInteger(x.deviceId));
+    const items = (Array.isArray(body) ? body : [body]).filter(x => x && typeof x === 'object' && 'userId' in x && 'deviceId' in x);
+    const asId = v => typeof v === 'number' ? v : typeof v === 'string' && /^\s*\d{1,15}\s*$/.test(v) ? Number(v) : NaN;
+    if (items.some(x => !Number.isSafeInteger(asId(x.userId)) || !Number.isSafeInteger(asId(x.deviceId))))
+      return res.status(400).json({ error: 'invalid userId or deviceId' });
+    const pairs = items.map(x => ({ userId: asId(x.userId), deviceId: asId(x.deviceId) }));
     if (pairs.length) {
       let clash;
       try {

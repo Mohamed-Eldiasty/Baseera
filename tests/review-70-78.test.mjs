@@ -60,8 +60,9 @@ test('72: records kept in this browser are moved to the server once, and nothing
   // A system administrator also moves what was saved with the access key in this browser before accounts (no account suffix)
   assert.match(app, /function mlStores\(k\)\{var a=\[lsKey\(k\)\];if\(S\.user&&S\.user\.admin&&a\[0\]!==k\)a\.push\(k\);return a\}/);
   assert.match(app, /mlRawSet\(rk\+'-moved',/);
-  // The banner counts only what can move, so a plan by days does not keep it up for ever
-  assert.match(app, /LL\.plans=LL\.plans\.filter\(function\(p\)\{return vis\[mlDev\(p\.unit\)\]&&\(p\.basis==='km'\|\|p\.basis==='h'\)/);
+  // The move counts only what can move: a plan by days is counted apart, as staying in the browser (review finding 89)
+  assert.match(app, /function mlPlanMoves\(p\)\{return \(p\.basis==='km'\|\|p\.basis==='h'\)&&\+p\.iv>0\}/);
+  assert.match(app, /plans:L\.plans\.filter\(function\(p\)\{return on\(p\)&&mlPlanMoves\(p\)\}\)\.length/);
   assert.match(app, /id="mlMv"/); assert.match(app, /confirmBox\(/);
   // An error keeps its HTTP status, and a missing database is told apart from other errors
   assert.match(app, /function stErr\(r,j,m\)/);

@@ -1961,25 +1961,36 @@ var MLSRC=typeof WeakMap==='function'?new WeakMap():null;
 function mlStores(k){var a=[lsKey(k)];if(S.user&&S.user.admin&&a[0]!==k)a.push(k);return a}
 function mlRaw(rk){try{return arr(JSON.parse(localStorage.getItem(rk)||'null'))||[]}catch(e){return []}}
 function mlRawSet(rk,v){try{localStorage.setItem(rk,JSON.stringify(v))}catch(e){}}
-function mlLeft(){var pick=function(k){var out=[];mlStores(k).forEach(function(rk){mlRaw(rk).forEach(function(x){if(x&&mlDev(x.unit)!=null){if(MLSRC)MLSRC.set(x,rk);out.push(x)}})});return out};return {wo:pick('dtp-wo'),plans:pick('dtp-plans')}}
+function mlLeft(){var pick=function(k){var out=[];mlStores(k).forEach(function(rk){mlRaw(rk).forEach(function(x){if(x&&mlDev(x.unit)!=null){if(MLSRC)MLSRC.set(x,rk);out.push(x)}})});return out};return {wo:pick('dtp-wo'),plans:pick('dtp-plans'),svc:pick('dtp-svc'),insp:pick('dtp-insp')}}
+// Review findings 89 and 90: what can move (work orders, plans by km or engine hours, on a vehicle this account sees) and what
+// stays in this browser and its backup only (plans by days, the old service log, old inspections), counted the same way everywhere.
+function mlPlanMoves(p){return (p.basis==='km'||p.basis==='h')&&+p.iv>0}
+function mlCount(){var L=mlLeft(),vis={},on=function(x){return vis[mlDev(x.unit)]};mlUnits().forEach(function(u){vis[u.devId]=1});
+ return {wo:L.wo.filter(on).length,plans:L.plans.filter(function(p){return on(p)&&mlPlanMoves(p)}).length,days:L.plans.filter(function(p){return on(p)&&!mlPlanMoves(p)}).length,svc:L.svc.filter(on).length,insp:L.insp.filter(on).length}}
+function mlStayText(n){var a=[];if(n.days)a.push(num(n.days)+T(' خطة صيانة بالأيام',' plans by days'));if(n.svc)a.push(num(n.svc)+T(' سجل خدمة قديم',' old service log entries'));if(n.insp)a.push(num(n.insp)+T(' فحص قديم',' old inspections'));
+ return a.length?T('ويبقى في هذا المتصفح ونسخته الاحتياطية فقط، ولا يظهر على أي شاشة: ','These stay in this browser and its backup only, and show on no screen: ')+a.join(T('، ',', '))+'.':''}
 // An old work order as the server keeps one. The id adds the creation time, so two browsers' WO-1001 stay two records.
 function mlFromOld(w){var st={open:'open',prog:'progress',done:'closed'}[w.status]||'open',c=+w.created||Date.now(),pr={high:['أولوية عالية','high priority'],med:['أولوية متوسطة','medium priority'],low:['أولوية منخفضة','low priority']}[w.pr];
  return {id:String(w.id||'WO').replace(/[^A-Za-z0-9-]/g,'').slice(0,40)+'-B'+c.toString(36).toUpperCase(),deviceId:mlDev(w.unit),type:'CM',status:st,assignee:'',opened:new Date(c).toISOString(),closed:st==='closed'?new Date(+w.closed||c).toISOString():null,
-  downtimeH:null,cost:+w.cost>0?+w.cost:null,desc:String(w.title||'')+(pr?' ('+T(pr[0],pr[1])+')':'')}}
+  downtimeH:null,cost:+w.cost>0?+w.cost:null,desc:String(w.title||'')+(pr?' ('+T(pr[0],pr[1])+')':''),vehicle:byId[w.unit]?String(byId[w.unit].name).slice(0,120):undefined}}
 function mlKeepMoved(k,moved){if(!moved.length)return;var by={};moved.forEach(function(x){var rk=MLSRC&&MLSRC.get(x)||lsKey(k);(by[rk]=by[rk]||[]).push(x)});
  Object.keys(by).forEach(function(rk){var m=by[rk],same=function(a,b){return a&&b&&a.id===b.id&&String(a.created||a.last||'')===String(b.created||b.last||'')};
   mlRawSet(rk+'-moved',mlRaw(rk+'-moved').concat(m));mlRawSet(rk,mlRaw(rk).filter(function(x){return !m.some(function(y){return same(x,y)})}))})}
 function mlMove(btn,done){var L=mlLeft(),vis={},have={},g=GEN;mlUnits().forEach(function(u){vis[u.devId]=1});(MTL.wo||[]).forEach(function(w){have[w.id]=1});
  var wo=L.wo.filter(function(w){return vis[mlDev(w.unit)]}),recs=wo.map(mlFromOld),put=recs.filter(function(r){return !have[r.id]}),
-  pl=L.plans.filter(function(p){return vis[mlDev(p.unit)]&&(p.basis==='km'||p.basis==='h')&&+p.iv>0}),out={wo:0,plans:0,left:L.wo.length-wo.length+L.plans.length-pl.length,err:null};
+  pl=L.plans.filter(function(p){return vis[mlDev(p.unit)]&&mlPlanMoves(p)}),out={wo:0,plans:0,left:L.wo.length-wo.length+L.plans.length-pl.length,err:null};
  if(btn)btn.disabled=true;
  var chunks=[];for(var i=0;i<put.length;i+=100)chunks.push(put.slice(i,i+100));
  chunks.reduce(function(p,ch){return p.then(function(){return stPost(ch.map(function(r){return {c:'workOrders',r:r}})).then(function(){out.wo+=ch.length;(MTL.wo=MTL.wo||[]).push.apply(MTL.wo,ch)})})},Promise.resolve())
   .then(function(){mlKeepMoved('dtp-wo',wo);wos=arr(ls(WOK()))||[];
    // a plan by km or engine hours becomes a Traccar maintenance plan on its vehicle, as a new plan from this screen does; a plan by days has no match there and stays
-   return pl.reduce(function(p,x){return p.then(function(){var k=x.basis==='h'?3600000:1000,nm=(x.label||(TASKS[x.task]?T(TASKS[x.task][0],TASKS[x.task][1]):String(x.task||''))).slice(0,120)||T('صيانة','Service');
-    return trJson('/maintenance',{method:'POST',body:{name:nm,type:x.basis==='h'?'hours':'totalDistance',start:Math.max(0,+x.last||0)*k,period:+x.iv*k,attributes:{}}})
-     .then(function(m){return trJson('/permissions',{method:'POST',body:{deviceId:mlDev(x.unit),maintenanceId:m.id}})}).then(function(){out.plans++;mlKeepMoved('dtp-plans',[x])})})},Promise.resolve())})
+   // Review finding 92: each plan carries a mark (baseeraPlan) in Traccar; a plan made before whose link failed, or one another tab
+   // just made, is found by it and only linked, so a second press makes no second plan.
+   return (pl.length?trJson('/maintenance'):Promise.resolve([])).then(function(all){var made={};(all||[]).forEach(function(m){var k=m.attributes&&m.attributes.baseeraPlan;if(k)made[k]=m});
+   return pl.reduce(function(p,x){return p.then(function(){var k=x.basis==='h'?3600000:1000,nm=(x.label||(TASKS[x.task]?T(TASKS[x.task][0],TASKS[x.task][1]):String(x.task||''))).slice(0,120)||T('صيانة','Service'),dev=mlDev(x.unit),mark=String(x.id||'')+'|'+dev+'|'+String(x.created||x.last||'');
+    return (made[mark]?Promise.resolve(made[mark]):trJson('/maintenance',{method:'POST',body:{name:nm,type:x.basis==='h'?'hours':'totalDistance',start:Math.max(0,+x.last||0)*k,period:+x.iv*k,attributes:{baseeraPlan:mark}}}))
+     .then(function(m){made[mark]=m;return trJson('/maintenance',{q:'deviceId='+dev}).then(function(on){if((on||[]).some(function(y){return y.id===m.id}))return;return trJson('/permissions',{method:'POST',body:{deviceId:dev,maintenanceId:m.id}})})})
+     .then(function(){out.plans++;mlKeepMoved('dtp-plans',[x])})})},Promise.resolve())})})
   .catch(function(e){out.err=e&&e.message||'Error'})
   .then(function(){if(g!==GEN)return;plans=arr(ls(MK('dtp-plans')));MTL.pmGen=-1;if(btn)btn.disabled=false;done(out)})}
 // Review finding 73: a list cut at 500 rows says so
@@ -2050,9 +2061,9 @@ function rMaintLive(full){var el=$('#v-maint');
  h+='<div class="kpis">'+kpi('reports',num(open.length),T('أوامر عمل مفتوحة','Open work orders'),'#2563eb')+kpi('alerts',num(w30.filter(function(w){return w.type==='BD'||w.type==='CM'}).length),T('أعطال آخر 30 يوم','Faults, last 30 days'),'#dc2626')+
   kpi('check',num(i30.length),T('فحوصات آخر 30 يوم','Inspections, last 30 days'))+kpi('money',num(w30.reduce(function(a,w){return a+(+w.cost||0)},0))+T(' ر.س',' SAR'),T('تكلفة آخر 30 يوم','Cost, last 30 days'))+'</div>';
  // Only what can move is counted: a work order or a plan by km or engine hours on a vehicle this account sees. A plan by days stays.
- var LL=mlLeft(),vis={};mlUnits().forEach(function(u){vis[u.devId]=1});LL.wo=LL.wo.filter(function(w){return vis[mlDev(w.unit)]});LL.plans=LL.plans.filter(function(p){return vis[mlDev(p.unit)]&&(p.basis==='km'||p.basis==='h')&&+p.iv>0});
- if(LL.wo.length||LL.plans.length)h+='<div class="note" id="mlLeft">'+T('في هذا المتصفح ','This browser holds ')+num(LL.wo.length)+T(' أمر عمل و',' work orders and ')+num(LL.plans.length)+T(' خطة صيانة حُفظت قبل أن تنتقل الصيانة إلى الخادم، ولا تظهر هنا حتى تُنقل. ',' service plans saved before maintenance moved to the server; they do not show here until they are moved. ')+
-  '<button class="btn sm" type="button" id="mlMv">'+T('انقل المحفوظ في المتصفح للخادم','Move what this browser saved to the server')+'</button> <span class="small" id="mlMvMsg" aria-live="polite"></span></div>';
+ var LL=mlCount(),mv=LL.wo||LL.plans;
+ if(mv||LL.days||LL.svc||LL.insp)h+='<div class="note" id="mlLeft">'+(mv?T('في هذا المتصفح ','This browser holds ')+num(LL.wo)+T(' أمر عمل و',' work orders and ')+num(LL.plans)+T(' خطة صيانة حُفظت قبل أن تنتقل الصيانة إلى الخادم، ولا تظهر هنا حتى تُنقل. ',' service plans saved before maintenance moved to the server; they do not show here until they are moved. '):'')+mlStayText(LL)+
+  (mv?' <button class="btn sm" type="button" id="mlMv">'+T('انقل المحفوظ في المتصفح للخادم','Move what this browser saved to the server')+'</button> <span class="small" id="mlMvMsg" aria-live="polite"></span>':'')+'</div>';
  h+='<div class="tabs2 no-print" style="margin-bottom:12px">'+[['wo','أوامر العمل','Work orders'],['ins','الفحص اليومي','Daily inspection'],['pm','خطط الصيانة الوقائية','Preventive plans'],['rel','الاعتمادية (30 يوم)','Reliability (30 days)']].map(function(t){return '<button type="button" data-ml="'+t[0]+'" class="'+(mlTab===t[0]?'on':'')+'">'+T(t[1],t[2])+'</button>'}).join('')+'</div>';
  if(mlTab==='wo'){
   h+='<div class="card"><h3>'+T('أوامر العمل','Work orders')+'<span><button class="btn sm" type="button" id="mlCsv">'+ic('dl')+'CSV</button> <button class="btn sm" type="button" id="mlXl">'+ic('dl')+'Excel</button> <button class="btn p sm" type="button" id="mlNew">'+ic('plus')+T('أمر عمل','Work order')+'</button></span></h3><div class="tw"><table><thead><tr><th>#</th><th>'+T('المركبة','Vehicle')+'</th><th>'+T('النوع','Type')+'</th><th>'+T('الحالة','Status')+'</th><th>'+T('الفتح','Opened')+'</th><th>'+T('التوقف (س)','Downtime (h)')+'</th><th>'+T('التكلفة','Cost')+'</th><th>'+T('الوصف','Description')+'</th></tr></thead><tbody>'+
@@ -2074,7 +2085,7 @@ function rMaintLive(full){var el=$('#v-maint');
  $$('[data-ml]').forEach(function(b){b.onclick=function(){mlTab=b.dataset.ml;rMaint(false)}});
  var on=function(s,f){var x=$(s);if(x)x.onclick=f};
  on('#mlNew',function(){mlWoForm()});on('#mlPn',mlPmForm);
- on('#mlMv',function(){var b=this,L=mlLeft();confirmBox(T('نقل المحفوظ في المتصفح','Move what this browser saved'),esc(T('نقل ','Move ')+num(L.wo.length)+T(' أمر عمل و',' work orders and ')+num(L.plans.length)+T(' خطة صيانة من هذا المتصفح إلى الخادم؟ أوامر العمل تُحفظ لشركتك، وخطط الصيانة بالكيلومتر أو بساعات المحرك تصبح خطط صيانة في Traccar على مركباتها. خطط الصيانة بالأيام تبقى في المتصفح. لا يتغيّر شيء موجود على الخادم، وتبقى نسخة المتصفح محفوظة باسم آخر.',' service plans from this browser to the server? Work orders are kept for your company, and plans by km or engine hours become Traccar maintenance plans on their vehicles. Plans by days stay in the browser. Nothing already on the server changes, and the browser copy is kept under another name.')),T('نقل','Move'),function(){
+ on('#mlMv',function(){var b=this,L=mlCount();confirmBox(T('نقل المحفوظ في المتصفح','Move what this browser saved'),esc(T('نقل ','Move ')+num(L.wo)+T(' أمر عمل و',' work orders and ')+num(L.plans)+T(' خطة صيانة من هذا المتصفح إلى الخادم؟ أوامر العمل تُحفظ لشركتك، وخطط الصيانة بالكيلومتر أو بساعات المحرك تصبح خطط صيانة في Traccar على مركباتها. خطط الصيانة بالأيام تبقى في المتصفح. لا يتغيّر شيء موجود على الخادم، وتبقى نسخة المتصفح محفوظة باسم آخر.',' service plans from this browser to the server? Work orders are kept for your company, and plans by km or engine hours become Traccar maintenance plans on their vehicles. Plans by days stay in the browser. Nothing already on the server changes, and the browser copy is kept under another name.')),T('نقل','Move'),function(){
   mlMove(b,function(o){toast((o.err?T('توقف النقل: ','The move stopped: ')+o.err+'. ':'')+T('نُقل ','Moved ')+num(o.wo)+T(' أمر عمل و',' work orders and ')+num(o.plans)+T(' خطة',' plans')+(o.left?T('، وبقي في المتصفح ',', and ')+num(o.left)+T(' (مركبة ليست في حسابك أو خطة بالأيام)',' stay in the browser (a vehicle not in your account, or a plan by days)'):''),o.err?'warn':'ok');rMaint(false)})})});
  $$('[data-mlw]').forEach(function(t){t.onclick=function(){var w=c.wo.find(function(x){return x.id===t.dataset.mlw});if(w)mlWoForm(w)}});
  $$('[data-mlpm]').forEach(function(b){b.onclick=function(){mlWoForm({deviceId:+b.dataset.mlpm,type:'PM',desc:b.dataset.mlpn})}});
@@ -3519,13 +3530,19 @@ function dvFromForm(old,ed){var name=$('#dvN').value.trim(),imei=$('#dvI').value
 function dvAssign(ed,id,now,before,fresh){if((now||'')===(before||''))return Promise.resolve();
  var add=ed.users.filter(function(u){return now&&u.name===now});
  return cuEach(add,function(u){return trJson('/devices',{q:'userId='+u.id}).then(function(l){if((l||[]).some(function(d){return d.id===id}))return;return trJson('/permissions',{method:'POST',body:{userId:u.id,deviceId:id}})})})
-  .then(function(){if(fresh)return;var h=ed.hold&&ed.hold[id];return (h?Promise.resolve(h):dvHolders(ed,id)).then(function(list){if(ed.hold)delete ed.hold[id];
-   return cuEach(list.filter(function(u){return !(now&&u.name===now)}),function(u){return trJson('/permissions',{method:'DELETE',body:{userId:u.id,deviceId:id}})})})})}
+  .then(function(){if(fresh)return;var h=ed.hold&&ed.hold[id];return Promise.all([h?Promise.resolve(h):dvHolders(ed,id),dvCo(ed)]).then(function(x){if(ed.hold)delete ed.hold[id];
+   return cuEach(dvOff(ed,x[0],now,x[1]),function(u){return trJson('/permissions',{method:'DELETE',body:{userId:u.id,deviceId:id}})})})})}
+// Review finding 95: staff of the same company as the new customer (viewer, dispatcher, mechanic) stay linked; only accounts
+// of other companies, or of no company, are unlinked. The companies come from /api/tenants; without them nothing is kept.
+function dvCo(ed){if(ed.co)return Promise.resolve(ed.co);return fetch('api/tenants',{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}})
+ .then(function(r){return r.ok?r.json():null}).catch(function(){return null}).then(function(j){var m={};((j&&j.tenants)||[]).forEach(function(t){(t.members||[]).forEach(function(x){m[x.userId]=t.id})});return ed.co=m})}
+function dvOff(ed,list,now,co){var nu=now?ed.users.filter(function(u){return u.name===now}):[],tn=nu.length===1?co[nu[0].id]:undefined;
+ return list.filter(function(u){return !(now&&u.name===now)&&!(tn!=null&&co[u.id]===tn)})}
 function dvHolders(ed,id){var out=[];return cuEach(ed.users,function(u){return trJson('/devices',{q:'userId='+u.id}).then(function(l){if((l||[]).some(function(d){return d.id===id}))out.push(u)})}).then(function(){return out})}
 // Moving a vehicle to another customer here shows the new customer its old trips: say so, and save only on a second press
 function dvMoveCheck(ed,d,now,before){if((now||'')===(before||''))return Promise.resolve();ed.hold=ed.hold||{};ed.ok=ed.ok||{};var key=d.id+'|'+(now||'');
  if(ed.ok[key])return Promise.resolve();
- return dvHolders(ed,d.id).then(function(h){ed.hold[d.id]=h;ed.ok[key]=1;var off=h.filter(function(u){return !(now&&u.name===now)}).map(function(u){return u.name});
+ return Promise.all([dvHolders(ed,d.id),dvCo(ed)]).then(function(x){var h=x[0];ed.hold[d.id]=h;ed.ok[key]=1;var off=dvOff(ed,h,now,x[1]).map(function(u){return u.name});
   throw new Error((now?T('تنبيه: سيرى ','Note: ')+now+T(' رحلات هذه المركبة وتقاريرها القديمة، من قبل الربط أيضًا.',' will see this vehicle\'s old trips and reports too, from before the link.'):T('تنبيه: ستُفك المركبة عن عملائها.','Note: the vehicle will be unlinked from its customers.'))+
    (off.length?T(' وستُفك عن: ',' It will be unlinked from: ')+off.join('، ')+'.':'')+' '+
    T('إذا كانت المركبة تنتقل من شركة إلى شركة، فانقلها من سجل الأجهزة: يؤرشف سجلها القديم ويبدأ سجلًا جديدًا. للمتابعة هنا اضغط «حفظ» مرة أخرى.','If the vehicle is moving from one company to another, move it in the device registry instead: it archives the old record and starts a new one. To go on here, press Save again.'))})}
