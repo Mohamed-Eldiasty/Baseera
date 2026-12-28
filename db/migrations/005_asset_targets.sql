@@ -5,7 +5,7 @@ ALTER TABLE assets ADD COLUMN IF NOT EXISTS target_tonnage_per_day numeric CHECK
 ALTER TABLE assets ADD COLUMN IF NOT EXISTS planned_hours_per_day  numeric CHECK (planned_hours_per_day IS NULL OR (planned_hours_per_day > 0 AND planned_hours_per_day <= 24));
 
 -- Load records (tonnage per trip or per day) live in business_records as the collection 'loads'.
--- 'calibrations' and 'drivers' are listed too (migrations 009 and 010), so running this file again never fails on their rows.
+-- 'calibrations', 'drivers' and 'shares' are listed too (migrations 009 to 011), so running this file again never fails on their rows.
 ALTER TABLE business_records DROP CONSTRAINT IF EXISTS business_records_collection_check;
 ALTER TABLE business_records ADD CONSTRAINT business_records_collection_check
-  CHECK (collection IN ('workOrders','inspections','installs','tickets','invoices','leads','config','loads','calibrations','drivers'));
+  CHECK (collection IN ('workOrders','inspections','installs','tickets','invoices','leads','config','loads','calibrations','drivers','shares'));
