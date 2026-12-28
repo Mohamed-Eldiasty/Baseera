@@ -1,23 +1,27 @@
 <!doctype html>
-<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="ar" dir="rtl" data-title-ar="حالة الخدمة | بصيرة Baseera" data-title-en="Service status | Baseera"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>حالة الخدمة | بصيرة Baseera</title><meta name="description" content="متابعة لحظية لحالة منصة بصيرة وخادم استقبال بيانات الأجهزة."><meta name="theme-color" content="#0B3D2E">
-<link rel="icon" href="/icons/icon-192.png"><link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/assets/site.css"></head>
-<body><header class="s"><div class="wrap"><a class="logo" href="/"><img src="/icons/icon-192.png" alt="">بصيرة</a><nav><a href="/index.html" class="">الرئيسية</a><a href="/devices.html" class="">الأجهزة</a><a href="/pricing.html" class="">الباقات</a><a href="/support.html" class="">الدعم</a><a href="/status.html" class="on">حالة الخدمة</a></nav><a class="cta" href="/platform.html">دخول المنصة</a></div></header>
-<div class="hero"><div class="wrap"><h1>حالة الخدمة</h1><p>متابعة لحظية لحالة منصة بصيرة وخادم استقبال بيانات الأجهزة.</p></div></div>
+<link rel="icon" href="/icons/icon-192.png"><link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/assets/site.css"><script src="/assets/site-lang.js"></script></head>
+<body><header class="s"><div class="wrap"><a class="logo" href="/"><img src="/icons/icon-192.png" alt=""><span class="ar">بصيرة</span><span class="en">Baseera</span></a><nav><a href="/index.html"><span class="ar">الرئيسية</span><span class="en">Home</span></a><a href="/devices.html"><span class="ar">الأجهزة</span><span class="en">Devices</span></a><a href="/pricing.html"><span class="ar">الباقات</span><span class="en">Plans</span></a><a href="/support.html"><span class="ar">الدعم</span><span class="en">Support</span></a><a href="/status.html" class="on" aria-current="page"><span class="ar">حالة الخدمة</span><span class="en">Service status</span></a></nav><button class="lang" id="langBtn" type="button" aria-label="English">EN</button><a class="cta" href="/#platform/live"><span class="ar">دخول المنصة</span><span class="en">Platform sign-in</span></a></div></header>
+<div class="hero"><div class="wrap"><h1><span class="ar">حالة الخدمة</span><span class="en">Service status</span></h1><p><span class="ar">متابعة لحظية لحالة منصة بصيرة وخادم استقبال بيانات الأجهزة.</span><span class="en">Live view of the Baseera platform and the server that receives device data.</span></p></div></div>
 <main class="wrap">
-<section class="pad"><div class="cards"><div class="c"><h3>الموقع والمنصة</h3><p id="s-web"><span class="tag">…</span></p></div>
-<div class="c"><h3>خادم استقبال الأجهزة</h3><p id="s-gps"><span class="tag">…</span></p><p id="s-lat" style="color:var(--mu)"></p></div>
-<div class="c"><h3>الأجهزة المتصلة</h3><p id="s-dev">—</p></div></div><p id="s-at" style="color:var(--mu);font-size:13px"></p></section></main>
-<footer class="s"><div class="wrap">© <span id="yr"></span> بصيرة لتقنيات الأساطيل — <a href="/privacy.html">سياسة الخصوصية</a> — <a href="mailto:mohamed.eldiasty@harbico.com">mohamed.eldiasty@harbico.com</a> — <a dir="ltr" href="tel:+966556192129">055 619 2129</a></div></footer>
-<script>document.getElementById('yr').textContent=new Date().getFullYear();</script>
+<section class="pad"><div class="cards"><div class="c"><h3><span class="ar">الموقع والمنصة</span><span class="en">Website and platform</span></h3><p id="s-web"><span class="tag">…</span></p></div>
+<div class="c"><h3><span class="ar">خادم استقبال الأجهزة</span><span class="en">Device server</span></h3><p id="s-gps"><span class="tag">…</span></p><p id="s-lat" style="color:var(--mu)"></p></div>
+<div class="c"><h3><span class="ar">الأجهزة المتصلة</span><span class="en">Connected devices</span></h3><p id="s-dev">—</p></div></div><p id="s-at" style="color:var(--mu);font-size:13px"></p></section></main>
+<footer class="s"><div class="wrap">© <span id="yr"></span> <span class="ar">بصيرة لتقنيات الأساطيل</span><span class="en">Baseera</span> — <a href="/privacy.html"><span class="ar">سياسة الخصوصية</span><span class="en">Privacy policy</span></a> — <a href="/support.html"><span class="ar">الدعم</span><span class="en">Support</span></a> — <a href="/status.html"><span class="ar">حالة الخدمة</span><span class="en">Service status</span></a> — <a href="mailto:mohamed.eldiasty@harbico.com">mohamed.eldiasty@harbico.com</a> — <a dir="ltr" href="tel:+966556192129">055 619 2129</a></div></footer>
 <script>
-async function chk(){const T={up:['up','يعمل بشكل طبيعي'],down:['down','متوقف'],degraded:['warn','أداء منخفض'],'not-configured':['warn','لم يُعدّ بعد'],unknown:['warn','غير معروف']};
- const tg=k=>`<span class="tag ${T[k]?.[0]||'warn'}">${T[k]?.[1]||k}</span>`;
- try{const r=await fetch('/api/status');const j=await r.json();document.getElementById('s-web').innerHTML=tg('up');document.getElementById('s-gps').innerHTML=tg(j.gpsServer);
-  document.getElementById('s-lat').textContent=j.latencyMs?('زمن الاستجابة: '+j.latencyMs+' ms'):'';
-  document.getElementById('s-dev').textContent=j.devices?(j.devices.online+' متصل من '+j.devices.total):'—';
-  document.getElementById('s-at').textContent='آخر فحص: '+new Date(j.checkedAt).toLocaleString('ar-SA-u-nu-latn')}
- catch{document.getElementById('s-web').innerHTML=tg('degraded')}}
-chk();setInterval(chk,60000);
+// Keeps the last answer so a language switch redraws it without asking the server again.
+let last=null,failed=false;
+const T={up:['up','يعمل بشكل طبيعي','Operational'],down:['down','متوقف','Down'],degraded:['warn','أداء منخفض','Degraded'],'not-configured':['warn','لم يُعدّ بعد','Not set up yet'],unknown:['warn','غير معروف','Unknown']};
+const tg=k=>{const x=T[k]||T.unknown;const s=document.createElement('span');s.className='tag '+x[0];s.textContent=siteLang.t(x[1],x[2]);return s.outerHTML};
+function draw(){const t=siteLang.t,$=id=>document.getElementById(id);
+ if(failed){$('s-web').innerHTML=tg('degraded');return}
+ if(!last)return;const j=last;
+ $('s-web').innerHTML=tg('up');$('s-gps').innerHTML=tg(j.gpsServer);
+ $('s-lat').textContent=j.latencyMs?(t('زمن الاستجابة: ','Response time: ')+j.latencyMs+' ms'):'';
+ $('s-dev').textContent=j.devices?(j.devices.online+t(' متصل من ',' online of ')+j.devices.total):'—';
+ $('s-at').textContent=t('آخر فحص: ','Last check: ')+new Date(j.checkedAt).toLocaleString(siteLang.get()==='ar'?'ar-SA-u-nu-latn':'en-GB')}
+async function chk(){try{const r=await fetch('/api/status');last=await r.json();failed=false}catch{failed=true}draw()}
+document.addEventListener('langchange',draw);chk();setInterval(chk,60000);
 </script>
 <script src="/assistant.js" defer></script></body></html>

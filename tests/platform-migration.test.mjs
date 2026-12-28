@@ -356,7 +356,7 @@ test('the install screen is for a signed-in system administrator, keeps the old 
   const k = c.obCheck(rows, { 1: { uniqueId: '350000000000014' } });
   assert.equal(JSON.stringify(k.ok.map(x => x.name)), JSON.stringify(['Unit, A', 'Zeros']));
   assert.equal(k.bad.length, 5); assert.match(k.bad.join('|'), /سطر 3: IMEI مكرر 350000000000014/); assert.match(k.bad.join('|'), /سطر 8: IMEI مكرر 350000000000101/);
-  assert.match(k.bad.join('|'), /ICCID لازم يبدأ بـ 89/); assert.equal(JSON.stringify(k.warn), JSON.stringify(['سطر 7: 89966000000000000000']));
+  assert.match(k.bad.join('|'), /يجب أن يبدأ ICCID بـ 89/); assert.equal(JSON.stringify(k.warn), JSON.stringify(['سطر 7: 89966000000000000000']));
   assert.equal(c.obCell(89966000000000000000), '~89966000000000000000', 'a long number Excel rounded is marked');
   assert.match(c.iccidProblem(c.obCell(89966000000000000000)), /اتقرّب في Excel/);
   const d = c.obDevice(k.ok[1]); assert.equal([d.category, d.attributes.assetType, d.uniqueId].join('|'), 'default|أخرى|350000000000143');

@@ -124,5 +124,5 @@ test('screens: the maintenance screen keeps empty hours and cost empty and says 
   const views = await readFile(new URL('../assets/platform-views.js', import.meta.url), 'utf8');
   assert.doesNotMatch(views, /\+x\.downtimeH \|\| 0|\+f\.get\('downtimeH'\) \|\| 0|w\.downtimeH \?\? 0/, 'no empty hours turned into 0');
   assert.match(views, /ناقص بيانات/);
-  assert.match(views, /من غير ساعات/, 'the count of breakdowns without hours is shown');
+  assert.match(views, /بلا ساعات/, 'the count of breakdowns without hours is shown');
 });

@@ -235,11 +235,11 @@ V.devices = async function (el) {
 V.smsConfig = function (d) {
   const s = B.store.data.settings, m = (d?.model || '').toUpperCase(), apn = s.apn || '<APN>', host = s.gpsHost;
   let txt, note;
-  if (/^FM[BCTP]|^FMM|^FMU/.test(m)) { txt = `  setparam 2001:${apn};2004:${host};2005:5027;2006:0`; note = 'Teltonika — المنفذ 5027 (TCP). المسافتان في البداية مطلوبتان لو مفيش اسم مستخدم/كلمة مرور SMS على الجهاز.'; }
-  else if (/VL|GT06|JM|JC|CONCOX|JIMI/.test(m)) { txt = `APN,${apn}#\nSERVER,1,${host},5023,0#`; note = 'Jimi/Concox (بروتوكول GT06) — المنفذ 5023. أكّد صيغة الأوامر وبروتوكول VL863 من دليل Jimi؛ لو الجهاز يعمل بـ JT808 استخدم المنفذ 5015.'; }
+  if (/^FM[BCTP]|^FMM|^FMU/.test(m)) { txt = `  setparam 2001:${apn};2004:${host};2005:5027;2006:0`; note = 'Teltonika — المنفذ 5027 (TCP). المسافتان في البداية مطلوبتان إن لم يوجد اسم مستخدم/كلمة مرور SMS على الجهاز.'; }
+  else if (/VL|GT06|JM|JC|CONCOX|JIMI/.test(m)) { txt = `APN,${apn}#\nSERVER,1,${host},5023,0#`; note = 'Jimi/Concox (بروتوكول GT06) — المنفذ 5023. أكّد صيغة الأوامر وبروتوكول VL863 من دليل Jimi؛ وإن كان الجهاز يعمل بـ JT808 فاستخدم المنفذ 5015.'; }
   else { txt = `Server: ${host}\nPort: حسب بروتوكول الجهاز في Traccar`; note = 'راجع قائمة الأجهزة المدعومة في Traccar لمعرفة البروتوكول والمنفذ.'; }
   B.modal('رسائل إعداد ' + (d?.name || 'الجهاز'), `<p class="muted">${esc(note)}</p><pre class="code" id="sms-t">${esc(txt)}</pre>
-    <p class="muted">IMEI في المنصة: <b class="mono">${esc(d?.uniqueId || '')}</b> — لازم يطابق IMEI الجهاز بالضبط. عدّل اسم الخادم و APN من <a href="#settings">الإعدادات</a>.</p>
+    <p class="muted">IMEI في المنصة: <b class="mono">${esc(d?.uniqueId || '')}</b> — يجب أن يطابق IMEI الجهاز تمامًا. عدّل اسم الخادم و APN من <a href="#settings">الإعدادات</a>.</p>
     <button type="button" class="btn ghost" id="sms-c">نسخ</button>`);
   $('#sms-c').onclick = () => navigator.clipboard?.writeText(txt).then(() => B.toast('تم النسخ ✅'));
 };
@@ -345,9 +345,9 @@ V.woForm = function (w = {}) {
     <label>المسؤول<input name="assignee" value="${esc(w.assignee || '')}"></label>
     <label>تاريخ الفتح<input type="datetime-local" name="opened" value="${B.isoLocal(w.opened || Date.now())}"></label>
     <label>تاريخ الإغلاق<input type="datetime-local" name="closed" value="${w.closed ? B.isoLocal(w.closed) : ''}"></label>
-    <label>ساعات التوقف<input type="number" step="0.5" min="0" name="downtimeH" value="${w.downtimeH ?? ''}" placeholder="اتركها فاضية لو غير معروفة"></label>
-    <label>التكلفة (ر.س)<input type="number" step="1" min="0" name="cost" value="${w.cost ?? ''}" placeholder="اتركها فاضية لو غير معروفة"></label></div>
-    <p class="muted small">الحقل الفاضي يفضل «ناقص بيانات» في التقارير، ولا يُحسب صفراً.</p>
+    <label>ساعات التوقف<input type="number" step="0.5" min="0" name="downtimeH" value="${w.downtimeH ?? ''}" placeholder="اتركها فارغة إن لم تكن معروفة"></label>
+    <label>التكلفة (ر.س)<input type="number" step="1" min="0" name="cost" value="${w.cost ?? ''}" placeholder="اتركها فارغة إن لم تكن معروفة"></label></div>
+    <p class="muted small">الحقل الفارغ يبقى «ناقص بيانات» في التقارير، ولا يُحسب صفراً.</p>
     <label>الوصف<textarea name="desc" rows="3">${esc(w.desc || '')}</textarea></label>`, async f => {
     const o = { id: w.id, deviceId: +f.get('deviceId'), type: f.get('type'), status: f.get('status'), assignee: f.get('assignee'), opened: new Date(f.get('opened') || Date.now()).toISOString(),
       closed: f.get('closed') ? new Date(f.get('closed')).toISOString() : (f.get('status') === 'closed' ? new Date().toISOString() : null),
@@ -378,10 +378,10 @@ V.maintenance = async function (el) {
     <label>ملاحظات<textarea name="n" rows="2"></textarea></label><button class="btn" type="submit">حفظ الفحص</button></form></section>
     <section class="card"><h3>سجل الفحوصات</h3><div class="scroll"><table><tr><th>التاريخ</th><th>المركبة</th><th>النتيجة</th><th>الفاحص</th></tr>${B.scoped('inspections').slice(-30).reverse().map(x => `<tr><td>${B.fmtDate(x.date)}</td><td>${esc(B.dev(x.deviceId)?.name || '')}</td><td><span class="tag ${x.fails ? 'bad' : 'ok'}">${x.fails ? x.fails + ' ملاحظة' : 'سليم'}</span></td><td>${esc(x.by)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">لا يوجد</td></tr>'}</table></div></section></div></div>
   <div class="tp" data-p="rel" hidden><div class="kpis small"><div class="kpi"><div class="v">${fleetAvail === null ? MISSING : B.n(fleetAvail, 1) + '%'}</div><div class="t">متوسط الإتاحة${known.length < rel.length ? ` (${known.length} من ${rel.length} مركبة)` : ''}</div></div>
-    <div class="kpi"><div class="v">${rel.reduce((s, r) => s + r.fails, 0)}</div><div class="t">الأعطال${noHours ? ` · ${noHours} من غير ساعات` : ''}</div></div><div class="kpi"><div class="v">${B.n(rel.reduce((s, r) => s + r.down, 0), 1)}</div><div class="t">ساعات التوقف</div></div>
+    <div class="kpi"><div class="v">${rel.reduce((s, r) => s + r.fails, 0)}</div><div class="t">الأعطال${noHours ? ` · ${noHours} بلا ساعات` : ''}</div></div><div class="kpi"><div class="v">${B.n(rel.reduce((s, r) => s + r.down, 0), 1)}</div><div class="t">ساعات التوقف</div></div>
     <div class="kpi"><div class="v">${B.n(rel.reduce((s, r) => s + r.cost, 0))}</div><div class="t">تكلفة الصيانة (ر.س)</div></div></div>
-    <div class="card"><p class="muted">أمر العمل اللي ساعات توقفه فاضية بيخلي الإتاحة وMTBF للمركبة «ناقص بيانات»، والعطل من غير ساعات بيخلي MTTR «ناقص بيانات». الإتاحة = (ساعات الفترة − ساعات التوقف) ÷ ساعات الفترة. MTBF = ساعات الإتاحة ÷ عدد الأعطال. MTTR = ساعات التوقف ÷ عدد الأعطال. المصدر: أوامر العمل من نوع "عطل" و"تصحيحية".</p>
-    <div class="scroll"><table><tr><th>المركبة</th><th>الأعطال</th><th>التوقف (س)</th><th>الإتاحة</th><th>MTBF (س)</th><th>MTTR (س)</th><th>التكلفة</th></tr>${rel.sort((a, b) => (a.avail ?? -1) - (b.avail ?? -1)).map(r => `<tr><td>${esc(r.d.name)}</td><td>${r.fails}${r.failsNoHours ? ` <span class="muted">(${r.failsNoHours} من غير ساعات)</span>` : ''}</td><td>${B.n(r.down, 1)}${r.missing ? ' +؟' : ''}</td>
+    <div class="card"><p class="muted">أمر العمل الذي تُركت ساعات توقفه فارغة يجعل الإتاحة وMTBF للمركبة «ناقص بيانات»، والعطل بلا ساعات يجعل MTTR «ناقص بيانات». الإتاحة = (ساعات الفترة − ساعات التوقف) ÷ ساعات الفترة. MTBF = ساعات الإتاحة ÷ عدد الأعطال. MTTR = ساعات التوقف ÷ عدد الأعطال. المصدر: أوامر العمل من نوع "عطل" و"تصحيحية".</p>
+    <div class="scroll"><table><tr><th>المركبة</th><th>الأعطال</th><th>التوقف (س)</th><th>الإتاحة</th><th>MTBF (س)</th><th>MTTR (س)</th><th>التكلفة</th></tr>${rel.sort((a, b) => (a.avail ?? -1) - (b.avail ?? -1)).map(r => `<tr><td>${esc(r.d.name)}</td><td>${r.fails}${r.failsNoHours ? ` <span class="muted">(${r.failsNoHours} بلا ساعات)</span>` : ''}</td><td>${B.n(r.down, 1)}${r.missing ? ' +؟' : ''}</td>
     <td>${r.avail === null ? MISSING : `<span class="tag ${r.avail < 90 ? 'bad' : r.avail < 95 ? 'warn' : 'ok'}">${B.n(r.avail, 1)}%</span>`}</td><td>${r.mtbf === null ? (r.fails && r.missing ? MISSING : '—') : B.n(r.mtbf)}</td><td>${r.mttr === null ? (r.failsNoHours ? MISSING : '—') : B.n(r.mttr, 1)}</td><td>${B.n(r.cost)}</td></tr>`).join('')}</table></div></div></div>`;
   $$('.tab', el).forEach(b => b.onclick = () => { $$('.tab', el).forEach(x => x.classList.toggle('on', x === b)); $$('.tp', el).forEach(p => p.hidden = p.dataset.p !== b.dataset.t);
     // With a server, reliability comes from /api/analytics, which counts every work order, not only those loaded in the browser
