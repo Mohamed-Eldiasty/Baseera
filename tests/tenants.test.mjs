@@ -49,6 +49,7 @@ async function suite(t, env) {
     assert.equal((await put(a, wo('WO-A', 1))).status, 200, 'company admin');
   });
   await t.test('invoices: the company admin sees the company invoices, other roles see none', async () => {
+    assert.equal((await put(admin, { c: 'settings', r: { sellerName: 'Baseera', vatNo: '300000000000003' } })).status, 200);
     const v = await s.call('/api/store', { cookie: admin, body: { op: 'invoice', invoice: { customer: 'x', customerUserId: 2, month: '2026-12', plan: 'Pro', unit: 10, qty: 1, date: iso } } });
     assert.equal(v.status, 200);
     assert.deepEqual((await get(a)).invoices.map(x => x.no), [v.json.invoice.no]);
