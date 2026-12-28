@@ -84,3 +84,10 @@ test('packages promise nothing that is not built: no store app, no WhatsApp aler
   assert.doesNotMatch(index, /<span class="ar">تطبيق جوال<\/span>/);
   assert.doesNotMatch(support, /ملخص شهري تلقائي بالبريد لحسابك عند الطلب/);
 });
+
+test('packages page shows «حسب الطلب» until the prices are approved, with the figures kept behind one switch', () => {
+  assert.match(pricing, /const SHOW_PRICES=false;/);
+  assert.match(pricing, /SHOW_PRICES\?p\.price\+' <small>ر\.س \/ جهاز \/ شهر<\/small>':'حسب الطلب'/);
+  for (const n of [45, 75, 120]) assert.match(pricing, new RegExp('price:' + n + ','), 'figure ' + n + ' kept for when prices are approved');
+  assert.doesNotMatch(bot, /\b(45|75|120) ?(ر\.س|SAR)/, 'the assistant names no package price');
+});
