@@ -594,8 +594,12 @@ test('geofences: read from and saved in Traccar for a signed-in account, as the 
 test('maintenance: work orders, inspections, Traccar plans and reliability for a signed-in account, as the old screen', () => {
   const r0 = app.indexOf('var MTL='), r = app.slice(r0, app.indexOf('function rMaint(full){', r0));
   assert.ok(r0 > 0);
-  assert.match(app, /function rMaint\(full\)\{if\(S\.source==='live'\)\{rMaintLive\(full\);return\}/, 'live mode never shows the sample records');
-  assert.match(r, /if\(S\.via!=='session'\)\{el\.innerHTML=/, 'the access key alone gets nothing');
+  assert.match(app, /function rMaint\(full\)\{if\(S\.source==='live'&&!mlBrowserOnly\(\)\)\{rMaintLive\(full\);return\}/, 'live mode never shows the sample records');
+  // Review finding 72: with no database or with the key alone, live falls back to this browser's records, said in words, never samples
+  assert.match(app, /function mlBrowserOnly\(\)\{return S\.source==='live'&&\(S\.via!=='session'\|\|\(MTL\.gen===GEN&&!!MTL\.noStore\)\)\}/);
+  // The access key alone never reaches the server lists: it gets this browser's screen with a note (review finding 72)
+  assert.match(app, /if\(S\.source==='live'&&!mlBrowserOnly\(\)\)\{rMaintLive/, 'the access key alone gets nothing');
+  assert.ok([...app.matchAll(/mlOldNote\(\)/g)].length >= 4);
   assert.doesNotMatch(r, /x-dashboard-key|S\.key/, 'the access key is never sent');
   assert.doesNotMatch(app.match(/var SAMPLE_IN_LIVE=\{[^}]*\}/)[0], /maint:/);
   // The store's own lists, every page, saved one record at a time as the server takes them
@@ -633,7 +637,9 @@ test('billing: invoices and plans from the company store for a signed-in account
   assert.match(r, /stPost\(\[\{c:'plans',r:pl\}\]\)/);
   assert.match(r, /JSON\.stringify\(\{op:'invoice',invoice:v\}\)/);
   assert.match(r, /customerUserId:cu\.id/, 'the customer account decides the name on the server');
-  assert.equal([...r.matchAll(/confirmBox\(/g)].length, 1, 'issuing asks first');
+  // Issuing asks first; a second invoice for the same customer and month asks again (review finding 75)
+  assert.equal([...r.matchAll(/confirmBox\(/g)].length, 2, 'issuing asks first');
+  assert.match(r, /if\(again===true\)v\.again=true;/);
   // Every invoice the server keeps, page by page; narrowed by the customer picker on the account id, never the name
   assert.match(r, /stAll\('invoices'\)/); assert.match(r, /x\.more&&x\.next\?page\(x\.next,acc,n\+1\):acc/);
   assert.match(r, /cuvRecs\(d\.invoices,'inv'\)/); assert.match(app, /var u=by==='inv'\?r\.customerUserId:r\.userId;/);

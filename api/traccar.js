@@ -85,6 +85,25 @@ export default async function handler(req, res) {
       if (!allowed) return res.status(403).json({ error: 'غير مصرّح — تواصل مع إدارة بصيرة' });
     }
   }
+  // Review finding 74: staff may not link a device that the registry gives to a company to someone outside that company.
+  // The registry move archives the old record and starts a new one; a plain link would show the new customer the old trips.
+  if (req.method === 'POST' && p === '/permissions' && storeReady()) {
+    const body = typeof req.body === 'string' ? parse(req.body) : req.body;
+    const pairs = (Array.isArray(body) ? body : [body]).filter(x => x && Number.isInteger(x.userId) && Number.isInteger(x.deviceId));
+    if (pairs.length) {
+      let clash;
+      try {
+        clash = await transaction(null, async t => {
+          for (const x of pairs) {
+            const reg = (await t.rows('devices', { traccarId: x.deviceId })).find(d => d.tenantId != null);
+            if (reg && ((await t.membership(x.userId))?.tenantId ?? null) !== reg.tenantId) return true;
+          }
+          return false;
+        });
+      } catch (e) { console.error('registry not checked:', e.message); return res.status(503).json({ error: 'تعذّر التحقق من سجل الأجهزة، حاول لاحقًا' }); }
+      if (clash) return res.status(409).json({ error: 'هذا الجهاز مسجل لشركة في سجل الأجهزة. انقله من سجل الأجهزة: يؤرشف سجله القديم ويبدأ سجلًا جديدًا للشركة الجديدة.' });
+    }
+  }
   const url = B + p + (qs.toString() ? '?' + qs : '');
   const headers = { ...sessionHeaders(req), Accept: req.headers.accept || 'application/json' };
 

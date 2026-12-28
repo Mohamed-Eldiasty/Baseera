@@ -65,6 +65,8 @@ async function bill(b, me, issue) {
     // Two clicks at the same moment must not both issue the month (review finding 6): the second run waits, then finds the first one's invoices.
     if (issue) await t.lock('billing-run');
     const plans = await t.get('config', 'plans'), lines = [];
+    // A tax invoice needs the seller's VAT number (review finding 75): without it the run issues nothing and says why
+    const noVat = !/^\d{15}$/.test((await t.get('config', 'settings'))?.vatNo || '');
     for (const tenant of await t.tenants()) {
       if (only && !only.has(tenant.id)) continue;
       if (tenant.status === 'suspended') { lines.push({ tenantId: tenant.id, name: tenant.name, skip: 'company suspended' }); continue; }
@@ -73,8 +75,11 @@ async function bill(b, me, issue) {
       const activeDevices = (await t.rows('devices', { tenantId: tenant.id, status: 'active' })).length;
       const line = { name: tenant.name, ...invoiceFor({ tenant, sub, plans, activeDevices, month: b.month }) };
       if (line.invoice) {
-        const already = (await t.all('invoices', { tenant: tenant.id, owners: [] })).find(i => i.source === 'subscription' && i.month === b.month);
+        // Any invoice of the company for the month counts, one issued by hand too (review finding 75)
+        const already = (await t.all('invoices', { tenant: tenant.id, owners: [] })).find(i => i.month === b.month);
+        if (already && already.source !== 'subscription') { lines.push({ tenantId: tenant.id, name: tenant.name, skip: 'already invoiced by hand', no: already.no }); continue; }
         if (already) { lines.push({ tenantId: tenant.id, name: tenant.name, skip: 'already invoiced', no: already.no }); continue; }
+        if (noVat) { lines.push({ tenantId: tenant.id, name: tenant.name, skip: 'seller VAT number missing' }); continue; }
         if (issue) for (;;) { // same numbering as invoices issued by hand: no gaps, no duplicates
           const inv = { no: 'INV-' + riyadhYear() + '-' + String(await t.next('invoice')).padStart(5, '0'), ...line.invoice, customerUserId: null };
           if (await t.add('invoices', inv.no, inv, { tenant: tenant.id })) { line.invoice = inv; break; }
