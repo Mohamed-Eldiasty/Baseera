@@ -40,6 +40,10 @@
     {
       "source": "/api/readiness",
       "destination": "/api/views?view=readiness"
+    },
+    {
+      "source": "/api/equipment",
+      "destination": "/api/views?view=equipment"
     }
   ]
 }
