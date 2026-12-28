@@ -76,6 +76,11 @@ export async function startTraccar() {
       const mine = POSITIONS.filter(p => me.devices.includes(p.deviceId));
       return send(200, q.get('id') ? mine.filter(p => p.id === +q.get('id')) : mine);
     }
+    if (u.pathname === '/api/reports/route') { // server.route: positions to answer with, only of the account's devices and the period
+      const want = u.searchParams.getAll('deviceId').map(Number).filter(d => me.devices.includes(d)), q = u.searchParams;
+      if (server.routeBroken) return send(500, {});
+      return send(200, (server.route || []).filter(p => want.includes(p.deviceId) && p.fixTime >= q.get('from') && p.fixTime < q.get('to')));
+    }
     if (u.pathname === '/api/users') return send(200, me.administrator ? USERS.map(pub) : [pub(me)]);
     if (u.pathname === '/api/statistics') { res.writeHead(400, { 'Content-Type': 'text/plain' }); return res.end('java.lang.SecurityException: Administrator access required\n\tat org.traccar.X'); }
     send(200, []);
