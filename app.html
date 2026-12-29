@@ -1745,8 +1745,8 @@ function genTrack(u,dstr){if(!u.rk||!ROUTES[u.rk])return [];var r=rng(hash(u.id+
 function rpLoad(){rpStop();var u=byId[$('#rpU').value],ds=$('#rpD').value,msg=$('#rpMsg');if(!u||!ds){msg.textContent=T('اختر مركبة وتاريخًا','Choose a unit and a date');return}
  if(dayStart(ds)>Date.now()){msg.textContent=T('لا يمكن اختيار تاريخ مستقبلي','Future dates are not allowed');return}
  msg.textContent=T('جارٍ التحميل…','Loading…');
- var p=S.source==='demo'?Promise.resolve(genTrack(u,ds)):S.via==='session'?vehRoute(u.devId,dayStart(ds),dayStart(ds)+86400000):api({action:'route',deviceId:u.devId,from:new Date(dayStart(ds)).toISOString(),to:new Date(dayStart(ds)+86400000).toISOString()}).then(function(j){return (j.points||[]).map(function(x){return {t:Date.parse(x.time),lat:x.lat,lon:x.lon,spd:x.speedKmh||0,ign:x.ignition}})});
- p.then(function(pts){rp.pts=pts.filter(function(x){return x.lat!=null&&isFinite(x.t)});rp.i=0;rp.unit=u;msg.textContent=rp.pts.length?num(rp.pts.length)+T(' نقطة',' points'):T('لا توجد بيانات لهذا اليوم','No data for this day');rpBuild()}).catch(function(e){msg.textContent=e.message;rp.pts=[];rpBuild()})}
+ var p=S.source==='demo'?Promise.resolve(genTrack(u,ds)):S.via==='session'?vehRoute(u.devId,dayStart(ds),dayStart(ds)+86400000):rpKeyDay(u.devId,dayStart(ds),dayStart(ds)+86400000);
+ p.then(function(pts){rp.pts=pts.filter(function(x){return x.lat!=null&&isFinite(x.t)});rp.i=0;rp.unit=u;msg.textContent=(rp.pts.length?num(rp.pts.length)+T(' نقطة',' points'):T('لا توجد بيانات لهذا اليوم','No data for this day'))+rpCutMsg(pts.cut);rpBuild()}).catch(function(e){msg.textContent=e.message;rp.pts=[];rpBuild()})}
 function rpBuild(){var m=maps.replay;if(!m)return;m.invalidateSize();rp.layer.clearLayers();rp.mk=null;var P=rp.pts,u=rp.unit,lim=u?limitFor(u):999;
  $('#rpRange').max=Math.max(0,P.length-1);$('#rpRange').value=0;$('#rpRange').disabled=!P.length;$('#rpPlay').disabled=!P.length;
  if(!P.length){$('#rpSide').innerHTML='<div class="empty">'+T('لا توجد بيانات','No data')+'</div>';$('#rpInfo').textContent='—';return}
@@ -1783,11 +1783,22 @@ function rpAddRow(id){var box=$('#rpMore');if(!box)return;var n=$$('.rpx',box).l
  var w=document.createElement('div');w.className='rpx';
  w.innerHTML='<label class="f"><span><i class="rdot" style="background:'+RP_COL[n]+'"></i>'+T('مقارنة ','Compare ')+(n+2)+'</span><select aria-label="'+T('مركبة للمقارنة','Unit to compare')+'">'+rpOpts(pick)+'</select></label><button class="btn sm ghost" type="button" aria-label="'+T('إزالة','Remove')+'">✕</button>';
  w.querySelector('button').onclick=function(){w.remove();rpRecolor();rpAddBtn()};box.appendChild(w);rpAddBtn()}
-function rpRecolor(){$$('#rpMore .rpx').forEach(function(w,i){var sw=w.querySelector('.sw');if(sw)sw.style.background=RP_COL[i];var sp=w.querySelector('label span');if(sp)sp.lastChild.textContent=T('مقارنة ','Compare ')+(i+2)})}
+function rpRecolor(){$$('#rpMore .rpx').forEach(function(w,i){var sw=w.querySelector('.rdot');if(sw)sw.style.background=RP_COL[i];var sp=w.querySelector('label span');if(sp)sp.lastChild.textContent=T('مقارنة ','Compare ')+(i+2)})}
 // one vehicle's points between two times, demo or live, in the same shape as the one-day replay
 function rpFetch(u,from,to){if(S.source==='demo'){var out=[];for(var t=from;t<to;t+=86400000)out=out.concat(genTrack(u,ymd(t+3600000)));return Promise.resolve(out)}
  if(!u.devId)return Promise.resolve([]);
- return (S.via==='session'?vehRoute(u.devId,from,to):api({action:'route',deviceId:u.devId,from:new Date(from).toISOString(),to:new Date(to).toISOString()}).then(function(j){return (j.points||[]).map(function(x){return {t:Date.parse(x.time),lat:x.lat,lon:x.lon,spd:x.speedKmh||0,ign:x.ignition}})}))}
+ if(S.via==='session')return vehRoute(u.devId,from,to);
+ // With the staff key the server returns at most RP_KEYMAX points per request, so the range is asked for one day at a
+ // time, in turn. A day that still fills the limit is cut short: out.cut keeps the time where its points stop.
+ var out=[],t=from;out.cut=null;
+ var next=function(){if(t>=to)return Promise.resolve(out);var e=Math.min(to,t+86400000),s0=t;t=e;
+  return rpKeyDay(u.devId,s0,e).then(function(P){out.push.apply(out,P);if(P.cut&&out.cut==null)out.cut=P.cut;return next()})};
+ return next()}
+var RP_KEYMAX=20000;
+function rpKeyDay(devId,from,to){return api({action:'route',deviceId:devId,from:new Date(from).toISOString(),to:new Date(to).toISOString()}).then(function(j){var a=j.points||[],P=a.map(function(x){return {t:Date.parse(x.time),lat:x.lat,lon:x.lon,spd:x.speedKmh||0,ign:x.ignition}});
+ P.cut=null;if(a.length>=RP_KEYMAX){var last=P.reduce(function(m,x){return isFinite(x.t)&&x.t>m?x.t:m},0);P.cut=last||from}return P})}
+// the note shown when a route came back cut short at the staff key's limit
+function rpCutMsg(cut){return cut?' · '+T('المسار ناقص: الجهاز أرسل أكثر من ','The route is incomplete: the device sent more than ')+num(RP_KEYMAX)+T(' نقطة في يوم، فتوقف العرض عند ',' points in a day, so it stops at ')+fDT(cut)+T('. الدخول بحساب يعرضه كاملاً.','. Signing in with an account shows all of it.'):''}
 function rpClean(P){return (P||[]).filter(function(x){return x.lat!=null&&isFinite(x.t)}).sort(function(a,b){return a.t-b.t})}
 var _rpLoad1=rpLoad;rpLoad=function(){var d1=$('#rpD').value,d2=$('#rpD2')?$('#rpD2').value:'',more=$$('#rpMore .rpx select').map(function(x){return byId[x.value]}).filter(Boolean);
  if((!d2||d2===d1)&&!more.length){rp.extra=[];return _rpLoad1()}
@@ -1799,10 +1810,10 @@ var _rpLoad1=rpLoad;rpLoad=function(){var d1=$('#rpD').value,d2=$('#rpD2')?$('#r
  var to=Math.min(b+86400000,Date.now()),seen={};seen[u.id]=1;more=more.filter(function(x){if(seen[x.id])return false;seen[x.id]=1;return true});
  msg.textContent=T('جارٍ التحميل…','Loading…');
  Promise.all([rpFetch(u,a,to)].concat(more.map(function(x){return rpFetch(x,a,to).catch(function(){return null})}))).then(function(all){
-  rp.pts=rpClean(all[0]);rp.i=0;rp.unit=u;
+  var cut0=all[0]&&all[0].cut;rp.pts=rpClean(all[0]);rp.i=0;rp.unit=u;
   rp.extra=more.map(function(x,i){return {u:x,pts:all[i+1]==null?null:rpClean(all[i+1]),col:RP_COL[i]}});
   var miss=rp.extra.filter(function(e){return e.pts===null}).map(function(e){return e.u.name});
-  msg.textContent=(rp.pts.length?num(rp.pts.length)+T(' نقطة',' points'):T('لا توجد بيانات للمركبة الأولى في هذه الفترة','No data for the first unit in this period'))+(miss.length?' · '+T('تعذر تحميل: ','Could not load: ')+miss.join('، '):'');
+  msg.textContent=(rp.pts.length?num(rp.pts.length)+T(' نقطة',' points'):T('لا توجد بيانات للمركبة الأولى في هذه الفترة','No data for the first unit in this period'))+(miss.length?' · '+T('تعذر تحميل: ','Could not load: ')+miss.join('، '):'')+rpCutMsg(cut0)+(rp.extra.some(function(e,i){return all[i+1]&&all[i+1].cut})?' · '+T('مسار مركبة مقارنة ناقص عند حد النقاط','A compared unit\'s route is cut at the points limit'):'');
   rpBuild()}).catch(function(e){msg.textContent=e.message;rp.pts=[];rp.extra=[];rpBuild()})};
 var _rpBuild1=rpBuild;rpBuild=function(){_rpBuild1();var X=rp.extra||[],P=rp.pts;
  // over several days, times alone are ambiguous: show the start and end with their dates, and each stop's day
@@ -2453,7 +2464,7 @@ function rSettings(){
  var fa=$('#sAcct');if(fa)fa.onsubmit=function(e){e.preventDefault();var em=$('#sEmail').value.trim(),pw=$('#sPass').value,m=$('#sAcctMsg');$('#sPass').value='';m.textContent='';
   signIn(em,pw).then(function(){try{history.replaceState(null,'','#live')}catch(e){}restartLive();return liveRefresh()}).then(function(){if(S.conn==='ok'){toast(T('تم تسجيل الدخول','Signed in'),'ok');go('live')}else rSettings()}).catch(function(err){m.textContent=(err&&err.message)||'Error'})};
  var ao=$('#sAcctOut');if(ao)ao.onclick=function(){ao.disabled=true;signOut().then(function(){rSettings()},function(e){ao.disabled=false;toast(e.message,'warn')})};
- var rs=$('#sReset');if(rs)rs.onclick=function(){confirmBox(T('إعادة ضبط المحاكاة','Reset the simulation'),T('سيتم حذف بيانات المحاكاة فقط (الأسوار والخطط وأوامر العمل والفحوصات والعقود والفواتير والرحلات والتكاملات في المحاكاة) وإعادة إنشائها. لا تتأثر بيانات الوضع المباشر.','Only the simulation\'s data is cleared (its geofences, plans, work orders, inspections, contracts, invoices, trips and integrations) and created again. Live data is not touched.'),T('إعادة الضبط','Reset'),function(){['dtp-demo-geo','dtp-demo-plans','dtp-demo-wo','dtp-demo-svc','dtp-demo-insp','dtp-demo-rent','dtp-demo-bill','dtp-demo-trips','dtp-demo-int','dtp-demo-docs'].forEach(function(k){try{localStorage.removeItem(k)}catch(e){}});location.reload()})};
+ var rs=$('#sReset');if(rs)rs.onclick=function(){confirmBox(T('إعادة ضبط المحاكاة','Reset the simulation'),T('سيتم حذف بيانات المحاكاة فقط (الأسوار والخطط وأوامر العمل والفحوصات والعقود والفواتير والرحلات والتكاملات في المحاكاة) وإعادة إنشائها. لا تتأثر بيانات الوضع المباشر.','Only the simulation\'s data is cleared (its geofences, plans, work orders, inspections, contracts, invoices, trips and integrations) and created again. Live data is not touched.'),T('إعادة الضبط','Reset'),function(){['dtp-demo-geo','dtp-demo-plans','dtp-demo-wo','dtp-demo-svc','dtp-demo-insp','dtp-demo-rent','dtp-demo-bill','dtp-demo-trips','dtp-demo-int','dtp-demo-docs','dtp-demo-crules'].forEach(function(k){try{localStorage.removeItem(k)}catch(e){}});location.reload()})};
 }
 var liveTimer=null;
 function restartLive(){if(liveTimer){clearInterval(liveTimer);liveTimer=null}if(S.source==='live')liveTimer=setInterval(liveRefresh,S.refresh*1000)}
@@ -2738,26 +2749,35 @@ function showRep(r){showRepBase(r);if(r.chart&&r.chart.labels.length>1){var c=$(
    Live, they come from Traccar's summary and trips reports, as the device sent them. Driver attendance needs the drivers list
    (driver cards), so here the day is the vehicle's; the driver's name is added where drivers are set up. */
 REPS.unused=['مركبات غير مستخدمة','Unused vehicles'];REPS.lowuse=['استخدام قليل','Low use'];REPS.attend=['أول وآخر حركة يومياً','First and last movement each day'];
-function lowKm(){var v=parseFloat(lsRaw('dt-lowkm'));return isFinite(v)&&v>0&&v<=2000?v:20}
-// A vehicle is unused when it moved under 1 km and ran its engine under 6 minutes in the whole period
+function lowKm(){var v=parseFloat(lsRaw('dtp-lowkm'));return isFinite(v)&&v>0&&v<=2000?v:20}
+// A vehicle is unused when it moved under 1 km and ran its engine under 6 minutes in the whole period.
+// Nothing is made up: a device that sent nothing in the period (x.nodata) has no distance or hours to show, and a device
+// that does not send engine hours (x.eng null) shows "—" there; neither is counted as unused, each gets its own line.
 function useRows(type,R0,list){var n=R0.days.length,lim=lowKm(),H,rows=[];
- if(type==='unused'){H=[T('المركبة','Unit'),T('المسافة (كم)','Distance (km)'),T('ساعات المحرك','Engine h'),T('آخر اتصال','Last contact')];
-  list.forEach(function(x){if(x.km<1&&x.eng<.1)rows.push([x.name,num(x.km,1),num(x.eng,1),x.last?fDT(x.last):'—'])})}
+ if(type==='unused'){H=[T('المركبة','Unit'),T('المسافة (كم)','Distance (km)'),T('ساعات المحرك','Engine h'),T('آخر اتصال','Last contact'),T('الحالة','Status')];var noEng=[],noData=[];
+  list.forEach(function(x){var lc=x.last?fDT(x.last):'—';
+   if(x.nodata)noData.push([x.name,'—','—',lc,T('لا توجد بيانات من الجهاز في الفترة','No data from the device in the period')]);
+   else if(x.km<1&&x.eng==null)noEng.push([x.name,num(x.km,1),'—',lc,T('لم تتحرك، والجهاز لا يرسل ساعات المحرك','Did not move; the device does not send engine hours')]);
+   else if(x.km<1&&x.eng<.1)rows.push([x.name,num(x.km,1),num(x.eng,1),lc,T('غير مستخدمة','Unused')])});
+  rows=rows.concat(noEng,noData)}
  else{H=[T('المركبة','Unit'),T('المسافة (كم)','Distance (km)'),T('كم في اليوم','km per day'),T('ساعات المحرك','Engine h'),T('الحد (كم في اليوم)','Limit (km per day)')];
-  list.forEach(function(x){var d=x.km/n;if(!(x.km<1&&x.eng<.1)&&d<lim)rows.push([x.name,num(x.km,1),num(d,1),num(x.eng,1),num(lim)])})}
- return {H:H,rows:rows,none:type==='unused'?T('كل المركبات تحركت في هذه الفترة.','Every vehicle moved in this period.'):T('لا توجد مركبات تحت الحد في هذه الفترة.','No vehicle is under the limit in this period.'),note:type==='unused'?T('غير مستخدمة: أقل من 1 كم وأقل من 6 دقائق تشغيل في الفترة كلها.','Unused: under 1 km and under 6 minutes of engine time in the whole period.'):T('استخدام قليل: تحركت لكن أقل من ','Low use: moved, but under ')+num(lim)+T(' كم في اليوم في المتوسط. الحد يتغير من الخانة فوق.',' km a day on average. Change the limit in the box above.')}}
+  list.forEach(function(x){if(x.nodata||x.km<1&&(x.eng==null||x.eng<.1))return;var d=x.km/n;if(d<lim)rows.push([x.name,num(x.km,1),num(d,1),num(x.eng,1),num(lim)])})}
+ return {H:H,rows:rows,none:type==='unused'?T('كل المركبات تحركت في هذه الفترة.','Every vehicle moved in this period.'):T('لا توجد مركبات تحت الحد في هذه الفترة.','No vehicle is under the limit in this period.'),note:type==='unused'?T('غير مستخدمة: أقل من 1 كم وأقل من 6 دقائق تشغيل في الفترة كلها. المركبة التي لم يرسل جهازها شيئاً، أو لا يرسل ساعات المحرك، تظهر في آخر الجدول بحالتها ولا تُحسب غير مستخدمة.','Unused: under 1 km and under 6 minutes of engine time in the whole period. A vehicle whose device sent nothing, or does not send engine hours, is listed at the end with its status and is not counted as unused.'):T('استخدام قليل: تحركت لكن أقل من ','Low use: moved, but under ')+num(lim)+T(' كم في اليوم في المتوسط. الحد يتغير من الخانة فوق.',' km a day on average. Change the limit in the box above.')}}
 function attendRows(list){var H=[T('المركبة','Unit'),T('اليوم','Day'),T('أول حركة','First movement'),T('آخر حركة','Last movement'),T('الرحلات','Trips'),T('المسافة (كم)','Distance (km)')],by={},rows=[];
  list.forEach(function(t){var k=t.name+'|'+ymd(t.a),x=by[k];if(!x)x=by[k]={name:t.name,d:ymd(t.a),a:t.a,b:t.b,n:0,km:0};x.a=Math.min(x.a,t.a);x.b=Math.max(x.b,t.b);x.n++;x.km+=t.km});
- Object.keys(by).map(function(k){return by[k]}).sort(function(p,q){return p.d<q.d?-1:p.d>q.d?1:String(p.name).localeCompare(String(q.name))}).forEach(function(x){rows.push([x.name,x.d,fT(x.a),fT(x.b),x.n,num(x.km,1)])});
- return {H:H,rows:rows,note:T('اليوم هنا يوم المركبة من رحلاتها. حضور السائق باسمه يحتاج قائمة السائقين وبطاقاتهم.','The day here is the vehicle\'s, from its trips. A driver\'s attendance by name needs the drivers list and their cards.')}}
+ Object.keys(by).map(function(k){return by[k]}).sort(function(p,q){return p.d<q.d?-1:p.d>q.d?1:String(p.name).localeCompare(String(q.name))}).forEach(function(x){var bd=ymd(x.b);rows.push([x.name,x.d,fT(x.a),bd!==x.d?fT(x.b)+' ('+bd+')':fT(x.b),x.n,num(x.km,1)])});
+ return {H:H,rows:rows,note:T('اليوم هنا يوم المركبة من رحلاتها، ويُحسب من بداية الرحلة. إذا انتهت آخر رحلة في يوم تالٍ يظهر تاريخه بجانب الوقت. حضور السائق باسمه يحتاج قائمة السائقين وبطاقاتهم.','The day here is the vehicle\'s, from its trips, counted from where each trip starts. When the last trip ends on a later day, that date shows next to the time. A driver\'s attendance by name needs the drivers list and their cards.')}}
 var _useLive=liveRep;liveRep=function(type,R0,us){
  if(type!=='unused'&&type!=='lowuse'&&type!=='attend')return _useLive(type,R0,us);
  var ids=us.map(function(u){return u.devId}).filter(Boolean).join(',');if(!ids)return Promise.reject(new Error(T('لا توجد أجهزة','No devices')));
  var base={deviceId:ids,from:new Date(R0.from).toISOString(),to:new Date(Math.min(R0.to,Date.now())).toISOString()},nm=function(id){var u=byId['L'+id];return u?u.name:'#'+id};
  if(type==='attend')return repGet('trips',base).then(function(a){return attendRows(a.map(function(r){return {name:r.deviceName||nm(r.deviceId),a:Date.parse(r.startTime),b:Date.parse(r.endTime),km:(r.distance||0)/1000}}).filter(function(t){return isFinite(t.a)&&isFinite(t.b)}))});
- return repGet('summary',base).then(function(a){var seen={},list=a.map(function(r){seen[r.deviceId]=1;var u=byId['L'+r.deviceId];return {name:r.deviceName||nm(r.deviceId),km:(r.distance||0)/1000,eng:(r.engineHours||0)/3600000,last:u&&u.last}});
-  // a device with no summary row sent nothing in the period: it counts as unused, never as low use
-  us.forEach(function(u){if(u.devId&&!seen[u.devId])list.push({name:u.name,km:0,eng:0,last:u.last})});return useRows(type,R0,list)})};
+ return repGet('summary',base).then(function(a){var seen={},list=a.map(function(r){seen[r.deviceId]=1;var u=byId['L'+r.deviceId];
+   // Traccar leaves the hour counter at 0 at both ends when the device does not send engine hours: unknown, not zero
+   var hrs=(r.startHours||0)>0||(r.endHours||0)>0||(r.engineHours||0)>0;
+   return {name:r.deviceName||nm(r.deviceId),km:(r.distance||0)/1000,eng:hrs?(r.engineHours||0)/3600000:null,last:u&&u.last}});
+  // a device with no summary row sent nothing in the period: it is listed as "no data", never as unused or low use
+  us.forEach(function(u){if(u.devId&&!seen[u.devId])list.push({name:u.name,km:null,eng:null,nodata:true,last:u.last})});return useRows(type,R0,list)})};
 var _useDemo=demoRep;demoRep=function(type,R0,us){
  if(type!=='unused'&&type!=='lowuse'&&type!=='attend')return _useDemo(type,R0,us);
  if(type==='attend'){var tr=[];us.forEach(function(u){R0.days.forEach(function(ds){if(dayStart(ds)>Date.now())return;analyze(u,trackOf(u,ds)).trips.forEach(function(t){tr.push({name:u.name,a:t.a.t,b:t.b.t,km:t.km})})})});var r=attendRows(tr);r.cap=false;return r}
@@ -2768,7 +2788,7 @@ function useBox(){var sel=$('#rT');if(!sel||$('#rLow'))return;var l=document.cre
  l.innerHTML=T('حد الاستخدام القليل (كم في اليوم)','Low use limit (km a day)')+'<input type="number" id="rLow" min="1" max="2000" step="1" value="'+lowKm()+'" style="max-width:120px">';
  var row=sel.closest('.card').querySelector('.row');row.insertBefore(l,row.querySelector('.row'));
  var sync=function(){l.hidden=sel.value!=='lowuse'};sync();$$('[data-rt]').forEach(function(b){b.addEventListener('click',sync)});sel.addEventListener('change',sync);
- $('#rLow').onchange=function(){var v=Math.round(parseFloat(this.value));if(!(v>=1&&v<=2000)){this.value=lowKm();return}lsRaw('dt-lowkm',String(v))}}
+ $('#rLow').onchange=function(){var v=Math.round(parseFloat(this.value));if(!(v>=1&&v<=2000)){this.value=lowKm();return}lsRaw('dtp-lowkm',String(v))}}
 var _useRender=rReports;rReports=function(){_useRender();useBox()};
 var _useShow=showRep;showRep=function(r){_useShow(r);if(r.none&&!r.rows.length){var em=$('#rOut .empty');if(em)em.textContent=r.none}if(r.note){var c=$('#rOut .card');if(c){var p=document.createElement('p');p.className='small muted';p.textContent=r.note;c.appendChild(p)}}};
 /* ================= v4.0: JMS, cold chain, compliance, rental, billing, integrations, TCO, driver app, insights, map tools ================= */
@@ -3803,9 +3823,9 @@ function crClean(x){var K=crKinds(),out=[],ids={};if(!Array.isArray(x))return ou
   ids[o.id]=1;out.push(o)});
  return out}
 // Read again whenever the saved copy changes (another tab, a restored backup) or the account changes.
-function crList(){var key=lsKey('dtp-crules'),raw=lsRaw('dtp-crules');if(key!==CR.key||raw!==CR.raw){var x=null;try{x=JSON.parse(raw||'null')}catch(e){x=null}
+function crList(){var key=lsKey(MK('dtp-crules')),raw=lsRaw(MK('dtp-crules'));if(key!==CR.key||raw!==CR.raw){var x=null;try{x=JSON.parse(raw||'null')}catch(e){x=null}
  if(key!==CR.key)CR.s={};CR.key=key;CR.raw=raw;CR.l=crClean(x)}return CR.l}
-function crSave(){ls('dtp-crules',CR.l);CR.raw=lsRaw('dtp-crules')}
+function crSave(){ls(MK('dtp-crules'),CR.l);CR.raw=lsRaw(MK('dtp-crules'))}
 function crHM(m){return ('0'+Math.floor(m/60)).slice(-2)+':'+('0'+m%60).slice(-2)}
 function crInWin(r,now){if(!r.win)return true;var d=new Date(now),m=d.getHours()*60+d.getMinutes(),a=r.win.a,b=r.win.b;return a<b?(m>=a&&m<b):(m>=a||m<b)}
 function crGeo(id){for(var i=0;i<geos.length;i++)if(geos[i].id===id)return geos[i];return null}
@@ -3815,7 +3835,11 @@ function crCovers(r,u){return r.sc.k==='all'||(r.sc.k==='group'&&u.group===r.sc.
 function crMet(r,u,now,x){var off=st(u)==='offline';
  switch(r.k){
   case 'speed':return !off&&u.speed>r.v;
-  case 'idle':if(off)return false;if(!u.live&&u.idleFor!=null)return u.idleFor>=r.v*60;if(u.ign==null)return null;
+  case 'idle':
+   // The count starts again when the vehicle was not connected, or when two checks are more than 5 minutes apart (the
+   // computer slept, the page was in the background): the time in between was not seen, so it is not counted as standing.
+   var gap=x.seen&&now-x.seen>5*60000;x.seen=now;if(off||gap)x.idleAt=0;
+   if(off)return false;if(!u.live&&u.idleFor!=null)return u.idleFor>=r.v*60;if(u.ign==null)return null;
    if(u.ign&&u.speed<=3){if(!x.idleAt)x.idleAt=now}else x.idleAt=0;return !!x.idleAt&&now-x.idleAt>=r.v*60000;
   case 'offline':return off&&now-(u.last||0)>=r.v*60000;
   case 'ign':if(off||u.ign==null)return null;return u.ign===true;
@@ -3905,6 +3929,11 @@ rAlerts=function(full){var fresh=full||!$('#alTbl');_crRAlerts.apply(this,argume
 var _render=render;
 render=function(v,full){switch(v){case 'trips':rTrips();break;case 'cold':rCold();break;case 'wasl':rWasl();break;case 'rental':rRental();break;case 'billing':rBilling();break;case 'integ':rInteg();break;case 'tco':rTco();break;case 'driverapp':rDriverApp();break;case 'insights':rInsights();break;case 'sims':rSims();break;case 'devices':rDevices(full);break;case 'ready':rReady(full);break;case 'audit':rAudit(full);break;case 'support':rSupport(full);break;case 'companies':rCompanies(full);break;case 'registry':rRegistry(full);break;case 'accounts':rAccounts(full);break;case 'customers':rCustomers(full);break;case 'onboard':rOnboard(full);break;default:_render(v,full)}};
 refreshAll=function(){badges();badgeSrc();var still=['ready','audit','support','companies','registry','accounts','customers','onboard','reports','settings','replay','insp','cam','equip','assets','analytics','wasl','rental','billing','integ','tco','driverapp','insights','cold'];if(still.indexOf(S.view)<0)render(S.view,false);else if(S.view==='assets'&&!$('#modal').classList.contains('on')&&document.activeElement&&document.activeElement.id!=='aQq'&&document.activeElement.tagName!=='SELECT')rAssets()};
+// The drawn area's "Now" list is drawn again when the vehicles refresh and who is inside, or their status, changed;
+// not while the person is using a control in that panel, so nothing they are on moves under them.
+var _areaRefresh=refreshAll;refreshAll=function(){_areaRefresh();var p=$('#apanel');if(!p||!area.rect||area.tab!=='now'||!p.classList.contains('on'))return;
+ if(document.activeElement&&p.contains(document.activeElement)&&document.activeElement!==document.body)return;
+ var sig=areaNow().inside.map(function(u){return u.id+':'+stOf(u)+':'+(u.last||0)}).join('|');if(sig!==area.sig){area.sig=sig;areaShow()}};
 var _tripsTick=0;
 document.addEventListener('click',function(e){var tr=e.target.closest('[data-trip]');if(tr&&TR){var t=TR.list.find(function(x){return x.id===tr.dataset.trip});if(t)tripModal(t);return}var wc=e.target.closest('[data-wchk]');if(wc&&byId[wc.dataset.wchk]){waslCheck(byId[wc.dataset.wchk])}});
 document.addEventListener('keydown',function(e){if(e.key==='Enter'){var c=e.target.closest&&e.target.closest('.kbcard[data-trip]');if(c)c.click()}});

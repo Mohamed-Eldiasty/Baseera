@@ -40,6 +40,7 @@ function rulesSandbox(opts = {}) {
     EVT: {}, BKEYS: [], S: { toasts: false, sound: false, source: 'demo' }, units: opts.units || [], byId: {}, geos: opts.geos || [], GROUPS: { transport: ['النقل', 'Transport'] },
     T: a => a, esc: s => String(s ?? ''), num: v => String(v), clamp: (v, a, b) => { v = Number(v); return !isFinite(v) ? a : Math.min(b, Math.max(a, v)); },
     lsKey: k => k, lsRaw: k => (k in store ? store[k] : null), ls: (k, v) => { store[k] = JSON.stringify(v); },
+    MK: k => (ctx.S.source === 'demo' ? k.replace('dtp-', 'dtp-demo-') : k),
     st: u => (u.off ? 'offline' : u.speed > 3 ? 'moving' : 'stopped'), gpsLost: () => false,
     inGeo: (g, lat) => lat >= g.lat0 && lat <= g.lat1,
     addEv: (u, type, data) => { const e = { unit: u.id, type, data }; fired.push(e); return e; },
@@ -48,7 +49,7 @@ function rulesSandbox(opts = {}) {
     JSON, Math, Number, String, Array, Object, isFinite, console
   };
   vm.createContext(ctx); vm.runInContext(block, ctx);
-  return { ctx, store, fired, now, save: list => { store['dtp-crules'] = JSON.stringify(list); } };
+  return { ctx, store, fired, now, save: list => { store[ctx.MK('dtp-crules')] = JSON.stringify(list); } };
 }
 const rule = (o = {}) => ({ id: 'r1', name: 'Fast', on: true, k: 'speed', v: 80, sev: 'warn', q: 30, sc: { k: 'all', v: '' }, win: null, ...o });
 
@@ -116,4 +117,97 @@ test('rules: e-mail and device commands are shown but cannot be chosen, and the 
   assert.match(block, /طالما الصفحة مفتوحة/);
   assert.doesNotMatch(block, /api\(|fetch\(|sendCmd|command\(/, 'a rule never sends anything to a device or the server');
   assert.match(block, /BKEYS\.push\('dtp-crules'\)/, 'rules are in the backup file');
+});
+
+// Review findings 122 to 129 on #72.
+test('rules made in the simulation keep their own saved copy (126)', () => {
+  const sb = rulesSandbox();
+  sb.save([rule()]);
+  assert.ok('dtp-demo-crules' in sb.store && !('dtp-crules' in sb.store));
+  assert.equal(sb.ctx.crList().length, 1);
+  sb.ctx.S.source = 'live';
+  assert.equal(sb.ctx.crList().length, 0, 'the live vehicles do not get the simulation rule');
+  assert.match(app, /'dtp-demo-docs','dtp-demo-crules'\]/, 'the simulation reset clears its rules too');
+});
+
+test('rules: "engine on and standing" starts counting again after a gap or a lost connection (125)', () => {
+  const u = { id: 'u', speed: 0, ign: true, live: true };
+  const sb = rulesSandbox({ units: [u] });
+  sb.save([rule({ k: 'idle', v: 15, name: 'Idle' })]);
+  sb.ctx.crCheck();
+  sb.now.t += 60 * 60000; sb.ctx.crCheck();
+  assert.equal(sb.fired.length, 0, 'an hour unseen (the computer slept) is not counted as standing');
+  for (let i = 0; i < 16; i++) { sb.now.t += 60000; sb.ctx.crCheck(); }
+  assert.equal(sb.fired.length, 1, 'fires after 15 minutes that were seen');
+  const v = { id: 'v', speed: 0, ign: true, live: true };
+  const sb2 = rulesSandbox({ units: [v] });
+  sb2.save([rule({ k: 'idle', v: 15, name: 'Idle' })]);
+  for (let i = 0; i < 10; i++) { sb2.now.t += 60000; sb2.ctx.crCheck(); }
+  v.off = true; sb2.now.t += 60000; sb2.ctx.crCheck(); v.off = false;
+  for (let i = 0; i < 10; i++) { sb2.now.t += 60000; sb2.ctx.crCheck(); }
+  assert.equal(sb2.fired.length, 0, 'the minutes before the vehicle dropped off are not added to those after');
+});
+
+function usageSandbox() {
+  const block = app.slice(app.indexOf('/* Usage reports:'), app.indexOf('var _useLive=liveRep'));
+  const store = {};
+  const ctx = { REPS: {}, T: a => a, num: (v, d) => (v == null || !isFinite(v) ? '—' : String(Number(v).toFixed(d || 0))), fDT: t => 'D' + t, fT: t => new Date(t).toISOString().slice(11, 16),
+    ymd: t => new Date(t).toISOString().slice(0, 10), lsRaw: (k, v) => (v === undefined ? store[k] ?? null : (store[k] = v)), Object, String, Math, isFinite, parseFloat };
+  vm.createContext(ctx); vm.runInContext(block, ctx);
+  return { ctx, store };
+}
+
+test('unused vehicles: a silent device is "no data", not 0 km, and missing engine hours show as a dash (122)', () => {
+  const { ctx } = usageSandbox();
+  const R0 = { days: ['2026-12-28', '2026-12-29'] };
+  const list = [{ name: 'Parked', km: 0.2, eng: 0 }, { name: 'Silent', km: null, eng: null, nodata: true, last: 5 }, { name: 'NoHours', km: 0, eng: null }, { name: 'Moved', km: 40, eng: 3 }];
+  const r = ctx.useRows('unused', R0, list);
+  assert.deepEqual(Array.from(r.rows, x => x[0]), ['Parked', 'NoHours', 'Silent'], 'real unused first, then unknown hours, then no data');
+  const silent = r.rows.find(x => x[0] === 'Silent');
+  assert.deepEqual(Array.from(silent.slice(1, 3)), ['—', '—'], 'no distance or hours are written for a device that sent nothing');
+  assert.match(silent[4], /لا توجد بيانات من الجهاز/);
+  assert.equal(r.rows.find(x => x[0] === 'NoHours')[2], '—');
+  const low = ctx.useRows('lowuse', R0, list.concat([{ name: 'Slow', km: 10, eng: null }, { name: 'Ran', km: 0.5, eng: 2 }]));
+  assert.deepEqual(Array.from(low.rows, x => x[0]), ['Slow', 'Ran'], 'no-data and unused vehicles are never low use');
+  assert.equal(low.rows[0][3], '—');
+  const live = app.slice(app.indexOf('var _useLive=liveRep'), app.indexOf('var _useDemo=demoRep'));
+  assert.match(live, /nodata:true/);
+  assert.match(live, /startHours/, 'hours are unknown when Traccar has no hour counter for the device');
+});
+
+test('the low-use limit is kept per account (127)', () => {
+  const { ctx, store } = usageSandbox();
+  store['dtp-lowkm'] = '77';
+  assert.equal(ctx.lowKm(), 77);
+  assert.doesNotMatch(app, /'dt-lowkm'/);
+});
+
+test('attendance shows the date of a last movement on a later day (129)', () => {
+  const { ctx } = usageSandbox();
+  const a = Date.parse('2026-12-28T22:00:00Z'), b = Date.parse('2026-12-29T01:30:00Z');
+  const r = ctx.attendRows([{ name: 'T1', a, b, km: 12 }]);
+  assert.equal(r.rows[0][1], '2026-12-28');
+  assert.equal(r.rows[0][3], '01:30 (2026-12-29)');
+});
+
+test('replay with the staff key asks one day at a time and says when a day is cut at the points limit (123)', async () => {
+  const block = app.slice(app.indexOf('function rpFetch('), app.indexOf('function rpClean('));
+  const calls = [];
+  const ctx = { S: { source: 'live', via: 'key' }, T: a => a, num: v => String(v), fDT: t => new Date(t).toISOString(),
+    api: q => { calls.push([q.from, q.to]); const n = calls.length === 2 ? 20000 : 3; const t0 = Date.parse(q.from);
+      return Promise.resolve({ points: Array.from({ length: n }, (_, i) => ({ time: new Date(t0 + i * 1000).toISOString(), lat: 1, lon: 2, speedKmh: 0 })) }); },
+    Promise, Date, Math, isFinite };
+  vm.createContext(ctx); vm.runInContext(block, ctx);
+  const from = Date.parse('2026-12-23T00:00:00Z');
+  const P = await ctx.rpFetch({ devId: 7 }, from, from + 3 * 86400000);
+  assert.equal(calls.length, 3, 'one request per day');
+  assert.equal(P.length, 20006);
+  assert.equal(P.cut, from + 86400000 + 19999 * 1000, 'the cut is where the full day stops');
+  assert.match(ctx.rpCutMsg(P.cut), /المسار ناقص/);
+  assert.equal(ctx.rpCutMsg(null), '');
+});
+
+test('removing a compared vehicle recolours its dot (124) and the area list follows the refresh (128)', () => {
+  assert.match(app, /function rpRecolor\(\)\{[^}]*querySelector\('\.rdot'\)/);
+  assert.match(app, /var _areaRefresh=refreshAll;refreshAll=function/);
 });
