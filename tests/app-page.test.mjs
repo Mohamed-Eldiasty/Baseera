@@ -667,3 +667,20 @@ test('the menu has six sections and every screen once', () => {
   assert.match(app, /\.nav button\{white-space:normal/, 'long names wrap instead of being cut');
   assert.match(app, /\.side\{overflow-x:hidden\}/, 'no sideways scroll in the menu');
 });
+
+// Phone: a menu button opens the six named sections as a sheet, in place of a row of unnamed icons.
+test('the phone menu opens the six sections from a button and closes after a pick', () => {
+  assert.match(app, /<button class="ib mnb" type="button" id="mnBtn" aria-label="Menu" aria-expanded="false" aria-controls="side">/);
+  assert.match(app, /<aside class="side" id="side" aria-label="Navigation">/);
+  assert.match(app, /<div class="mback" id="mBack"><\/div>/);
+  assert.match(app, /\.mnb\{display:none\}/, 'no menu button on a wide screen');
+  const at = app.indexOf('/* Phone: the menu opens from a button'), css = app.slice(at, app.indexOf('@media(max-width:460px)', at));
+  assert.ok(at > 0 && at > app.indexOf('.gh,.sec,.sfoot'), 'the phone block comes after the icon strip rules, so it wins');
+  for (const r of ['.nav .gh{display:flex}', '.nav .grp.shut .items{display:none}', '.app.mopen .side{transform:none;visibility:visible', '[dir=rtl] .side{transform:translateX(105%)}'])
+    assert.ok(css.includes(r), r);
+  const js = app.slice(app.indexOf('function mnOpen('), app.indexOf('mnOpen(false);\n'));
+  assert.match(js, /navReveal\(S\.view\)/, 'the open menu shows the current screen\'s section');
+  assert.match(js, /e\.key==='Escape'/);
+  assert.match(js, /var _mnGo=go;go=function\(v\)\{mnOpen\(false\)/, 'a pick closes the menu');
+  assert.match(js, /innerWidth>860/, 'a wider window closes it');
+});

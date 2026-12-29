@@ -902,6 +902,24 @@ html[dir="rtl"] .it.sel{box-shadow:inset -3px 0 0 var(--acc)}
   .clock,.top h1{display:none}
   .fgrid{grid-template-columns:1fr}
 }
+/* Phone: the menu opens from a button as a sheet with the six sections, in place of the row of unnamed icons. */
+.mnb{display:none}.mback{display:none}
+@media(max-width:860px){
+  .mnb{display:inline-flex}
+  .side{position:fixed;top:0;bottom:0;inset-inline-start:0;width:min(86vw,320px);z-index:2001;flex-direction:column;overflow-x:hidden;overflow-y:auto;
+    transform:translateX(-105%);visibility:hidden;transition:transform .2s,visibility 0s .2s;box-shadow:0 0 40px rgba(0,0,0,.35)}
+  [dir=rtl] .side{transform:translateX(105%)}
+  .app.mopen .side{transform:none;visibility:visible;transition:transform .2s}
+  .app.mopen .mback{display:block;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:2000}
+  .logo{padding:16px 18px}.logo .t{display:block}
+  .nav{flex-direction:column;padding:8px}.sfoot{display:block}
+  .nav .grp{display:flex;flex-direction:column}.nav .items{display:flex;flex-direction:column}.nav .grp.shut .items{display:none}.nav .gh{display:flex}
+  .nav button{white-space:normal;padding:10px 12px}
+  .nav button span:not(.cnt){display:inline}
+  .nav .cnt{position:static;font-size:11px;padding:0 7px;min-width:20px}
+  .top h1{display:block;flex:1;min-width:0;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+@media(max-width:460px){.top h1{display:none}}
 @media(max-width:460px){.top{gap:6px;padding:8px}.ib{width:34px;height:34px}.top .srch input{width:96px}.src span.t{display:none}}
 @media print{
   body{overflow:visible;background:#fff;color:#000}
@@ -938,14 +956,16 @@ html[dir="rtl"] .it.sel{box-shadow:inset -3px 0 0 var(--acc)}
 .inv table{font-size:13px}
 @media print{.modal.on{position:static;background:none;display:block;padding:0}.modal.on .box{box-shadow:none;border:0;max-width:none}body:has(.modal.on) .app{display:none}}
 </style><script src="/assets/prices.js"></script></head><body><div class="app" id="app">
-  <aside class="side" aria-label="Navigation">
+  <aside class="side" id="side" aria-label="Navigation">
     <div class="logo"><svg class="bmark" viewBox="0 0 120 120" aria-hidden="true"><path d="M18 50 Q60 12 102 50" fill="none" style="stroke:var(--gold)" stroke-width="9" stroke-linecap="round"/><path d="M18 40 V58 Q18 80 40 80 H80 Q102 80 102 58 V40" fill="none" style="stroke:var(--mk)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><circle cx="60" cy="55" r="17" fill="none" style="stroke:var(--mk)" stroke-width="2" opacity=".35"/><circle cx="60" cy="55" r="11" style="fill:var(--mk)"/><circle cx="64" cy="51" r="3.6" style="fill:var(--mkhl)"/><path d="M60 92 L69 101 L60 110 L51 101 Z" style="fill:var(--gold)"/></svg><span class="t">بصيرة<small>BASEERA</small></span></div>
     <nav class="nav" id="nav"></nav>
     <div class="sfoot"><div>بصيرة · الإصدار 5.0</div></div>
   </aside>
 
+  <div class="mback" id="mBack"></div>
   <div class="main">
     <header class="top">
+      <button class="ib mnb" type="button" id="mnBtn" aria-label="Menu" aria-expanded="false" aria-controls="side"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
       <button class="ib" type="button" id="miniBtn" aria-label="Collapse menu"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
       <h1 id="title"></h1>
       <span class="src demo" id="srcBadge"><i></i><span class="t"></span></span>
@@ -3383,6 +3403,16 @@ function navCounts(){$$('#nav .grp').forEach(function(w){var c=w.querySelector('
 var _navBadges=badges;badges=function(){_navBadges();navCounts()};
 function navReveal(v){var g=navGroupOf(v),w=g<0?null:$('#nav .grp[data-g="'+g+'"]');if(w&&w.classList.contains('shut')){w.classList.remove('shut');w.querySelector('.gh').setAttribute('aria-expanded','true');navSaveOpen();navCounts()}}
 var _navShow=show;show=function(v){_navShow(v);navReveal(S.view)};
+/* Phone menu: the button opens the side bar as a sheet; picking a screen, the backdrop, Escape or a wider window closes it. */
+function mnOpen(on){var a=$('#app'),b=$('#mnBtn');if(!a||!b)return;a.classList.toggle('mopen',!!on);b.setAttribute('aria-expanded',on?'true':'false');
+ b.setAttribute('aria-label',on?T('إغلاق القائمة','Close menu'):T('القائمة','Menu'));if(on){navReveal(S.view);var c=$('#nav button.on');if(c)c.focus()}}
+$('#mnBtn').addEventListener('click',function(){mnOpen(!$('#app').classList.contains('mopen'))});
+$('#mBack').addEventListener('click',function(){mnOpen(false)});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&$('#app').classList.contains('mopen')){mnOpen(false);$('#mnBtn').focus()}});
+window.addEventListener('resize',function(){if(innerWidth>860&&$('#app').classList.contains('mopen'))mnOpen(false)});
+var _mnGo=go;go=function(v){mnOpen(false);return _mnGo.apply(this,arguments)};
+mnOpen(false);
+
 function navHelp(t){return '<div class="note">'+t+'</div>'}
 
 /* ---------- Trips & dispatch (JMS) ---------- */
