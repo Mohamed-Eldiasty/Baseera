@@ -810,6 +810,7 @@ html[dir="rtl"] .it.sel{box-shadow:inset -3px 0 0 var(--acc)}
 .mtools .ib.on{background:var(--acc);color:var(--on);border-color:var(--acc)}
 .drawer{position:absolute;top:10px;bottom:10px;right:10px;width:340px;max-width:calc(100% - 70px);z-index:900;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh);display:none;flex-direction:column;overflow:hidden}
 .drawer.on{display:flex}
+.apanel{right:auto;left:58px;width:320px;z-index:1001}.apanel .atabs{display:flex;gap:6px;margin-bottom:10px}.apanel .atabs .btn.on{background:var(--acc);color:var(--on);border-color:var(--acc)}.apanel .li{cursor:pointer}.apanel .arow{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:10px}.apanel .arow input{max-width:140px}
 .drawer .dh{padding:14px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:flex-start}
 .drawer .db{padding:12px 14px;overflow:auto;flex:1}
 .kv{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -901,6 +902,7 @@ html[dir="rtl"] .it.sel{box-shadow:inset -3px 0 0 var(--acc)}
   .rpside{border-inline-start:0;border-top:1px solid var(--line)}
   .ulist,.gfside{border-inline-end:0;border-bottom:1px solid var(--line)}
   .drawer{width:auto;left:10px;right:10px;max-width:none;top:auto;max-height:70%}
+  .apanel{width:auto;left:58px;right:10px}
   .mapbox.dopen .leaflet-right{right:0}
   .top .srch input{width:120px}
   .clock,.top h1{display:none}
@@ -994,10 +996,12 @@ html[dir="rtl"] .it.sel{box-shadow:inset -3px 0 0 var(--acc)}
               <button class="ib" type="button" id="tTrail" aria-label="Trails"><svg class="i" viewBox="0 0 24 24"><path d="M4 19c4 0 3-6 8-6s4-7 8-7"/><circle cx="4" cy="19" r="1.5"/><circle cx="20" cy="6" r="1.5"/></svg></button>
               <button class="ib" type="button" id="tHeat" aria-label="Heat map" title="Heat map"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="6" opacity=".6"/><circle cx="12" cy="12" r="9" opacity=".3"/></svg></button>
               <button class="ib" type="button" id="tNear" aria-label="Nearest unit"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+              <button class="ib" type="button" id="tArea" aria-label="Vehicles in an area" title="Vehicles in an area"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1" stroke-dasharray="3 2.5"/><circle cx="10" cy="11" r="1.6"/><circle cx="15" cy="14" r="1.6"/></svg></button>
             </div>
             <div class="legend" id="legend"></div>
             <div class="hint" id="nearHint"></div>
             <aside class="drawer" id="drawer" aria-live="polite"></aside>
+            <aside class="drawer apanel" id="apanel" aria-live="polite"></aside>
           </div>
         </div>
       </section>
@@ -1824,6 +1828,50 @@ var _rpInit1=initReplay;initReplay=function(){var had=!!maps.replay;_rpInit1();i
  $('#rpD2').max=ymd(Date.now());$('#rpAdd').onclick=function(){rpAddRow()};rpAddBtn()};
 var _rpUnits1=rpUnits;rpUnits=function(){_rpUnits1();$$('#rpMore .rpx select').forEach(function(x){var v=x.value;x.innerHTML=rpOpts(v)})};
 
+/* Vehicles in an area: tap two opposite corners on the live map. "Now" lists the vehicles whose last position is
+   inside; "Stopped there" lists the stops inside the area over up to 7 days (Traccar's stops report live; the demo
+   tracks in demo). A vehicle with no position is not counted, and the panel says how many there are. */
+var area={mode:0,a:null,rect:null,dot:null,tab:'now',res:null};
+function areaIn(lat,lon){if(!area.rect||lat==null||lon==null)return false;var b=area.rect.getBounds();return lat>=b.getSouth()&&lat<=b.getNorth()&&lon>=b.getWest()&&lon<=b.getEast()}
+function areaStart(){var m=maps.live;if(!m)return;areaClear();S.nearMode=false;if(typeof MS!=='undefined'&&MS.on){var tm=$('#tMea');if(tm)tm.click()}area.mode=1;$('#nearHint').textContent=T('انقر ركنين متقابلين على الخريطة لتحديد المنطقة','Tap two opposite corners on the map to mark the area');$('#nearHint').classList.add('on');toolState()}
+function areaClear(){var m=maps.live;if(area.rect&&m)m.removeLayer(area.rect);if(area.dot&&m)m.removeLayer(area.dot);area.rect=area.dot=area.a=area.res=null;area.mode=0;var p=$('#apanel');if(p){p.classList.remove('on');p.innerHTML=''}}
+function areaClick(ev){if(!area.mode)return false;if(typeof MS!=='undefined'&&MS.on){areaClear();toolState();return false}var m=maps.live,ll=[ev.latlng.lat,ev.latlng.lng];
+ if(area.mode===1){area.a=ll;area.dot=L.circleMarker(ll,{radius:5,color:'#7c3aed',fillOpacity:1}).addTo(m);area.mode=2;return true}
+ m.removeLayer(area.dot);area.dot=null;area.mode=0;$('#nearHint').classList.remove('on');
+ area.rect=L.rectangle([area.a,ll],{color:'#7c3aed',weight:2,fillOpacity:.08,dashArray:'6 4'}).addTo(m);area.tab='now';areaShow();toolState();return true}
+function areaNow(){var inside=[],nofix=0;units.forEach(function(u){if(u.lat==null){nofix++;return}if(areaIn(u.lat,u.lon))inside.push(u)});return {inside:sortUnits(inside),nofix:nofix}}
+function areaShow(){var p=$('#apanel');if(!p||!area.rect)return;S.sel=null;rDrawer();
+ var today=ymd(Date.now()),h='<div class="dh"><div style="flex:1"><b>'+T('مركبات داخل المنطقة','Vehicles in the area')+'</b><div class="small muted">'+T('المنطقة المرسومة على الخريطة','The area drawn on the map')+'</div></div><button class="ib" type="button" id="aClose" aria-label="'+T('إغلاق','Close')+'">✕</button></div><div class="db">'+
+  '<div class="atabs" role="tablist"><button class="btn sm'+(area.tab==='now'?' on':'')+'" type="button" data-at="now" role="tab" aria-selected="'+(area.tab==='now')+'">'+T('الآن','Now')+'</button><button class="btn sm'+(area.tab==='stops'?' on':'')+'" type="button" data-at="stops" role="tab" aria-selected="'+(area.tab==='stops')+'">'+T('توقفت فيها','Stopped there')+'</button></div>';
+ if(area.tab==='now'){var r=areaNow();area.res={H:[T('المركبة','Unit'),T('الحالة','Status'),T('آخر تحديث','Last update')],rows:r.inside.map(function(u){return [u.name,stName(stOf(u)),u.last?fDT(u.last):'—']})};
+  h+='<div class="small muted" style="margin-bottom:8px">'+num(r.inside.length)+T(' مركبة داخل المنطقة حسب آخر موقع',' units inside, by last position')+(r.nofix?' · '+num(r.nofix)+T(' بدون موقع لم تُحسب',' with no position not counted'):'')+'</div>'+
+   '<div class="list">'+(r.inside.length?r.inside.map(function(u){return '<div class="li" data-aid="'+esc(u.id)+'" tabindex="0" role="button"><div class="m"><b>'+esc(u.name)+'</b><div class="small muted">'+(u.last?fDT(u.last):'—')+'</div></div>'+stChip(stOf(u))+'</div>'}).join(''):'<div class="empty">'+T('لا توجد مركبات داخل المنطقة الآن','No units in the area now')+'</div>')+'</div>'}
+ else{h+='<div class="arow"><label class="f">'+T('من','From')+'<input type="date" id="aF" value="'+(area.f||today)+'" max="'+today+'"></label><label class="f">'+T('إلى','To')+'<input type="date" id="aT" value="'+(area.t||today)+'" max="'+today+'"></label><button class="btn p sm" type="button" id="aGo">'+T('بحث','Search')+'</button></div><div class="small muted" id="aMsg" aria-live="polite">'+T('التوقفات داخل المنطقة كما يحسبها تقرير التوقفات، لفترة حتى 7 أيام.','Stops inside the area, as the stops report counts them, for up to 7 days.')+'</div><div class="list" id="aList"></div>'}
+ h+='<div class="row" style="gap:6px;margin-top:12px"><button class="btn sm" type="button" id="aCsv">'+ic('dl')+'CSV</button><button class="btn sm" type="button" id="aNew">'+T('منطقة جديدة','New area')+'</button></div></div>';
+ p.innerHTML=h;p.classList.add('on');
+ $('#aClose').onclick=function(){areaClear();toolState()};$('#aNew').onclick=areaStart;
+ $$('[data-at]',p).forEach(function(b){b.onclick=function(){area.tab=b.dataset.at;areaShow()}});
+ $$('[data-aid]',p).forEach(function(li){var go1=function(){p.classList.remove('on');select(li.dataset.aid,true)};li.onclick=go1;li.onkeydown=function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();go1()}}});
+ $('#aCsv').onclick=function(){if(!area.res||!area.res.rows.length){toast(T('لا توجد نتائج للتصدير','Nothing to export'),'info');return}csv('area',area.res.H,area.res.rows)};
+ if(area.tab==='stops'){$('#aGo').onclick=areaStops;if(area.f)areaStops()}}
+function areaStops(){var f=$('#aF').value,t=$('#aT').value,msg=$('#aMsg'),list=$('#aList');area.f=f;area.t=t;if(!f||!t){msg.textContent=T('حدد التاريخين','Select both dates');return}
+ var a=dayStart(f),b=dayStart(t);if(b<a){msg.textContent=T('تاريخ النهاية قبل البداية','End date is before start date');return}var n=Math.round((b-a)/86400000)+1;if(n>7){msg.textContent=T('الحد الأقصى 7 أيام','Maximum range is 7 days');return}
+ msg.textContent=T('جارٍ البحث…','Searching…');list.innerHTML='';var to=Math.min(b+86400000,Date.now()),p;
+ if(S.source==='demo'){var out=[];units.forEach(function(u){for(var d=a;d<to;d+=86400000){analyze(u,trackOf(u,ymd(d+3600000))).stops.forEach(function(s){if(areaIn(s.a.lat,s.a.lon))out.push({u:u,a:s.a.t,b:s.b.t})})}});p=Promise.resolve(out)}
+ else{var ids=units.map(function(u){return u.devId}).filter(Boolean);if(!ids.length){msg.textContent=T('لا توجد أجهزة','No devices');return}
+  p=repGet('stops',{deviceId:ids.join(','),from:new Date(a).toISOString(),to:new Date(to).toISOString()}).then(function(rows){var out=[];rows.forEach(function(r){if(!areaIn(r.latitude,r.longitude))return;var u=byId['L'+r.deviceId];out.push({u:u||{id:null,name:r.deviceName||('#'+r.deviceId)},a:Date.parse(r.startTime),b:Date.parse(r.endTime)})});return out})}
+ p.then(function(out){out.sort(function(x,y){return y.a-x.a});var veh={};out.forEach(function(x){veh[x.u.name]=1});
+  area.res={H:[T('المركبة','Unit'),T('البداية','Start'),T('النهاية','End'),T('المدة','Duration')],rows:out.map(function(x){return [x.u.name,fDT(x.a),fDT(x.b),dur((x.b-x.a)/60000)]})};
+  msg.textContent=num(out.length)+T(' توقف · ',' stops · ')+num(Object.keys(veh).length)+T(' مركبة',' units');
+  list.innerHTML=out.length?out.slice(0,300).map(function(x){return '<div class="li"'+(x.u.id?' data-aid="'+esc(x.u.id)+'" tabindex="0" role="button"':'')+'><div class="m"><b>'+esc(x.u.name)+'</b><div class="small muted">'+fDT(x.a)+' – '+fT(x.b)+' · '+dur((x.b-x.a)/60000)+'</div></div></div>'}).join('')+(out.length>300?'<div class="small muted">'+T('عرض أول 300، والملف فيه الكل','First 300 shown; the file has them all')+'</div>':''):'<div class="empty">'+T('لم تتوقف أي مركبة داخل المنطقة في هذه الفترة','No unit stopped in the area in this period')+'</div>';
+  var pn=$('#apanel');$$('[data-aid]',list).forEach(function(li){li.onclick=function(){pn.classList.remove('on');select(li.dataset.aid,true)}})}).catch(function(e){msg.textContent=e.message})}
+var _areaInit=initLiveMap;initLiveMap=function(){var had=!!maps.live;_areaInit();if(had||!maps.live)return;var m=maps.live;
+ $('#tArea').addEventListener('click',function(){if(area.mode){areaClear();$('#nearHint').classList.remove('on');toolState();return}if(area.rect&&!$('#apanel').classList.contains('on')){areaShow();return}areaStart()});
+ $('#tNear').addEventListener('click',function(){if(area.mode){area.mode=0;if(area.dot){m.removeLayer(area.dot);area.dot=null}toolState()}});
+ m.on('click',areaClick);toolState()};
+var _areaTool=toolState;toolState=function(){_areaTool();var b=$('#tArea');if(b)b.classList.toggle('on',!!(area.mode||area.rect))};
+// opening a vehicle card closes the area panel (they share the map's edge on a phone); the area stays drawn
+var _areaDrawer=rDrawer;rDrawer=function(){_areaDrawer();if(S.sel){var p=$('#apanel');if(p)p.classList.remove('on')}};
 /* ---------- Geofences editor ---------- */
 var gEd={mode:null,pts:[],center:null,prev:null,layer:null};
 function initGeo(){if(maps.geo||!HASL)return;var m=maps.geo=newMap('mapGeo');gEd.layer=L.featureGroup().addTo(m);drawGeoEd();
