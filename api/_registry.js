@@ -56,6 +56,8 @@ export function iccidProblem(v) {
 export const LOOKS_ROUNDED = 'رقم الشريحة بينتهي بـ 4 أصفار أو أكتر، وغالبًا اتقرّب في Excel قبل ما الملف يتحفظ. راجعه على الشريحة نفسها';
 export const looksRounded = v => /0{4,}$/.test(String(v ?? '').replace(/[\s-]/g, '').replace(/F$/i, ''));
 
+// The 17 Arabic letters on Saudi plates, with the spellings people type for three of them.
+export const PLATE_LETTERS = ['ا', 'أ', 'ب', 'ح', 'د', 'ر', 'س', 'ص', 'ط', 'ع', 'ق', 'ك', 'ل', 'م', 'ن', 'ه', 'هـ', 'و', 'ى', 'ي'];
 export function cleanAsset(v = {}) {
   const kind = v.kind == null ? 'vehicle' : v.kind;
   if (!['vehicle', 'equipment'].includes(kind)) throw new Bad('invalid kind');
@@ -69,7 +71,10 @@ export function cleanAsset(v = {}) {
   if (plannedHoursPerDay === 0) throw new Bad('invalid planned hours');
   // Registration facts a regulator may ask for. Kept as written on the registration card; their exact format is confirmed only with the official specification.
   const sequenceNo = str(v.sequenceNo, 12); if (sequenceNo && !/^\d{1,12}$/.test(sequenceNo)) throw new Bad('الرقم التسلسلي أرقام فقط');
-  return { sequenceNo, plateType: str(v.plateType, 40), targetTonnagePerDay, plannedHoursPerDay, kind, name, plate: str(v.plate, 20), vin: str(v.vin, 17)?.toUpperCase() ?? null, make: str(v.make, 60), model: str(v.model, 60),
+  // Plate letters for Wasl: one letter each, from the letters Saudi plates use (أ and ا, ى and ي, ه and هـ are all accepted as typed).
+  const letter = (x, where) => { const l = str(x, 2); if (l && !PLATE_LETTERS.includes(l)) throw new Bad('حرف اللوحة (' + where + ') يكون حرفًا واحدًا من حروف اللوحات السعودية'); return l; };
+  const plateLetterRight = letter(v.plateLetterRight, 'اليمين'), plateLetterMiddle = letter(v.plateLetterMiddle, 'الوسط'), plateLetterLeft = letter(v.plateLetterLeft, 'اليسار');
+  return { sequenceNo, plateType: str(v.plateType, 40), plateLetterRight, plateLetterMiddle, plateLetterLeft, targetTonnagePerDay, plannedHoursPerDay, kind, name, plate: str(v.plate, 20), vin: str(v.vin, 17)?.toUpperCase() ?? null, make: str(v.make, 60), model: str(v.model, 60),
     year, category: str(v.category, 30), status, notes: str(v.notes, 1000) };
 }
 // Inventory facts only. Status, company, vehicle and SIM change through the lifecycle operations.
