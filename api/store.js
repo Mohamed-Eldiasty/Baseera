@@ -36,13 +36,21 @@ const pairs = v => (Array.isArray(v) ? v : []).slice(0, 40).map(x => [str(x?.[0]
 
 // Whitelist every field: these records are shown to other users.
 // The fault code a work order was opened for (item 7): OBD-II as P0123, or J1939 as "SPN 110 FMI 0".
+// Item 12: a work order's cost can be split into lines (parts, tyres, labour, other). With lines, the cost is their sum,
+// worked out here, so the total always matches the lines.
+const LINE_KINDS = ['part', 'tyre', 'labour', 'other'];
+const costLines = v => (Array.isArray(v) ? v : []).slice(0, 40)
+  .map(x => ({ kind: pick(x?.kind || 'other', LINE_KINDS), desc: str(x?.desc, 120), qty: num(x?.qty, 0, 1e4, 1), unit: num(x?.unit, 0, 1e7, 0) }))
+  .filter(x => x.qty > 0 && x.unit > 0);
+const linesCost = ls => Math.round(ls.reduce((a, x) => a + x.qty * x.unit, 0) * 100) / 100;
 const faultCode = v => { const c = String(v).trim().toUpperCase().replace(/\s+/g, ' ');
   if (!/^[PCBU][0-9A-F]{4}$/.test(c) && !/^SPN \d{1,7} FMI \d{1,2}$/.test(c)) throw new Bad('كود العطل غير صالح'); return c; };
 const CLEAN = {
   workOrders: r => ({ id: ident(r.id), deviceId: intId(r.deviceId), type: pick(r.type, ['PM', 'CM', 'BD', 'INS']), status: pick(r.status, ['open', 'progress', 'waiting', 'closed']),
     assignee: str(r.assignee, 120), opened: date(r.opened), closed: r.closed ? date(r.closed) : null, downtimeH: opt(r.downtimeH, 0, 1e5), cost: opt(r.cost, 0, 1e9), desc: str(r.desc, 4000),
     vehicle: str(r.vehicle, 120), // the vehicle's name when saved, shown once the vehicle is no longer in the list (review finding 76)
-    ...(r.fault ? { fault: faultCode(r.fault) } : {}) }),
+    ...(r.fault ? { fault: faultCode(r.fault) } : {}),
+    ...(() => { const ls = costLines(r.lines); return ls.length ? { lines: ls, cost: linesCost(ls) } : {}; })() }),
   inspections: r => { const items = pairs(r.items); return { id: ident(r.id), deviceId: intId(r.deviceId), by: str(r.by, 120), date: date(r.date), items, fails: items.filter(x => !x[1]).length, notes: str(r.notes, 2000) }; },
   installs: r => ({ id: ident(r.id), deviceId: intId(r.deviceId), name: str(r.name, 120), date: date(r.date), done: num(r.done, 0, 100), photos: num(r.photos, 0, 1000),
     installer: str(r.installer, 120), receiver: str(r.receiver, 120), notes: str(r.notes, 2000), checklist: pairs(r.checklist) }),
