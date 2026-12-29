@@ -88,7 +88,7 @@ export default async function handler(req, res) {
       // finding 117: when the role cannot be read, drivers stay hidden
       hideDrivers = !known || !SEES.includes(roleOf(me, co));
       if (hideDrivers && (p === '/drivers' || p.startsWith('/drivers/')))
-        return res.status(403).json({ error: 'أسماء السائقين ودرجاتهم يراها مدير حساب الشركة ومنسق التشغيل فقط' });
+        return res.status(403).json({ error: 'أسماء السائقين ودرجاتهم يراها مدير حساب الشركة ومدير الأسطول ومنسق التشغيل فقط' });
     }
   }
   // Baseera runs the accounts and vehicles; customers can only change their own areas, alerts and maintenance plans.

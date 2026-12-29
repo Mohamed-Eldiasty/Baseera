@@ -72,7 +72,7 @@ test('the same key in two companies names two different drivers', () => {
 async function suite(t, env) {
   const traccar = await startTraccar(), s = await startBaseera({ TRACCAR_URL: 'http://127.0.0.1:' + traccar.port, FORWARD_SECRET: 'hook-secret', ...env });
   t.after(() => { s.stop(); traccar.close(); });
-  const [admin, a, b, viewer, disp] = await Promise.all([1, 2, 3, 4, 5].map(s.login));
+  const [admin, a, b, viewer, disp, fm] = await Promise.all([1, 2, 3, 4, 5, 6].map(s.login));
   const json = async (cookie, path, body) => { const r = await s.call(path, { cookie, body }); assert.equal(r.status, 200, path + ' ' + JSON.stringify(r.json)); return r.json; };
   const save = (cookie, driver) => s.call('/api/drivers', { cookie, body: { op: 'save', driver } });
   const span = `?from=${at(-24)}&to=${at(24)}`;
@@ -81,7 +81,7 @@ async function suite(t, env) {
   await t.test('only the company admin or dispatcher adds a driver, and only the name, the key and the card days are kept', async () => {
     const coA = (await json(admin, '/api/tenants', { op: 'save', tenant: { name: 'Co A' } })).id;
     const coB = (await json(admin, '/api/tenants', { op: 'save', tenant: { name: 'Co B' } })).id;
-    for (const [userId, tenantId, role] of [[2, coA, 'tenant_admin'], [4, coA, 'viewer'], [5, coA, 'dispatcher'], [3, coB, 'tenant_admin']])
+    for (const [userId, tenantId, role] of [[2, coA, 'tenant_admin'], [4, coA, 'viewer'], [5, coA, 'dispatcher'], [6, coA, 'fleet_manager'], [3, coB, 'tenant_admin']])
       await json(admin, '/api/tenants', { op: 'member', userId, tenantId, role });
     const r = await save(a, { name: 'Ali Hassan', key: '01a2b3c4d5e6f708', from: '2026-12-01', nationalId: '1012345678', birthDate: '1990-01-01', phone: '0550000000' });
     assert.equal(r.status, 200, JSON.stringify(r.json)); ali = r.json.driver;
@@ -106,10 +106,13 @@ async function suite(t, env) {
     assert.equal((await save(a, { name: 'No key', key: '0000' })).status, 400);
   });
 
-  await t.test('a viewer or fleet manager does not see drivers\' names or scores (default until the owner decides)', async () => {
+  await t.test('a viewer does not see drivers\' names or scores; the fleet manager sees and edits them (Mohamed, Dec 29)', async () => {
     const r = await s.call('/api/drivers' + span, { cookie: viewer });
     assert.equal(r.status, 403); assert.ok(!JSON.stringify(r.json).includes('Ali'));
     assert.equal((await json(disp, '/api/drivers' + span)).canEdit, true);
+    const f = await json(fm, '/api/drivers' + span);
+    assert.equal(f.canEdit, true); assert.ok(f.list.some(d => d.name === 'Ali Hassan'));
+    assert.equal((await save(fm, { name: 'By fleet manager', key: 'FM01', from: '2026-12-01' })).status, 200);
   });
 
   await t.test('with trips but no stored events there is no score, and time with no driver is shown apart', async () => {
@@ -136,7 +139,7 @@ async function suite(t, env) {
     assert.ok(!('driverUniqueId' in hidden.json[0]) && !('driverName' in hidden.json[0]), JSON.stringify(hidden.json));
     const route = await read(viewer, '/reports/route');
     assert.deepEqual(route.json[0].attributes, { ignition: true });
-    for (const who of [a, disp, admin]) {
+    for (const who of [a, disp, admin, fm]) {
       const r = await read(who, '/reports/trips');
       assert.equal(r.json[0].driverUniqueId, '01A2B3C4D5E6F708', 'the roles that see drivers still get the card number');
     }
