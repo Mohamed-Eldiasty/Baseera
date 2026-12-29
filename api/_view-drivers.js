@@ -15,9 +15,10 @@ import { blockedBy, roleOf } from './_roles.js';
 import { driverReport, holds, keyOf, sendsFrom, spansMeet } from './_drivers.js';
 
 const MAX_DAYS = 31, BATCH = 100, MAX_EVENTS = 20000, MAX_DRIVERS = 5000, SENDS_DAYS = 180;
-// Default until Mohamed decides who sees drivers' names and scores (review finding 104): company admin and dispatcher.
-export const SEES = ['super_admin', 'legacy', 'tenant_admin', 'dispatcher'];
-const EDITORS = ['tenant_admin', 'dispatcher'];
+// Who sees drivers' names and scores (review finding 104). Mohamed decided on Dec 29, 2026 that the fleet manager
+// sees and edits them too, beside the company admin and the dispatcher.
+export const SEES = ['super_admin', 'legacy', 'tenant_admin', 'fleet_manager', 'dispatcher'];
+const EDITORS = ['tenant_admin', 'fleet_manager', 'dispatcher'];
 const str = (v, n) => String(v ?? '').trim().slice(0, n);
 const today = () => new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
 // finding 115: a real calendar day only (2026-02-31 is refused, not read as March 3)
@@ -80,7 +81,7 @@ export default async function handler(req, res) {
   if (!base()) return res.status(503).json({ error: 'TRACCAR_URL is not configured' });
   try {
     const w = await who(req);
-    if (!SEES.includes(w.role)) throw new Bad('أسماء السائقين ودرجاتهم يراها مدير حساب الشركة ومنسق التشغيل فقط', 403);
+    if (!SEES.includes(w.role)) throw new Bad('أسماء السائقين ودرجاتهم يراها مدير حساب الشركة ومدير الأسطول ومنسق التشغيل فقط', 403);
     if (req.method === 'POST') return await save(req, res, w);
     if (req.method !== 'GET') throw new Bad('Method not allowed', 405);
     const { me, role, own } = w, q = req.query || {};
