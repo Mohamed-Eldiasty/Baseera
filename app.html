@@ -842,8 +842,8 @@ html[dir="rtl"] .it.sel{box-shadow:inset -3px 0 0 var(--acc)}
 .rpside{background:var(--card);border-inline-start:1px solid var(--line);overflow:auto;padding:12px}
 .rpctl{display:flex;gap:10px;align-items:center;padding:10px 16px;background:var(--card);border-top:1px solid var(--line);flex-wrap:wrap}
 .rpctl input[type=range]{flex:1;min-width:140px;accent-color:var(--acc)}
-.rpmore{display:contents}.rpmore .f select{max-width:170px}.rpmore .rpx{display:flex;gap:4px;align-items:flex-end}.rpmore .rpx .sw{width:10px;height:10px;border-radius:50%;display:inline-block;margin-inline-end:4px}
-.rpleg{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}.rpleg .li{display:flex;gap:8px;align-items:center}.rpleg .sw{width:12px;height:12px;border-radius:50%;flex:none}
+.rpmore{display:contents}.rpmore .f select{max-width:170px}.rpmore .rpx{display:flex;gap:4px;align-items:flex-end}.rpmore .rpx .rdot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-inline-end:4px}
+.rpleg{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}.rpleg .li{display:flex;gap:8px;align-items:center}.rpleg .rdot{width:12px;height:12px;border-radius:50%;flex:none}
 .rpinfo{font-variant-numeric:tabular-nums;font-weight:700;min-width:190px}
 .stat4{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
 .stat4 div{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
@@ -1781,7 +1781,7 @@ function rpOpts(cur){return sortUnits(units.slice()).map(function(u){return '<op
 function rpAddRow(id){var box=$('#rpMore');if(!box)return;var n=$$('.rpx',box).length;if(n>=RP_COL.length)return;
  var used=[$('#rpU').value].concat($$('.rpx select',box).map(function(x){return x.value})),pick=id||(sortUnits(units.slice()).filter(function(u){return used.indexOf(u.id)<0})[0]||{}).id;
  var w=document.createElement('div');w.className='rpx';
- w.innerHTML='<label class="f"><span><i class="sw" style="background:'+RP_COL[n]+'"></i>'+T('مقارنة ','Compare ')+(n+2)+'</span><select aria-label="'+T('مركبة للمقارنة','Unit to compare')+'">'+rpOpts(pick)+'</select></label><button class="btn sm ghost" type="button" aria-label="'+T('إزالة','Remove')+'">✕</button>';
+ w.innerHTML='<label class="f"><span><i class="rdot" style="background:'+RP_COL[n]+'"></i>'+T('مقارنة ','Compare ')+(n+2)+'</span><select aria-label="'+T('مركبة للمقارنة','Unit to compare')+'">'+rpOpts(pick)+'</select></label><button class="btn sm ghost" type="button" aria-label="'+T('إزالة','Remove')+'">✕</button>';
  w.querySelector('button').onclick=function(){w.remove();rpRecolor();rpAddBtn()};box.appendChild(w);rpAddBtn()}
 function rpRecolor(){$$('#rpMore .rpx').forEach(function(w,i){var sw=w.querySelector('.sw');if(sw)sw.style.background=RP_COL[i];var sp=w.querySelector('label span');if(sp)sp.lastChild.textContent=T('مقارنة ','Compare ')+(i+2)})}
 // one vehicle's points between two times, demo or live, in the same shape as the one-day replay
@@ -1816,8 +1816,8 @@ var _rpBuild1=rpBuild;rpBuild=function(){_rpBuild1();var X=rp.extra||[],P=rp.pts
  if(bounds.length)maps.replay.fitBounds(bounds,{padding:[30,30]});
  var km=function(P){var d=0;for(var i=1;i<P.length;i++){var x=hav(P[i-1].lat,P[i-1].lon,P[i].lat,P[i].lon);if(x<5)d+=x}return d};
  var leg='<div class="rpleg"><div class="small muted">'+T('الخط الزمني والتوقفات والتجاوزات تحت للمركبة الأولى. الباقي يتحرك على نفس الوقت.','The timeline, stops and overspeed below are for the first unit. The others move at the same time.')+'</div>'+
-  '<div class="li"><span class="sw" style="background:var(--acc)"></span><b>1 · '+esc(rp.unit?rp.unit.name:'')+'</b><span class="small muted">'+num(km(rp.pts),1)+T(' كم',' km')+'</span></div>'+
-  X.map(function(e,k){return '<div class="li"><span class="sw" style="background:'+e.col+'"></span><b>'+(k+2)+' · '+esc(e.u.name)+'</b><span class="small muted">'+(e.pts===null?T('تعذر التحميل','Could not load'):e.pts.length?num(km(e.pts),1)+T(' كم',' km'):T('لا توجد بيانات','No data'))+'</span></div>'}).join('')+'</div>';
+  '<div class="li"><span class="rdot" style="background:var(--acc)"></span><b>1 · '+esc(rp.unit?rp.unit.name:'')+'</b><span class="small muted">'+num(km(rp.pts),1)+T(' كم',' km')+'</span></div>'+
+  X.map(function(e,k){return '<div class="li"><span class="rdot" style="background:'+e.col+'"></span><b>'+(k+2)+' · '+esc(e.u.name)+'</b><span class="small muted">'+(e.pts===null?T('تعذر التحميل','Could not load'):e.pts.length?num(km(e.pts),1)+T(' كم',' km'):T('لا توجد بيانات','No data'))+'</span></div>'}).join('')+'</div>';
  var side=$('#rpSide');if(side)side.insertAdjacentHTML('afterbegin',leg);rpDrawMore()};
 // where each extra vehicle was at the first vehicle's current moment (its last point at or before it)
 function rpDrawMore(){var X=rp.extra||[],P=rp.pts;if(!X.length||!P.length)return;var t=P[rp.i].t;
@@ -1903,8 +1903,8 @@ function rAlerts(full){
    ['power',T('فصل الطاقة','Power cut')],['geo',T('السياج الجغرافي','Geofence')],['sos',T('زر الطوارئ','SOS')],['offline',T('انقطاع الاتصال','Offline after'),T('دقيقة','min')]];
   var h='<div class="grid g21"><div class="card"><h3>'+T('سجل التنبيهات','Alert log')+'<span class="row" style="gap:6px"><button class="btn sm" type="button" id="alAck">'+ic('check')+T('تعليم الكل كمقروء','Acknowledge all')+'</button><button class="btn sm" type="button" id="alCsv">'+ic('dl')+'CSV</button></span></h3>'+
   '<div class="row no-print" style="margin-bottom:10px;gap:8px"><select id="aSev" aria-label="Severity"><option value="all">'+T('كل المستويات','All severities')+'</option><option value="crit">'+T('حرج','Critical')+'</option><option value="warn">'+T('تحذير','Warning')+'</option><option value="info">'+T('معلومة','Info')+'</option></select><select id="aType" aria-label="Type"><option value="all">'+T('كل الأنواع','All types')+'</option>'+Object.keys(EVT).map(function(k){return '<option value="'+k+'">'+evName(k)+'</option>'}).join('')+'</select><select id="aUnit" aria-label="Unit"><option value="all">'+T('كل المركبات','All units')+'</option>'+sortUnits(units.slice()).map(function(u){return '<option value="'+u.id+'">'+esc(u.name)+'</option>'}).join('')+'</select><label class="row small" style="gap:6px"><span class="sw"><input type="checkbox" id="aUn"'+(aF.un?' checked':'')+'><span></span></span>'+T('غير المقروءة فقط','Unread only')+'</label></div><div class="tw"><table id="alTbl"><thead><tr><th>'+T('الوقت','Time')+'</th><th>'+T('المستوى','Severity')+'</th><th>'+T('النوع','Type')+'</th><th>'+T('المركبة','Unit')+'</th><th>'+T('التفاصيل','Details')+'</th><th>'+T('الموقع','Location')+'</th><th></th></tr></thead><tbody></tbody></table></div></div>'+
-  '<div class="card"><h3>'+T('قواعد التنبيه','Alert rules')+'</h3>'+rules.map(function(r){var x=R[r[0]];return '<div class="rule"><span class="sw"><input type="checkbox" data-rule="'+r[0]+'"'+(x.on?' checked':'')+' aria-label="'+esc(r[1])+'"><span></span></span><div class="m"><b class="small">'+r[1]+'</b></div>'+(r[2]?'<input type="number" min="1" max="1000" value="'+x.v+'" data-rv="'+r[0]+'" aria-label="'+esc(r[1])+'"><span class="small muted">'+r[2]+'</span>':'')+'</div>'}).join('')+
-  '<div class="rule"><span class="sw"><input type="checkbox" id="rSound"'+(S.sound?' checked':'')+'><span></span></span><div class="m"><b class="small">'+T('صوت للتنبيهات الحرجة','Sound for critical alerts')+'</b></div></div><div class="rule"><span class="sw"><input type="checkbox" id="rToast"'+(S.toasts?' checked':'')+'><span></span></span><div class="m"><b class="small">'+T('إشعارات منبثقة','Pop-up notifications')+'</b></div></div></div></div>';
+  '<div class="card"><h3>'+T('قواعد التنبيه','Alert rules')+'</h3>'+rules.map(function(r){var x=R[r[0]];return '<div class="rule"><label class="sw"><input type="checkbox" data-rule="'+r[0]+'"'+(x.on?' checked':'')+' aria-label="'+esc(r[1])+'"><span></span></label><div class="m"><b class="small">'+r[1]+'</b></div>'+(r[2]?'<input type="number" min="1" max="1000" value="'+x.v+'" data-rv="'+r[0]+'" aria-label="'+esc(r[1])+'"><span class="small muted">'+r[2]+'</span>':'')+'</div>'}).join('')+
+  '<div class="rule"><label class="sw"><input type="checkbox" id="rSound"'+(S.sound?' checked':'')+'><span></span></label><div class="m"><b class="small">'+T('صوت للتنبيهات الحرجة','Sound for critical alerts')+'</b></div></div><div class="rule"><label class="sw"><input type="checkbox" id="rToast"'+(S.toasts?' checked':'')+'><span></span></label><div class="m"><b class="small">'+T('إشعارات منبثقة','Pop-up notifications')+'</b></div></div></div></div>';
   $('#v-alerts').innerHTML=h;
   $('#aSev').value=aF.sev;$('#aType').value=aF.type;$('#aUnit').value=byId[aF.unit]?aF.unit:'all';
   ['aSev','aType','aUnit'].forEach(function(id){$('#'+id).addEventListener('change',function(){aF[{aSev:'sev',aType:'type',aUnit:'unit'}[id]]=this.value;rAlertRows()})});
@@ -3774,6 +3774,133 @@ function rAccounts(full){var demo=S.source==='demo',c=demo?{data:acDemo()}:srvLo
   function(){var sla={};ACPR.forEach(function(p){sla[p[0]]={responseH:+$('#acR-'+p[0]).value,resolveH:+$('#acV-'+p[0]).value}});return acPost({op:'saveSla',sla:sla})},done)}
  acBill(done)}
 
+/* ---------- Customer rules (Jimi item 2) ----------
+   A customer builds a rule from one condition, the vehicles it covers, an optional time window and a quiet period, and the result is an
+   alert in this platform. Rules run in this browser while the page is open: e-mail and running around the clock need the server, and a
+   command to the device (engine stop among them) stays locked in the trial. Saved per account like the other settings, at most 30. */
+EVT.rule=['قاعدة خاصة','Custom rule','warn'];
+BKEYS.push('dtp-crules');
+var CR_MAX=30,CR={raw:null,key:null,l:[],s:{}};
+function crKinds(){return {
+ speed:{t:T('السرعة أعلى من','Speed above'),u:T('كم/س','km/h'),a:1,b:300,d:100},
+ idle:{t:T('المحرك يعمل والمركبة واقفة أكثر من','Engine on while standing still for more than'),u:T('دقيقة','min'),a:1,b:600,d:15},
+ offline:{t:T('بدون اتصال أكثر من','No connection for more than'),u:T('دقيقة','min'),a:5,b:10080,d:60},
+ ign:{t:T('تشغيل المحرك','Engine turned on')},
+ geoIn:{t:T('دخول سياج','Enters a geofence'),g:1},
+ geoOut:{t:T('خروج من سياج','Leaves a geofence'),g:1},
+ fuel:{t:T('الوقود أقل من','Fuel below'),u:'%',a:1,b:99,d:20}}}
+function crSevName(v){return {crit:T('حرج','Critical'),warn:T('تحذير','Warning'),info:T('معلومة','Info')}[v]}
+// Only a rule with the expected shape is kept, so a broken backup file or an old copy can't stop the page.
+function crClean(x){var K=crKinds(),out=[],ids={};if(!Array.isArray(x))return out;
+ x.forEach(function(r){if(out.length>=CR_MAX||!r||typeof r!=='object')return;var k=K[r.k];if(!k||typeof r.id!=='string'||!r.id||ids[r.id])return;
+  var o={id:r.id.slice(0,40),name:String(r.name||'').slice(0,60),on:r.on!==false,k:r.k,sev:{crit:1,warn:1,info:1}[r.sev]?r.sev:'warn',
+   q:Math.round(clamp(r.q,0,1440)),sc:{k:'all',v:''},win:null};
+  if(!o.name)return;
+  if('a' in k){if(typeof r.v!=='number'||!isFinite(r.v))return;o.v=Math.round(clamp(r.v,k.a,k.b))}
+  if(k.g){if(typeof r.g!=='string'||!r.g)return;o.g=r.g}
+  if(r.sc&&(r.sc.k==='group'||r.sc.k==='unit')&&typeof r.sc.v==='string'&&r.sc.v)o.sc={k:r.sc.k,v:r.sc.v};
+  if(r.win&&typeof r.win==='object'){var a=Math.round(Number(r.win.a)),b=Math.round(Number(r.win.b));if(a>=0&&a<1440&&b>=0&&b<1440&&a!==b)o.win={a:a,b:b}}
+  ids[o.id]=1;out.push(o)});
+ return out}
+// Read again whenever the saved copy changes (another tab, a restored backup) or the account changes.
+function crList(){var key=lsKey('dtp-crules'),raw=lsRaw('dtp-crules');if(key!==CR.key||raw!==CR.raw){var x=null;try{x=JSON.parse(raw||'null')}catch(e){x=null}
+ if(key!==CR.key)CR.s={};CR.key=key;CR.raw=raw;CR.l=crClean(x)}return CR.l}
+function crSave(){ls('dtp-crules',CR.l);CR.raw=lsRaw('dtp-crules')}
+function crHM(m){return ('0'+Math.floor(m/60)).slice(-2)+':'+('0'+m%60).slice(-2)}
+function crInWin(r,now){if(!r.win)return true;var d=new Date(now),m=d.getHours()*60+d.getMinutes(),a=r.win.a,b=r.win.b;return a<b?(m>=a&&m<b):(m>=a||m<b)}
+function crGeo(id){for(var i=0;i<geos.length;i++)if(geos[i].id===id)return geos[i];return null}
+function crGroups(){var g={};units.forEach(function(u){if(u.group&&GROUPS[u.group])g[u.group]=1});return Object.keys(g)}
+function crCovers(r,u){return r.sc.k==='all'||(r.sc.k==='group'&&u.group===r.sc.v)||(r.sc.k==='unit'&&u.id===r.sc.v)}
+// true or false, or null where this vehicle doesn't send what the condition needs (no reading is made up for it).
+function crMet(r,u,now,x){var off=st(u)==='offline';
+ switch(r.k){
+  case 'speed':return !off&&u.speed>r.v;
+  case 'idle':if(off)return false;if(!u.live&&u.idleFor!=null)return u.idleFor>=r.v*60;if(u.ign==null)return null;
+   if(u.ign&&u.speed<=3){if(!x.idleAt)x.idleAt=now}else x.idleAt=0;return !!x.idleAt&&now-x.idleAt>=r.v*60000;
+  case 'offline':return off&&now-(u.last||0)>=r.v*60000;
+  case 'ign':if(off||u.ign==null)return null;return u.ign===true;
+  case 'geoIn':case 'geoOut':var g=crGeo(r.g);if(!g||off||u.lat==null||gpsLost(u))return null;var i=inGeo(g,u.lat,u.lon);return r.k==='geoIn'?i:!i;
+  case 'fuel':if(u.fuel==null)return null;return u.fuel<r.v}
+ return null}
+function crCheck(){var l=crList();if(!l.length)return;var now=Date.now();
+ l.forEach(function(r){if(!r.on)return;var ss=CR.s[r.id]||(CR.s[r.id]={}),inw=crInWin(r,now),geo=r.k==='geoIn'||r.k==='geoOut';
+  units.forEach(function(u){if(!crCovers(r,u))return;var x=ss[u.id]||(ss[u.id]={}),m=crMet(r,u,now,x);if(m===null)return;
+   // Outside the time window a condition counts as not met, so it fires when the window opens; a geofence keeps its real side.
+   if(!inw&&!geo)m=false;var was=x.m;x.m=m;if(was===undefined)return;
+   if(m&&!was&&inw&&(!x.f||now-x.f>=r.q*60000)){x.f=now;crFire(r,u)}})})}
+function crFire(r,u){var g=r.g?crGeo(r.g):null,d={n:r.name,k:r.k,lim:r.v};
+ if(r.k==='speed')d.v=Math.round(u.speed*10)/10;else if(r.k==='fuel')d.v=Math.round(u.fuel);else if(g)d.g=g.name;
+ var e=addEv(u,'rule',d,true);e.sev=r.sev;e.rule=r.id;
+ if(S.toasts&&e.sev!=='info')toast(e);if(S.sound&&e.sev==='crit')beep()}
+var _crEvText=evText;
+evText=function(e){if(e.type!=='rule')return _crEvText(e);var d=e.data||{},K=crKinds(),k=K[d.k],t=esc(d.n||'');
+ if(d.k==='speed'||d.k==='fuel')t+=' · '+num(d.v,1)+(d.k==='fuel'?'%':' '+k.u)+' ('+T('الحد ','limit ')+num(d.lim)+')';
+ else if(d.k==='geoIn'||d.k==='geoOut')t+=' · '+k.t+' '+esc(d.g||'');
+ else if(k)t+=' · '+k.t+(d.lim!=null?' '+num(d.lim)+' '+k.u:'');
+ return t};
+var _crGeoCheck=geoCheck;
+geoCheck=function(){_crGeoCheck.apply(this,arguments);try{crCheck()}catch(err){if(window.console)console.error(err)}};
+function crScopeText(r){if(r.sc.k==='group')return GROUPS[r.sc.v]?T(GROUPS[r.sc.v][0],GROUPS[r.sc.v][1]):r.sc.v;if(r.sc.k==='unit'){var u=byId[r.sc.v];return u?u.name:T('مركبة غير موجودة الآن','A vehicle not listed now')}return T('كل المركبات','All vehicles')}
+function crText(r){var k=crKinds()[r.k],g=r.g?crGeo(r.g):null,t=k.t;
+ if('a' in k)t+=' '+num(r.v)+' '+k.u;else if(k.g)t+=' '+(g?esc(g.name):T('(السياج محذوف)','(geofence deleted)'));
+ t+=' · '+esc(crScopeText(r));if(r.win)t+=' · '+T('من ','from ')+crHM(r.win.a)+T(' إلى ',' to ')+crHM(r.win.b);
+ t+=' · '+(r.q?T('لا يتكرر للمركبة نفسها قبل ','Not again for the same vehicle within ')+num(r.q)+T(' دقيقة',' min'):T('بدون فترة هدوء','No quiet period'));
+ if(r.k==='fuel')t+=' · '+T('للأجهزة التي ترسل مستوى الوقود فقط','Only devices that send a fuel level');
+ return t}
+function crRender(){var v=$('#v-alerts');if(!v)return;var l=crList(),old=$('#crCard');
+ var h='<div class="card" id="crCard" style="margin-top:14px"><h3>'+T('قواعد خاصة','Your own rules')+'<span class="row" style="gap:8px"><span class="small muted">'+l.length+' / '+CR_MAX+'</span>'+
+  '<button class="btn sm p" type="button" id="crAdd"'+(l.length>=CR_MAX?' disabled':'')+'>'+ic('plus')+T('قاعدة جديدة','New rule')+'</button></span></h3>'+
+  '<p class="small muted" style="margin:0 0 8px">'+T('اختر شرطاً والمركبات ووقتاً إن أردت، والنتيجة تنبيه هنا. القواعد تعمل في هذا المتصفح طالما الصفحة مفتوحة؛ التشغيل على مدار الساعة والإرسال بالبريد الإلكتروني يحتاجان الخادم، وأوامر الجهاز مقفلة في النسخة التجريبية.',
+  'Pick a condition, the vehicles and, if you like, a time; the result is an alert here. Rules run in this browser while the page is open; running around the clock and e-mail need the server, and device commands are locked in the trial.')+'</p>'+
+  (l.length?l.map(function(r){return '<div class="rule"><label class="sw"><input type="checkbox" data-cr="'+esc(r.id)+'"'+(r.on?' checked':'')+' aria-label="'+esc(r.name)+'"><span></span></label>'+
+   '<div class="m"><b class="small">'+esc(r.name)+'</b><div class="small muted">'+crText(r)+'</div></div><span class="chip sv-'+r.sev+'">'+crSevName(r.sev)+'</span>'+
+   '<button class="btn sm" type="button" data-cre="'+esc(r.id)+'" aria-label="'+esc(T('تعديل ','Edit ')+r.name)+'">'+ic('edit')+'</button>'+
+   '<button class="btn sm" type="button" data-crd="'+esc(r.id)+'" aria-label="'+esc(T('حذف ','Delete ')+r.name)+'">'+ic('trash')+'</button></div>'}).join('')
+  :'<div class="empty">'+T('لا توجد قواعد بعد. مثال: سرعة أعلى من 100 كم/س بين 10 مساءً و5 صباحاً للشاحنات.','No rules yet. For example: speed above 100 km/h between 10 PM and 5 AM for trucks.')+'</div>')+'</div>';
+ if(old)old.outerHTML=h;else v.insertAdjacentHTML('beforeend',h);
+ var add=$('#crAdd');if(add)add.onclick=function(){crForm(null)};
+ $$('[data-cr]').forEach(function(c){c.addEventListener('change',function(){var r=crFind(c.dataset.cr);if(r){r.on=c.checked;CR.s[r.id]={};crSave()}})});
+ $$('[data-cre]').forEach(function(b){b.onclick=function(){var r=crFind(b.dataset.cre);if(r)crForm(r)}});
+ $$('[data-crd]').forEach(function(b){b.onclick=function(){var r=crFind(b.dataset.crd);if(!r)return;
+  confirmBox(T('حذف القاعدة','Delete rule'),esc(r.name),T('حذف','Delete'),function(){CR.l=CR.l.filter(function(x){return x.id!==r.id});delete CR.s[r.id];crSave();crRender()})}});
+}
+function crFind(id){var l=crList();for(var i=0;i<l.length;i++)if(l[i].id===id)return l[i];return null}
+function crForm(r){var K=crKinds(),e=r||{k:'speed',v:K.speed.d,sev:'warn',q:30,sc:{k:'all',v:''},win:null,on:true},gs=crGroups();
+ var units2=units.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name))});
+ var sc=e.sc.k==='all'?'all':e.sc.k+':'+e.sc.v;
+ var body='<label class="f">'+T('اسم القاعدة *','Rule name *')+'<input type="text" id="crN" maxlength="60" value="'+esc(e.name||'')+'"></label>'+
+  '<label class="f">'+T('الشرط','Condition')+'<select id="crK">'+Object.keys(K).map(function(k){return '<option value="'+k+'"'+(k===e.k?' selected':'')+'>'+K[k].t+'</option>'}).join('')+'</select></label>'+
+  '<label class="f" id="crVL"><span>'+T('القيمة','Value')+' (<b id="crU" style="font-weight:inherit"></b>)</span><input type="number" id="crV" value="'+esc(e.v!=null?e.v:'')+'"></label>'+
+  '<label class="f" id="crGL">'+T('السياج','Geofence')+'<select id="crG">'+(geos.length?geos.map(function(g){return '<option value="'+esc(g.id)+'"'+(g.id===e.g?' selected':'')+'>'+esc(g.name)+'</option>'}).join(''):'<option value="">'+T('لا توجد أسوار؛ أضف سياجاً أولاً','No geofences; add one first')+'</option>')+'</select></label>'+
+  '<div class="small muted" id="crKn" style="margin:-4px 0 8px"></div>'+
+  '<label class="f">'+T('المركبات','Vehicles')+'<select id="crS"><option value="all">'+T('كل المركبات','All vehicles')+'</option>'+
+   (gs.length?'<optgroup label="'+esc(T('مجموعة','Group'))+'">'+gs.map(function(g){var v='group:'+g;return '<option value="'+esc(v)+'"'+(v===sc?' selected':'')+'>'+esc(T(GROUPS[g][0],GROUPS[g][1]))+'</option>'}).join('')+'</optgroup>':'')+
+   '<optgroup label="'+esc(T('مركبة واحدة','One vehicle'))+'">'+units2.map(function(u){var v='unit:'+u.id;return '<option value="'+esc(v)+'"'+(v===sc?' selected':'')+'>'+esc(u.name)+'</option>'}).join('')+'</optgroup></select></label>'+
+  '<label class="row small" style="gap:8px;margin:6px 0"><input type="checkbox" id="crW"'+(e.win?' checked':'')+'>'+T('في وقت محدد فقط (بتوقيت هذا الجهاز)','Only at set times (this device\'s clock)')+'</label>'+
+  '<div class="row" id="crWT" style="gap:8px"><label class="f">'+T('من','From')+'<input type="time" id="crA" value="'+crHM(e.win?e.win.a:22*60)+'"></label><label class="f">'+T('إلى','To')+'<input type="time" id="crB" value="'+crHM(e.win?e.win.b:5*60)+'"></label></div>'+
+  '<div class="row" style="gap:8px"><label class="f">'+T('المستوى','Severity')+'<select id="crSev">'+['crit','warn','info'].map(function(s){return '<option value="'+s+'"'+(s===e.sev?' selected':'')+'>'+crSevName(s)+'</option>'}).join('')+'</select></label>'+
+  '<label class="f">'+T('فترة الهدوء (دقيقة)','Quiet period (min)')+'<input type="number" id="crQ" min="0" max="1440" value="'+esc(e.q)+'"></label></div>'+
+  '<fieldset style="border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin-top:8px"><legend class="small">'+T('النتيجة','Result')+'</legend>'+
+   '<label class="row small" style="gap:8px;flex-wrap:nowrap;align-items:flex-start"><input type="radio" name="crAct" checked><span>'+T('تنبيه في المنصة','Alert in the platform')+'</span></label>'+
+   '<label class="row small muted" style="gap:8px;flex-wrap:nowrap;align-items:flex-start"><input type="radio" name="crAct" disabled><span>'+T('بريد إلكتروني — يحتاج الخادم وعنوان إرسال','E-mail — needs the server and a sending address')+'</span></label>'+
+   '<label class="row small muted" style="gap:8px;flex-wrap:nowrap;align-items:flex-start"><input type="radio" name="crAct" disabled><span>'+ic('lock','width:14px;height:14px;vertical-align:-2px;margin-inline-end:4px')+T('أمر للجهاز (مثل إيقاف المحرك) — مقفل في النسخة التجريبية','Device command (such as engine stop) — locked in the trial')+'</span></label></fieldset>';
+ formBox(r?T('تعديل قاعدة','Edit rule'):T('قاعدة جديدة','New rule'),body,function(){
+  var k=$('#crK').value,kd=K[k],name=$('#crN').value.trim();if(!name)return T('اكتب اسماً للقاعدة','Give the rule a name');
+  var o={id:r?r.id:'cr'+Date.now().toString(36)+Math.floor(Math.random()*1e4),name:name,on:r?r.on:true,k:k,sev:$('#crSev').value,q:Math.round(clamp($('#crQ').value,0,1440)),sc:{k:'all',v:''},win:null};
+  if('a' in kd){var v=Number($('#crV').value);if(!isFinite(v)||$('#crV').value===''||v<kd.a||v>kd.b)return T('القيمة بين ','The value is between ')+kd.a+T(' و',' and ')+kd.b;o.v=Math.round(v)}
+  if(kd.g){if(!$('#crG').value)return T('أضف سياجاً أولاً من شاشة السياج الجغرافي','Add a geofence first on the Geofences screen');o.g=$('#crG').value}
+  var s=$('#crS').value;if(s!=='all'){var p=s.indexOf(':');o.sc={k:s.slice(0,p),v:s.slice(p+1)}}
+  if($('#crW').checked){var ta=$('#crA').value,tb=$('#crB').value;if(!/^\d\d:\d\d$/.test(ta)||!/^\d\d:\d\d$/.test(tb))return T('اختر وقت البداية والنهاية','Pick a start and an end time');
+   var a=+ta.slice(0,2)*60+ +ta.slice(3),b=+tb.slice(0,2)*60+ +tb.slice(3);if(a===b)return T('وقت البداية والنهاية متساويان','Start and end are the same');o.win={a:a,b:b}}
+  if(r){CR.l=CR.l.map(function(x){return x.id===r.id?o:x})}else{if(crList().length>=CR_MAX)return T('الحد 30 قاعدة','The limit is 30 rules');CR.l=CR.l.concat([o])}
+  CR.l=crClean(CR.l);CR.s[o.id]={};crSave();crRender();toast(T('تم حفظ القاعدة','Rule saved'),'ok')});
+ function sync(kChanged){var k=$('#crK').value,kd=K[k],v=$('#crV');if(kChanged&&$('#mErr'))$('#mErr').textContent='';$('#crVL').style.display=('a' in kd)?'':'none';$('#crGL').style.display=kd.g?'':'none';
+  if('a' in kd){$('#crU').textContent=kd.u;v.min=kd.a;v.max=kd.b;if(kChanged)v.value=r&&r.k===k?r.v:kd.d}
+  $('#crKn').textContent=k==='fuel'?T('تعمل فقط للأجهزة التي ترسل مستوى الوقود؛ غيرها لا يُحسب.','Works only for devices that send a fuel level; others are not counted.'):k==='ign'||k==='idle'?T('تحتاج جهازاً يرسل حالة المحرك (الإشعال).','Needs a device that sends the engine (ignition) state.'):k==='offline'?T('الحد الأدنى 5 دقائق.','At least 5 minutes.'):'';
+  $('#crWT').style.display=$('#crW').checked?'':'none'}
+ $('#crK').addEventListener('change',function(){sync(true)});$('#crW').addEventListener('change',function(){sync(false)});sync(false)}
+var _crRAlerts=rAlerts;
+rAlerts=function(full){var fresh=full||!$('#alTbl');_crRAlerts.apply(this,arguments);if(fresh||!$('#crCard'))crRender()};
 /* ---------- Overrides ---------- */
 var _render=render;
 render=function(v,full){switch(v){case 'trips':rTrips();break;case 'cold':rCold();break;case 'wasl':rWasl();break;case 'rental':rRental();break;case 'billing':rBilling();break;case 'integ':rInteg();break;case 'tco':rTco();break;case 'driverapp':rDriverApp();break;case 'insights':rInsights();break;case 'sims':rSims();break;case 'devices':rDevices(full);break;case 'ready':rReady(full);break;case 'audit':rAudit(full);break;case 'support':rSupport(full);break;case 'companies':rCompanies(full);break;case 'registry':rRegistry(full);break;case 'accounts':rAccounts(full);break;case 'customers':rCustomers(full);break;case 'onboard':rOnboard(full);break;default:_render(v,full)}};
