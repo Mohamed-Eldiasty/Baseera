@@ -5,6 +5,7 @@ import { base, sessionHeaders } from './_lib.js';
 import { storeReady, transaction } from './_store.js';
 import { roleOf, canChangeTraccar, blockedBy } from './_roles.js';
 import { SEES } from './_view-drivers.js';
+import { DRIVER_ATTRIBUTES } from './_tracking.js';
 
 const ALLOWED = ['/session', '/server', '/devices', '/positions', '/reports', '/events', '/geofences',
   '/notifications', '/maintenance', '/users', '/permissions', '/groups', '/drivers', '/commands',
@@ -43,7 +44,8 @@ async function whoIs(B, req) {
 // driver is set up in Traccar itself, the driver's name. Only the roles that see drivers on the drivers screen (SEES in
 // api/_view-drivers.js, the one list for both) get them from here; for any other role they are taken out of the answer.
 const DRIVER_PATHS = ['/reports', '/positions', '/events'];
-const DRIVER_KEYS = ['driverUniqueId', 'driverName'];
+// finding 120: also the raw elements a card number arrives in (the one list, api/_tracking.js)
+const DRIVER_KEYS = DRIVER_ATTRIBUTES;
 const carriesDrivers = p => DRIVER_PATHS.some(a => p === a || p.startsWith(a + '/'));
 function dropDrivers(v) {
   if (Array.isArray(v)) return v.map(dropDrivers);
