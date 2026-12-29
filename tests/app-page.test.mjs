@@ -649,3 +649,21 @@ test('live drivers: a blank score keeps its reason, no-driver time has its own r
   assert.match(ed.html, /id="dvAdd"/); assert.doesNotMatch(ro.html, /id="dvAdd"|data-dve/);
   assert.match(app, /function rDrivers\(full\)\{if\(anOn\(\)\)\{drvLive\(full\);return\}var d=drvStats\(\);/, 'demo mode keeps its own list');
 });
+
+// The menu: six short sections, and every screen in the page keeps exactly one place in it, so old #links still work.
+test('the menu has six sections and every screen once', () => {
+  const at = app.indexOf('NAV.length=0;'), block = app.slice(at, app.indexOf('.forEach(function(n){NAV.push(n)});', at));
+  const entries = [...block.matchAll(/\['(\w+)','([^']*)','([^']*)'/g)].map(m => m[1]);
+  const secs = entries.filter(x => x === 'sec').length, ids = entries.filter(x => x !== 'sec');
+  assert.equal(secs, 6);
+  assert.equal(new Set(ids).size, ids.length, 'no screen twice');
+  const views = new Set([...app.matchAll(/<section class="view[^"]*" id="v-(\w+)"/g)].map(m => m[1]));
+  const added = app.match(/\[([^\]]*)\]\.forEach\(addView\)/)[1].match(/'(\w+)'/g).map(x => x.slice(1, -1));
+  added.forEach(v => views.add(v));
+  assert.deepEqual([...views].filter(v => !ids.includes(v)), [], 'every screen has a place in the menu');
+  assert.deepEqual(ids.filter(v => !views.has(v)), [], 'every menu entry opens a screen');
+  let run = 0, most = 0; entries.forEach(x => { run = x === 'sec' ? 0 : run + 1; most = Math.max(most, run); });
+  assert.ok(most <= 8, 'no section longer than eight screens');
+  assert.match(app, /\.nav button\{white-space:normal/, 'long names wrap instead of being cut');
+  assert.match(app, /\.side\{overflow-x:hidden\}/, 'no sideways scroll in the menu');
+});

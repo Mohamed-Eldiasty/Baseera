@@ -692,6 +692,19 @@ svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.9;stro
 .app.mini .nav button span:not(.cnt),.app.mini .logo .t,.app.mini .nav .sec,.app.mini .sfoot{display:none}
 .app.mini .nav .cnt{position:absolute;top:2px;inset-inline-end:2px;font-size:10px;padding:0 5px;min-width:0}
 .sfoot{margin-top:auto;padding:14px 16px;font-size:12px;opacity:.7}
+.side{overflow-x:hidden}
+.nav button{white-space:normal;line-height:1.35}
+.nav .grp{display:flex;flex-direction:column}
+.nav .items{display:flex;flex-direction:column;gap:2px;padding-bottom:4px}
+.nav .grp.shut .items{display:none}
+.nav .gh{font-size:13px;font-weight:700;color:var(--sidetx);opacity:.92;margin-top:2px;gap:8px;padding-inline-end:8px}
+.nav .gh .cnt{padding:0 6px;min-width:18px}
+.nav .gh .chev{margin-inline-start:auto;width:14px;height:14px;flex:none;opacity:.7;transition:transform .15s}
+.nav .gh .cnt+.chev{margin-inline-start:6px}
+.nav .grp.shut .gh .chev{transform:rotate(-90deg)}
+[dir=rtl] .nav .grp.shut .gh .chev{transform:rotate(90deg)}
+.app.mini .nav .gh{display:none}
+.app.mini .nav .grp.shut .items{display:flex}
 .sfoot a{color:inherit}
 .main{display:flex;flex-direction:column;min-width:0;min-height:0}
 .top{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--card);border-bottom:1px solid var(--line);flex:none;min-height:58px}
@@ -872,6 +885,8 @@ html[dir="rtl"] .it.sel{box-shadow:inset -3px 0 0 var(--acc)}
   .main{flex:1;min-height:0}
   .logo{padding:10px 12px}.logo .t{display:none}
   .nav{flex-direction:row;padding:6px}.nav .sec,.sfoot{display:none}
+  .nav .grp,.nav .items,.nav .grp.shut .items{display:contents}.nav .gh{display:none}
+  .nav button{white-space:nowrap}
   .nav button{padding:8px 10px}
   .nav button span:not(.cnt){display:none}
   .nav .cnt{position:absolute;top:0;inset-inline-end:0;font-size:10px;padding:0 5px;min-width:0}
@@ -3338,9 +3353,36 @@ function chipH(cls,txt){return '<span class="chip '+cls+'">'+txt+'</span>'}
 function addView(id){if($('#v-'+id))return;var s=document.createElement('section');s.className='view';s.id='v-'+id;$('.views').appendChild(s)}
 ['insights','trips','cold','wasl','rental','billing','integ','tco','driverapp'].forEach(addView);
 NAV.length=0;
-[['sec','التشغيل','Operations'],['dash','لوحة المتابعة','Dashboard'],['insights','رؤى ذكية','Smart insights'],['analytics','التحليلات','Analytics'],['map','الخريطة الحية','Live map'],['trips','الرحلات والتوزيع','Trips & dispatch'],['assets','الأصول','Assets'],['replay','إعادة المسار','Trip replay'],['geo','السياج الجغرافي','Geofences'],['alerts','التنبيهات','Alerts'],
- ['sec','الأسطول والصيانة','Fleet & maintenance'],['drivers','السائقون','Drivers'],['driverapp','تطبيق السائق','Driver app'],['fuel','الوقود','Fuel'],['cold','سلسلة التبريد','Cold chain'],['maint','الصيانة','Maintenance'],['equip','إدارة المعدات','Equipment'],['insp','الفحص الرقمي','Inspections'],['sens','الحساسات','Sensors'],['devices','حالة الأجهزة','Device health'],['onboard','تركيب الأجهزة','Install devices'],['sims','شرائح SIM','SIM cards'],['ready','اكتمال بيانات التسجيل','Registration data check'],['audit','سجل التغييرات','Change log'],['support','الدعم الفني','Support'],['companies','الشركات والمستخدمون','Companies and users'],['registry','سجل الأجهزة والمركبات','Device and vehicle registry'],['accounts','حسابات الشركات ومستوى الخدمة','Company accounts and service levels'],['customers','العملاء','Customers'],['cam','الكاميرات','Cameras'],['tco','تكلفة الملكية','Cost of ownership'],
- ['sec','الأعمال','Business'],['wasl','الامتثال ووصل','Compliance & Wasl'],['rental','التأجير','Rental'],['billing','الفوترة','Billing'],['integ','التكاملات','Integrations'],['reports','التقارير','Reports'],['settings','الإعدادات','Settings']].forEach(function(n){NAV.push(n)});
+// Six short sections instead of one long list. Every screen keeps its id, so an old #link still opens it.
+// A section entry is ['sec', Arabic, English, icon]; the screens under it follow until the next section.
+[['sec','المتابعة','Monitoring','map'],['dash','لوحة المتابعة','Dashboard'],['map','الخريطة الحية','Live map'],['alerts','التنبيهات','Alerts'],['replay','إعادة المسار','Trip replay'],['geo','السياج الجغرافي','Geofences'],['trips','الرحلات والتوزيع','Trips & dispatch'],
+ ['sec','التقارير والتحليلات','Reports & analytics','reports'],['reports','التقارير','Reports'],['analytics','التحليلات','Analytics'],['insights','رؤى ذكية','Smart insights'],['tco','تكلفة الملكية','Cost of ownership'],
+ ['sec','الأسطول','Fleet','assets'],['assets','الأصول','Assets'],['drivers','السائقون','Drivers'],['driverapp','تطبيق السائق','Driver app'],['fuel','الوقود','Fuel'],['cold','سلسلة التبريد','Cold chain'],['maint','الصيانة','Maintenance'],['equip','إدارة المعدات','Equipment'],['insp','الفحص الرقمي','Inspections'],
+ ['sec','الأجهزة والشرائح','Devices & SIM cards','devices'],['devices','حالة الأجهزة','Device health'],['sens','الحساسات','Sensors'],['cam','الكاميرات','Cameras'],['onboard','تركيب الأجهزة','Install devices'],['registry','سجل الأجهزة والمركبات','Device and vehicle registry'],['sims','تجديد شرائح SIM','SIM renewals'],['ready','اكتمال بيانات التسجيل','Registration data check'],
+ ['sec','العملاء والأعمال','Customers & business','billing'],['customers','العملاء','Customers'],['accounts','حسابات الشركات ومستوى الخدمة','Company accounts and service levels'],['companies','الشركات والمستخدمون','Companies and users'],['wasl','الامتثال ووصل','Compliance & Wasl'],['rental','التأجير','Rental'],['billing','الفوترة','Billing'],['integ','التكاملات','Integrations'],
+ ['sec','الإعدادات والدعم','Settings & support','settings'],['settings','الإعدادات','Settings'],['support','الدعم الفني','Support'],['audit','سجل التغييرات','Change log']].forEach(function(n){NAV.push(n)});
+/* The menu shows the section headers; a section opens with a click and stays as the user left it.
+   The section of the open screen always shows. With the menu narrowed to icons, or on a phone, every screen shows as before. */
+function navGroupOf(v){var g=-1;for(var i=0;i<NAV.length;i++){if(NAV[i][0]==='sec')g++;else if(NAV[i][0]===v)return g}return -1}
+function navOpenList(){var l;try{l=JSON.parse(lsRaw('dt-navg')||'null')}catch(e){l=null}return Array.isArray(l)?l.filter(function(x){return typeof x==='number'}):[0]}
+function navSaveOpen(){var l=[];$$('#nav .grp').forEach(function(g){if(!g.classList.contains('shut'))l.push(+g.dataset.g)});lsRaw('dt-navg',JSON.stringify(l))}
+buildNav=function(){var g=-1,open=navOpenList(),cur=navGroupOf(S.view),h='';
+ NAV.forEach(function(n){
+  if(n[0]==='sec'){if(g>=0)h+='</div></div>';g++;var on=open.indexOf(g)>=0||g===cur;
+   h+='<div class="grp'+(on?'':' shut')+'" data-g="'+g+'"><button type="button" class="gh" data-g="'+g+'" aria-expanded="'+on+'" aria-controls="navg'+g+'">'+(n[3]?ic(n[3]):'')+'<span class="gt">'+T(n[1],n[2])+'</span><span class="cnt" hidden></span><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="items" id="navg'+g+'">';return}
+  h+='<button type="button" data-v="'+n[0]+'" title="'+esc(T(n[1],n[2]))+'">'+ic(n[0])+'<span>'+T(n[1],n[2])+'</span>'+(n[0]==='alerts'?'<span class="cnt" id="navAl" hidden>0</span>':'')+(n[0]==='equip'?'<span class="cnt" id="navEq" hidden>0</span>':'')+'</button>'});
+ if(g>=0)h+='</div></div>';
+ $('#nav').innerHTML=h;
+ $$('#nav button[data-v]').forEach(function(b){b.classList.toggle('on',b.dataset.v===S.view);b.addEventListener('click',function(){go(b.dataset.v)})});
+ $$('#nav .gh').forEach(function(b){b.addEventListener('click',function(){var w=b.parentNode,on=w.classList.toggle('shut')===false;b.setAttribute('aria-expanded',on);navSaveOpen();navCounts()})});
+ badges();
+};
+// A closed section shows the count of the screens inside it, so a new alert is not hidden
+function navCounts(){$$('#nav .grp').forEach(function(w){var c=w.querySelector('.gh .cnt'),n=0;if(!c)return;
+ $$('.items .cnt',w).forEach(function(x){if(!x.hidden)n+=parseInt(x.textContent,10)||0});c.hidden=!n||!w.classList.contains('shut');c.textContent=n>99?'99+':n})}
+var _navBadges=badges;badges=function(){_navBadges();navCounts()};
+function navReveal(v){var g=navGroupOf(v),w=g<0?null:$('#nav .grp[data-g="'+g+'"]');if(w&&w.classList.contains('shut')){w.classList.remove('shut');w.querySelector('.gh').setAttribute('aria-expanded','true');navSaveOpen();navCounts()}}
+var _navShow=show;show=function(v){_navShow(v);navReveal(S.view)};
 function navHelp(t){return '<div class="note">'+t+'</div>'}
 
 /* ---------- Trips & dispatch (JMS) ---------- */
