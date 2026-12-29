@@ -47,7 +47,7 @@ test('the SIM cards screen shows live SIM facts as recorded, sorts by renewal, a
   assert.match(r, /S\.source==='live'\?T\('كما سُجّلت على كل جهاز في Traccar','As recorded on each device in Traccar'\):T\('بيانات محاكاة','Simulated data'\)/);
   assert.match(r, /csv\('sims'/, 'the list exports');
   assert.match(app, /phone:v\.sim&&v\.sim\.phone\|\|'',sim:v\.sim\|\|null,/, 'a signed-in account reads the same SIM facts');
-  assert.equal((app.match(/\['sims','شرائح SIM','SIM cards'\]/g) || []).length, 2, 'the screen is in both navigation lists');
+  assert.equal((app.match(/\['sims','تجديد شرائح SIM','SIM renewals'\]/g) || []).length, 1, 'the screen is in the menu once, named apart from the registry\'s SIM tab');
   assert.match(app, /<section class="view" id="v-sims"><\/section>/);
   assert.match(app, /case 'sims':rSims\(\);break;/);
 });
@@ -119,7 +119,7 @@ test('the readiness and change log screens read the server as the signed-in acco
   assert.match(r, /T\('بيانات محاكاة','Simulated data'\)/, 'the demo report is labelled');
   assert.doesNotMatch(r, /متوافق|معتمد من|compliant|certified/i, 'no compliance claims');
   for (const v of ['ready', 'audit']) { assert.match(app, new RegExp('<section class="view" id="v-' + v + '"></section>')); assert.match(app, new RegExp("case '" + v + "':r" + (v === 'ready' ? 'Ready' : 'Audit') + '\\(full\\);break;')); }
-  assert.equal((app.match(/\['ready','اكتمال بيانات التسجيل','Registration data check'\],\['audit','سجل التغييرات','Change log'\]/g) || []).length, 2);
+  for (const n of [/\['ready','اكتمال بيانات التسجيل','Registration data check'\]/g, /\['audit','سجل التغييرات','Change log'\]/g]) assert.equal((app.match(n) || []).length, 2, 'in both navigation lists');
   assert.match(app, /var still=\['ready','audit',/, 'a refresh tick does not fetch again');
   const ctx = { B: { demo: false } }; vm.createContext(ctx);
   vm.runInContext(legacy.slice(legacy.indexOf('  const MODERN = {'), legacy.indexOf('  function modernNote(')), ctx);
