@@ -705,6 +705,8 @@ svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.9;stro
 [dir=rtl] .nav .grp.shut .gh .chev{transform:rotate(90deg)}
 .app.mini .nav .gh{display:none}
 .app.mini .nav .grp.shut .items{display:flex}
+.rpick .rgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-bottom:12px}
+.rpick .rg{border:1px solid var(--line,rgba(0,0,0,.1));border-radius:12px;padding:10px 12px}
 .sfoot a{color:inherit}
 .main{display:flex;flex-direction:column;min-width:0;min-height:0}
 .top{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--card);border-bottom:1px solid var(--line);flex:none;min-height:58px}
@@ -2219,6 +2221,23 @@ function rReports(){
  $('#rGo').onclick=genReport;
  if(p.type)genReport();
 }
+/* Report types in groups instead of one long drop-down. The drop-down stays in the page, hidden, and holds the choice,
+   so presets and the generate step read it as before. A type that no group names shows under "Other". */
+var REPG=[['move','الحركة والرحلات','Movement and trips',['summary','trips','stops','geo']],['drive','السرعة وسلوك القيادة','Speed and driving behaviour',['overspeed','driver']],
+ ['use','الاستغلال والتشغيل','Utilization and operation',['util','unused','lowuse','attend']],['fuel','الوقود','Fuel',['fuel']],['alerts','التنبيهات','Alerts',['alerts']],['maint','الصيانة والفحص','Maintenance and inspection',['maint','insp']]];
+function repGroups(){var sel=$('#rT');if(!sel||$('#rPick'))return;var used={},gs=REPG.map(function(g){var ks=g[3].filter(function(k){return REPS[k]});ks.forEach(function(k){used[k]=1});return [g[0],g[1],g[2],ks]});
+ var rest=Object.keys(REPS).filter(function(k){return !used[k]});if(rest.length)gs.push(['other','أخرى','Other',rest]);gs=gs.filter(function(g){return g[3].length});
+ var box=document.createElement('div');box.id='rPick';box.className='rpick';
+ box.innerHTML='<div class="row" style="gap:8px;margin-bottom:10px"><input type="search" id="rQ" placeholder="'+esc(T('ابحث عن تقرير…','Find a report…'))+'" aria-label="'+esc(T('ابحث عن تقرير','Find a report'))+'" style="max-width:260px"><span class="small muted" id="rSel" aria-live="polite"></span></div>'+
+  '<div class="rgrid">'+gs.map(function(g){return '<div class="rg" data-rg="'+g[0]+'"><b class="small">'+T(g[1],g[2])+'</b><div class="row" style="gap:6px;margin-top:6px">'+
+   g[3].map(function(k){return '<button class="btn sm" type="button" data-rt="'+k+'" aria-pressed="false">'+T(REPS[k][0],REPS[k][1])+'</button>'}).join('')+'</div></div>'}).join('')+'</div><div class="small muted" id="rNone" hidden>'+T('لا يوجد تقرير بهذا الاسم','No report with this name')+'</div>';
+ var lab=sel.closest('label');if(lab)lab.style.display='none';
+ var card=sel.closest('.card'),row=card&&card.querySelector('.row');if(!row)return;card.insertBefore(box,row);
+ function mark(){var v=sel.value;$$('[data-rt]',box).forEach(function(b){var on=b.dataset.rt===v;b.classList.toggle('p',on);b.setAttribute('aria-pressed',on)});$('#rSel').textContent=REPS[v]?T('التقرير: ','Report: ')+T(REPS[v][0],REPS[v][1]):''}
+ $$('[data-rt]',box).forEach(function(b){b.onclick=function(){sel.value=b.dataset.rt;mark()}});
+ $('#rQ').oninput=function(){var q=this.value.trim().toLowerCase(),any=false;$$('.rg',box).forEach(function(g){var n=0;$$('[data-rt]',g).forEach(function(b){var k=b.dataset.rt,hit=!q||(REPS[k][0]+' '+REPS[k][1]).toLowerCase().indexOf(q)>=0;b.hidden=!hit;if(hit)n++});g.hidden=!n;if(n)any=true});$('#rNone').hidden=any};
+ mark()}
+var _repRender=rReports;rReports=function(){_repRender();repGroups()};
 function repDays(){var f=$('#rF').value,t=$('#rTo').value;if(!f||!t)return {err:T('حدد التاريخين','Select both dates')};var a=dayStart(f),b=dayStart(t);if(b<a)return {err:T('تاريخ النهاية قبل البداية','End date is before start date')};if(a>Date.now())return {err:T('لا يمكن اختيار تاريخ مستقبلي','Future dates are not allowed')};var n=Math.round((b-a)/86400000)+1;if(n>31)return {err:T('الحد الأقصى 31 يومًا','Maximum range is 31 days')};var d=[];for(var i=0;i<n;i++)d.push(ymd(a+i*86400000+3600000));return {days:d,from:a,to:b+86400000}}
 function repUnits(){var u=$('#rU').value,g=$('#rG').value;return units.filter(function(x){return (u==='all'||x.id===u)&&(g==='all'||x.group===g)})}
 var trCache={};
@@ -2606,6 +2625,44 @@ function demoRep(type,R0,us){
  if(CH)CH.labels=names;return {H:H,rows:rows,tot:tot,cap:false,chart:CH}}
 function showRep(r){showRepBase(r);if(r.chart&&r.chart.labels.length>1){var c=$('#rOut .card');if(!c)return;var d=document.createElement('div');d.style.marginBottom='12px';d.innerHTML=barChart({labels:r.chart.labels,series:[{name:r.chart.name,data:r.chart.data,color:'var(--acc)'}],target:r.chart.target,h:240,rot:r.chart.labels.length>8});var h3=c.querySelector('h3');h3.parentNode.insertBefore(d,h3.nextSibling)}}
 
+/* Usage reports: vehicles not used in the period, vehicles used little, and each vehicle's first and last movement of the day.
+   Live, they come from Traccar's summary and trips reports, as the device sent them. Driver attendance needs the drivers list
+   (driver cards), so here the day is the vehicle's; the driver's name is added where drivers are set up. */
+REPS.unused=['مركبات غير مستخدمة','Unused vehicles'];REPS.lowuse=['استخدام قليل','Low use'];REPS.attend=['أول وآخر حركة يومياً','First and last movement each day'];
+function lowKm(){var v=parseFloat(lsRaw('dt-lowkm'));return isFinite(v)&&v>0&&v<=2000?v:20}
+// A vehicle is unused when it moved under 1 km and ran its engine under 6 minutes in the whole period
+function useRows(type,R0,list){var n=R0.days.length,lim=lowKm(),H,rows=[];
+ if(type==='unused'){H=[T('المركبة','Unit'),T('المسافة (كم)','Distance (km)'),T('ساعات المحرك','Engine h'),T('آخر اتصال','Last contact')];
+  list.forEach(function(x){if(x.km<1&&x.eng<.1)rows.push([x.name,num(x.km,1),num(x.eng,1),x.last?fDT(x.last):'—'])})}
+ else{H=[T('المركبة','Unit'),T('المسافة (كم)','Distance (km)'),T('كم في اليوم','km per day'),T('ساعات المحرك','Engine h'),T('الحد (كم في اليوم)','Limit (km per day)')];
+  list.forEach(function(x){var d=x.km/n;if(!(x.km<1&&x.eng<.1)&&d<lim)rows.push([x.name,num(x.km,1),num(d,1),num(x.eng,1),num(lim)])})}
+ return {H:H,rows:rows,none:type==='unused'?T('كل المركبات تحركت في هذه الفترة.','Every vehicle moved in this period.'):T('لا توجد مركبات تحت الحد في هذه الفترة.','No vehicle is under the limit in this period.'),note:type==='unused'?T('غير مستخدمة: أقل من 1 كم وأقل من 6 دقائق تشغيل في الفترة كلها.','Unused: under 1 km and under 6 minutes of engine time in the whole period.'):T('استخدام قليل: تحركت لكن أقل من ','Low use: moved, but under ')+num(lim)+T(' كم في اليوم في المتوسط. الحد يتغير من الخانة فوق.',' km a day on average. Change the limit in the box above.')}}
+function attendRows(list){var H=[T('المركبة','Unit'),T('اليوم','Day'),T('أول حركة','First movement'),T('آخر حركة','Last movement'),T('الرحلات','Trips'),T('المسافة (كم)','Distance (km)')],by={},rows=[];
+ list.forEach(function(t){var k=t.name+'|'+ymd(t.a),x=by[k];if(!x)x=by[k]={name:t.name,d:ymd(t.a),a:t.a,b:t.b,n:0,km:0};x.a=Math.min(x.a,t.a);x.b=Math.max(x.b,t.b);x.n++;x.km+=t.km});
+ Object.keys(by).map(function(k){return by[k]}).sort(function(p,q){return p.d<q.d?-1:p.d>q.d?1:String(p.name).localeCompare(String(q.name))}).forEach(function(x){rows.push([x.name,x.d,fT(x.a),fT(x.b),x.n,num(x.km,1)])});
+ return {H:H,rows:rows,note:T('اليوم هنا يوم المركبة من رحلاتها. حضور السائق باسمه يحتاج قائمة السائقين وبطاقاتهم.','The day here is the vehicle\'s, from its trips. A driver\'s attendance by name needs the drivers list and their cards.')}}
+function fT(t){var d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}
+var _useLive=liveRep;liveRep=function(type,R0,us){
+ if(type!=='unused'&&type!=='lowuse'&&type!=='attend')return _useLive(type,R0,us);
+ var ids=us.map(function(u){return u.devId}).filter(Boolean).join(',');if(!ids)return Promise.reject(new Error(T('لا توجد أجهزة','No devices')));
+ var base={deviceId:ids,from:new Date(R0.from).toISOString(),to:new Date(Math.min(R0.to,Date.now())).toISOString()},nm=function(id){var u=byId['L'+id];return u?u.name:'#'+id};
+ if(type==='attend')return repGet('trips',base).then(function(a){return attendRows(a.map(function(r){return {name:r.deviceName||nm(r.deviceId),a:Date.parse(r.startTime),b:Date.parse(r.endTime),km:(r.distance||0)/1000}}).filter(function(t){return isFinite(t.a)&&isFinite(t.b)}))});
+ return repGet('summary',base).then(function(a){var seen={},list=a.map(function(r){seen[r.deviceId]=1;var u=byId['L'+r.deviceId];return {name:r.deviceName||nm(r.deviceId),km:(r.distance||0)/1000,eng:(r.engineHours||0)/3600000,last:u&&u.last}});
+  // a device with no summary row sent nothing in the period: it counts as unused, never as low use
+  us.forEach(function(u){if(u.devId&&!seen[u.devId])list.push({name:u.name,km:0,eng:0,last:u.last})});return useRows(type,R0,list)})};
+var _useDemo=demoRep;demoRep=function(type,R0,us){
+ if(type!=='unused'&&type!=='lowuse'&&type!=='attend')return _useDemo(type,R0,us);
+ if(type==='attend'){var tr=[];us.forEach(function(u){R0.days.forEach(function(ds){if(dayStart(ds)>Date.now())return;analyze(u,trackOf(u,ds)).trips.forEach(function(t){tr.push({name:u.name,a:t.a.t,b:t.b.t,km:t.km})})})});var r=attendRows(tr);r.cap=false;return r}
+ var list=us.map(function(u){var km=0,eng=0;R0.days.forEach(function(ds){if(dayStart(ds)>Date.now())return;var s=dayStat(u,ds);km+=s.km;eng+=s.eng});return {name:u.name,km:km,eng:eng,last:u.last}});
+ var r2=useRows(type,R0,list);r2.cap=false;return r2};
+// The low-use limit box shows only with the low-use report; the note under a usage report says how it was counted
+function useBox(){var sel=$('#rT');if(!sel||$('#rLow'))return;var l=document.createElement('label');l.className='f';l.id='rLowL';
+ l.innerHTML=T('حد الاستخدام القليل (كم في اليوم)','Low use limit (km a day)')+'<input type="number" id="rLow" min="1" max="2000" step="1" value="'+lowKm()+'" style="max-width:120px">';
+ var row=sel.closest('.card').querySelector('.row');row.insertBefore(l,row.querySelector('.row'));
+ var sync=function(){l.hidden=sel.value!=='lowuse'};sync();$$('[data-rt]').forEach(function(b){b.addEventListener('click',sync)});sel.addEventListener('change',sync);
+ $('#rLow').onchange=function(){var v=Math.round(parseFloat(this.value));if(!(v>=1&&v<=2000)){this.value=lowKm();return}lsRaw('dt-lowkm',String(v))}}
+var _useRender=rReports;rReports=function(){_useRender();useBox()};
+var _useShow=showRep;showRep=function(r){_useShow(r);if(r.none&&!r.rows.length){var em=$('#rOut .empty');if(em)em.textContent=r.none}if(r.note){var c=$('#rOut .card');if(c){var p=document.createElement('p');p.className='small muted';p.textContent=r.note;c.appendChild(p)}}};
 /* ================= v4.0: JMS, cold chain, compliance, rental, billing, integrations, TCO, driver app, insights, map tools ================= */
 IC.trips='<path d="M3 17h2M19 17h2M5 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0M15 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0M9 17h6M3 13V6h11v7M14 9h4l3 4v4"/>';
 IC.cold='<path d="M12 2v20M4.9 6.5l14.2 11M19.1 6.5 4.9 17.5"/><path d="m9 4 3 2 3-2M9 20l3-2 3 2"/>';
