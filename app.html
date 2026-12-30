@@ -705,6 +705,8 @@ svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.9;stro
 [dir=rtl] .nav .grp.shut .gh .chev{transform:rotate(90deg)}
 .app.mini .nav .gh{display:none}
 .app.mini .nav .grp.shut .items{display:flex}
+.rpick .rgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-bottom:12px}
+.rpick .rg{border:1px solid var(--line,rgba(0,0,0,.1));border-radius:12px;padding:10px 12px}
 .sfoot a{color:inherit}
 .main{display:flex;flex-direction:column;min-width:0;min-height:0}
 .top{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--card);border-bottom:1px solid var(--line);flex:none;min-height:58px}
@@ -808,6 +810,7 @@ html[dir="rtl"] .it.sel{box-shadow:inset -3px 0 0 var(--acc)}
 .mtools .ib.on{background:var(--acc);color:var(--on);border-color:var(--acc)}
 .drawer{position:absolute;top:10px;bottom:10px;right:10px;width:340px;max-width:calc(100% - 70px);z-index:900;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh);display:none;flex-direction:column;overflow:hidden}
 .drawer.on{display:flex}
+.apanel{right:auto;left:58px;width:320px;z-index:1001}.apanel .atabs{display:flex;gap:6px;margin-bottom:10px}.apanel .atabs .btn.on{background:var(--acc);color:var(--on);border-color:var(--acc)}.apanel .li{cursor:pointer}.apanel .arow{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:10px}.apanel .arow input{max-width:140px}
 .drawer .dh{padding:14px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:flex-start}
 .drawer .db{padding:12px 14px;overflow:auto;flex:1}
 .kv{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -839,6 +842,8 @@ html[dir="rtl"] .it.sel{box-shadow:inset -3px 0 0 var(--acc)}
 .rpside{background:var(--card);border-inline-start:1px solid var(--line);overflow:auto;padding:12px}
 .rpctl{display:flex;gap:10px;align-items:center;padding:10px 16px;background:var(--card);border-top:1px solid var(--line);flex-wrap:wrap}
 .rpctl input[type=range]{flex:1;min-width:140px;accent-color:var(--acc)}
+.rpmore{display:contents}.rpmore .f select{max-width:170px}.rpmore .rpx{display:flex;gap:4px;align-items:flex-end}.rpmore .rpx .rdot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-inline-end:4px}
+.rpleg{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}.rpleg .li{display:flex;gap:8px;align-items:center}.rpleg .rdot{width:12px;height:12px;border-radius:50%;flex:none}
 .rpinfo{font-variant-numeric:tabular-nums;font-weight:700;min-width:190px}
 .stat4{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
 .stat4 div{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
@@ -897,6 +902,7 @@ html[dir="rtl"] .it.sel{box-shadow:inset -3px 0 0 var(--acc)}
   .rpside{border-inline-start:0;border-top:1px solid var(--line)}
   .ulist,.gfside{border-inline-end:0;border-bottom:1px solid var(--line)}
   .drawer{width:auto;left:10px;right:10px;max-width:none;top:auto;max-height:70%}
+  .apanel{width:auto;left:58px;right:10px}
   .mapbox.dopen .leaflet-right{right:0}
   .top .srch input{width:120px}
   .clock,.top h1{display:none}
@@ -1010,10 +1016,12 @@ html[dir="rtl"] .it.sel{box-shadow:inset -3px 0 0 var(--acc)}
               <button class="ib" type="button" id="tTrail" aria-label="Trails"><svg class="i" viewBox="0 0 24 24"><path d="M4 19c4 0 3-6 8-6s4-7 8-7"/><circle cx="4" cy="19" r="1.5"/><circle cx="20" cy="6" r="1.5"/></svg></button>
               <button class="ib" type="button" id="tHeat" aria-label="Heat map" title="Heat map"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="6" opacity=".6"/><circle cx="12" cy="12" r="9" opacity=".3"/></svg></button>
               <button class="ib" type="button" id="tNear" aria-label="Nearest unit"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+              <button class="ib" type="button" id="tArea" aria-label="Vehicles in an area" title="Vehicles in an area"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1" stroke-dasharray="3 2.5"/><circle cx="10" cy="11" r="1.6"/><circle cx="15" cy="14" r="1.6"/></svg></button>
             </div>
             <div class="legend" id="legend"></div>
             <div class="hint" id="nearHint"></div>
             <aside class="drawer" id="drawer" aria-live="polite"></aside>
+            <aside class="drawer apanel" id="apanel" aria-live="polite"></aside>
           </div>
         </div>
       </section>
@@ -1023,7 +1031,10 @@ html[dir="rtl"] .it.sel{box-shadow:inset -3px 0 0 var(--acc)}
         <div class="rpv">
           <div class="rpbar">
             <label class="f"><span class="ar">المركبة</span><span class="en">Unit</span><select id="rpU"></select></label>
-            <label class="f"><span class="ar">التاريخ</span><span class="en">Date</span><input type="date" id="rpD"></label>
+            <label class="f"><span class="ar">من</span><span class="en">From</span><input type="date" id="rpD"></label>
+            <label class="f"><span class="ar">إلى (اختياري)</span><span class="en">To (optional)</span><input type="date" id="rpD2"></label>
+            <div class="rpmore" id="rpMore"></div>
+            <button class="btn" type="button" id="rpAdd"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span class="ar">مركبة للمقارنة</span><span class="en">Compare a unit</span></button>
             <button class="btn p" type="button" id="rpLoad"><svg class="i" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg><span class="ar">تحميل المسار</span><span class="en">Load track</span></button>
             <span class="muted small" id="rpMsg" aria-live="polite"></span>
           </div>
@@ -1725,7 +1736,7 @@ function rDrawer(){var d=$('#drawer');var u=byId[S.sel];d.parentNode.classList.t
  (isDemo?'<div class="small muted" style="margin-top:8px">'+T('الأوامر في النسخة التجريبية محاكاة فقط.','Commands in demo mode are simulated only.')+'</div>':'<div class="small muted" style="margin-top:8px">'+T('الأوامر عن بعد معطلة في الوضع المباشر حتى إضافة صلاحيات وتوثيق آمن.','Remote commands are disabled in live mode until secure authorization is added.')+'</div>')+'</div>';
  $('#dClose').onclick=function(){S.sel=null;S.follow=false;rDrawer();rList();updMarkers()};
  $('#dFollow').onclick=function(){S.follow=!S.follow;rDrawer();updMarkers()};
- $('#dReplay').onclick=function(){rpSel=u.id;go('replay');$('#rpU').value=u.id;$('#rpD').value=ymd(Date.now());rpLoad()};
+ $('#dReplay').onclick=function(){rpSel=u.id;go('replay');$('#rpU').value=u.id;$('#rpD').value=ymd(Date.now());if($('#rpD2'))$('#rpD2').value='';rpMoreClear();rpLoad()};
  $('#dRep').onclick=function(){repPreset={type:'summary',unit:u.id};go('reports')};
  $('#dCopy').onclick=function(){if(u.lat==null)return;copyText('https://maps.google.com/?q='+u.lat.toFixed(6)+','+u.lon.toFixed(6))};
  $('#dCut').onclick=function(){if(S.source!=='demo')return;if(u.cut){u.cut=false;addEv(u,'cmd',{txt:T('إعادة تشغيل المحرك','Engine restored')},true);toast(T('تم إرسال أمر إعادة التشغيل','Restore command sent'),'ok');rDrawer();return}
@@ -1754,8 +1765,8 @@ function genTrack(u,dstr){if(!u.rk||!ROUTES[u.rk])return [];var r=rng(hash(u.id+
 function rpLoad(){rpStop();var u=byId[$('#rpU').value],ds=$('#rpD').value,msg=$('#rpMsg');if(!u||!ds){msg.textContent=T('اختر مركبة وتاريخًا','Choose a unit and a date');return}
  if(dayStart(ds)>Date.now()){msg.textContent=T('لا يمكن اختيار تاريخ مستقبلي','Future dates are not allowed');return}
  msg.textContent=T('جارٍ التحميل…','Loading…');
- var p=S.source==='demo'?Promise.resolve(genTrack(u,ds)):S.via==='session'?vehRoute(u.devId,dayStart(ds),dayStart(ds)+86400000):api({action:'route',deviceId:u.devId,from:new Date(dayStart(ds)).toISOString(),to:new Date(dayStart(ds)+86400000).toISOString()}).then(function(j){return (j.points||[]).map(function(x){return {t:Date.parse(x.time),lat:x.lat,lon:x.lon,spd:x.speedKmh||0,ign:x.ignition}})});
- p.then(function(pts){rp.pts=pts.filter(function(x){return x.lat!=null&&isFinite(x.t)});rp.i=0;rp.unit=u;msg.textContent=rp.pts.length?num(rp.pts.length)+T(' نقطة',' points'):T('لا توجد بيانات لهذا اليوم','No data for this day');rpBuild()}).catch(function(e){msg.textContent=e.message;rp.pts=[];rpBuild()})}
+ var p=S.source==='demo'?Promise.resolve(genTrack(u,ds)):S.via==='session'?vehRoute(u.devId,dayStart(ds),dayStart(ds)+86400000):rpKeyDay(u.devId,dayStart(ds),dayStart(ds)+86400000);
+ p.then(function(pts){rp.pts=pts.filter(function(x){return x.lat!=null&&isFinite(x.t)});rp.i=0;rp.unit=u;msg.textContent=(rp.pts.length?num(rp.pts.length)+T(' نقطة',' points'):T('لا توجد بيانات لهذا اليوم','No data for this day'))+rpCutMsg(pts.cut);rpBuild()}).catch(function(e){msg.textContent=e.message;rp.pts=[];rpBuild()})}
 function rpBuild(){var m=maps.replay;if(!m)return;m.invalidateSize();rp.layer.clearLayers();rp.mk=null;var P=rp.pts,u=rp.unit,lim=u?limitFor(u):999;
  $('#rpRange').max=Math.max(0,P.length-1);$('#rpRange').value=0;$('#rpRange').disabled=!P.length;$('#rpPlay').disabled=!P.length;
  if(!P.length){$('#rpSide').innerHTML='<div class="empty">'+T('لا توجد بيانات','No data')+'</div>';$('#rpInfo').textContent='—';return}
@@ -1780,7 +1791,118 @@ function rpDraw(){var P=rp.pts;if(!P.length)return;var p=P[rp.i];if(!rp.mk)rp.mk
  if(rp.timer&&maps.replay&&!maps.replay.getBounds().pad(-.15).contains([p.lat,p.lon]))maps.replay.panTo([p.lat,p.lon])}
 function rpPlay(){if(!rp.pts.length)return;if(rp.i>=rp.pts.length-1)rp.i=0;rp.timer=setInterval(function(){rp.i=Math.min(rp.pts.length-1,rp.i+(+$('#rpSpd').value||1));rpDraw();if(rp.i>=rp.pts.length-1)rpStop()},120);rpBtn()}
 function rpStop(){if(rp.timer){clearInterval(rp.timer);rp.timer=null}rpBtn()}
+/* Replay over several days and with up to 4 more vehicles. The timeline follows the first vehicle; the others
+   move to where they were at the same moment, so their routes can be compared. Stops, overspeed and the speed
+   profile stay those of the first vehicle. */
+var RP_COL=['#0891b2','#d97706','#7c3aed','#db2777'],RP_MAXD=7;
+function rpMoreClear(){var b=$('#rpMore');if(b)b.innerHTML='';rpAddBtn()}
+function rpAddBtn(){var b=$('#rpAdd');if(b)b.disabled=$$('#rpMore .rpx').length>=RP_COL.length}
+function rpOpts(cur){return sortUnits(units.slice()).map(function(u){return '<option value="'+u.id+'"'+(u.id===cur?' selected':'')+'>'+esc(u.name)+'</option>'}).join('')}
+function rpAddRow(id){var box=$('#rpMore');if(!box)return;var n=$$('.rpx',box).length;if(n>=RP_COL.length)return;
+ var used=[$('#rpU').value].concat($$('.rpx select',box).map(function(x){return x.value})),pick=id||(sortUnits(units.slice()).filter(function(u){return used.indexOf(u.id)<0})[0]||{}).id;
+ var w=document.createElement('div');w.className='rpx';
+ w.innerHTML='<label class="f"><span><i class="rdot" style="background:'+RP_COL[n]+'"></i>'+T('مقارنة ','Compare ')+(n+2)+'</span><select aria-label="'+T('مركبة للمقارنة','Unit to compare')+'">'+rpOpts(pick)+'</select></label><button class="btn sm ghost" type="button" aria-label="'+T('إزالة','Remove')+'">✕</button>';
+ w.querySelector('button').onclick=function(){w.remove();rpRecolor();rpAddBtn()};box.appendChild(w);rpAddBtn()}
+function rpRecolor(){$$('#rpMore .rpx').forEach(function(w,i){var sw=w.querySelector('.rdot');if(sw)sw.style.background=RP_COL[i];var sp=w.querySelector('label span');if(sp)sp.lastChild.textContent=T('مقارنة ','Compare ')+(i+2)})}
+// one vehicle's points between two times, demo or live, in the same shape as the one-day replay
+function rpFetch(u,from,to){if(S.source==='demo'){var out=[];for(var t=from;t<to;t+=86400000)out=out.concat(genTrack(u,ymd(t+3600000)));return Promise.resolve(out)}
+ if(!u.devId)return Promise.resolve([]);
+ if(S.via==='session')return vehRoute(u.devId,from,to);
+ // With the staff key the server returns at most RP_KEYMAX points per request, so the range is asked for one day at a
+ // time, in turn. A day that still fills the limit is cut short: out.cut keeps the time where its points stop.
+ var out=[],t=from;out.cut=null;
+ var next=function(){if(t>=to)return Promise.resolve(out);var e=Math.min(to,t+86400000),s0=t;t=e;
+  return rpKeyDay(u.devId,s0,e).then(function(P){out.push.apply(out,P);if(P.cut&&out.cut==null)out.cut=P.cut;return next()})};
+ return next()}
+var RP_KEYMAX=20000;
+function rpKeyDay(devId,from,to){return api({action:'route',deviceId:devId,from:new Date(from).toISOString(),to:new Date(to).toISOString()}).then(function(j){var a=j.points||[],P=a.map(function(x){return {t:Date.parse(x.time),lat:x.lat,lon:x.lon,spd:x.speedKmh||0,ign:x.ignition}});
+ P.cut=null;if(a.length>=RP_KEYMAX){var last=P.reduce(function(m,x){return isFinite(x.t)&&x.t>m?x.t:m},0);P.cut=last||from}return P})}
+// the note shown when a route came back cut short at the staff key's limit
+function rpCutMsg(cut){return cut?' · '+T('المسار ناقص: الجهاز أرسل أكثر من ','The route is incomplete: the device sent more than ')+num(RP_KEYMAX)+T(' نقطة في يوم، فتوقف العرض عند ',' points in a day, so it stops at ')+fDT(cut)+T('. الدخول بحساب يعرضه كاملاً.','. Signing in with an account shows all of it.'):''}
+function rpClean(P){return (P||[]).filter(function(x){return x.lat!=null&&isFinite(x.t)}).sort(function(a,b){return a.t-b.t})}
+var _rpLoad1=rpLoad;rpLoad=function(){var d1=$('#rpD').value,d2=$('#rpD2')?$('#rpD2').value:'',more=$$('#rpMore .rpx select').map(function(x){return byId[x.value]}).filter(Boolean);
+ if((!d2||d2===d1)&&!more.length){rp.extra=[];return _rpLoad1()}
+ rpStop();var u=byId[$('#rpU').value],msg=$('#rpMsg');if(!u||!d1){msg.textContent=T('اختر مركبة وتاريخًا','Choose a unit and a date');return}
+ if(!d2)d2=d1;var a=dayStart(d1),b=dayStart(d2);
+ if(a>Date.now()||b>Date.now()){msg.textContent=T('لا يمكن اختيار تاريخ مستقبلي','Future dates are not allowed');return}
+ if(b<a){msg.textContent=T('تاريخ النهاية قبل البداية','End date is before start date');return}
+ if((b-a)/86400000+1>RP_MAXD){msg.textContent=T('الحد الأقصى للإعادة 7 أيام','Replay is limited to 7 days');return}
+ var to=Math.min(b+86400000,Date.now()),seen={};seen[u.id]=1;more=more.filter(function(x){if(seen[x.id])return false;seen[x.id]=1;return true});
+ msg.textContent=T('جارٍ التحميل…','Loading…');
+ Promise.all([rpFetch(u,a,to)].concat(more.map(function(x){return rpFetch(x,a,to).catch(function(){return null})}))).then(function(all){
+  var cut0=all[0]&&all[0].cut;rp.pts=rpClean(all[0]);rp.i=0;rp.unit=u;
+  rp.extra=more.map(function(x,i){return {u:x,pts:all[i+1]==null?null:rpClean(all[i+1]),col:RP_COL[i]}});
+  var miss=rp.extra.filter(function(e){return e.pts===null}).map(function(e){return e.u.name});
+  msg.textContent=(rp.pts.length?num(rp.pts.length)+T(' نقطة',' points'):T('لا توجد بيانات للمركبة الأولى في هذه الفترة','No data for the first unit in this period'))+(miss.length?' · '+T('تعذر تحميل: ','Could not load: ')+miss.join('، '):'')+rpCutMsg(cut0)+(rp.extra.some(function(e,i){return all[i+1]&&all[i+1].cut})?' · '+T('مسار مركبة مقارنة ناقص عند حد النقاط','A compared unit\'s route is cut at the points limit'):'');
+  rpBuild()}).catch(function(e){msg.textContent=e.message;rp.pts=[];rp.extra=[];rpBuild()})};
+var _rpBuild1=rpBuild;rpBuild=function(){_rpBuild1();var X=rp.extra||[],P=rp.pts;
+ // over several days, times alone are ambiguous: show the start and end with their dates, and each stop's day
+ if(P.length&&ymd(P[0].t)!==ymd(P[P.length-1].t)){var bs=$$('#rpSide .stat4 b');if(bs.length>=6){bs[4].textContent=fDT(P[0].t);bs[5].textContent=fDT(P[P.length-1].t)}
+  $$('#rpSide .list .li[data-rpi]').forEach(function(li){var q=P[+li.dataset.rpi],m=li.querySelector('.small');if(q&&m)m.textContent=fD(q.t)+' · '+m.textContent})}
+ if(!maps.replay||!X.length)return;var bounds=[];
+ if(rp.pts.length)rp.pts.forEach(function(p){bounds.push([p.lat,p.lon])});
+ X.forEach(function(e,k){e.mk=null;if(!e.pts||!e.pts.length)return;var c=e.pts.map(function(p){return [p.lat,p.lon]});bounds=bounds.concat(c);
+  L.polyline(c,{color:e.col,weight:3,opacity:.8,dashArray:'6 6'}).bindTooltip(esc(e.u.name)).addTo(rp.layer);
+  e.mk=L.marker(c[0],{zIndexOffset:1500,icon:L.divIcon({className:'',html:'<div class="pmk" style="background:'+e.col+';color:#fff;border-color:#fff;border-radius:50%">'+(k+2)+'</div>',iconSize:[22,22],iconAnchor:[11,11]})}).bindTooltip(esc(e.u.name)).addTo(rp.layer)});
+ if(bounds.length)maps.replay.fitBounds(bounds,{padding:[30,30]});
+ var km=function(P){var d=0;for(var i=1;i<P.length;i++){var x=hav(P[i-1].lat,P[i-1].lon,P[i].lat,P[i].lon);if(x<5)d+=x}return d};
+ var leg='<div class="rpleg"><div class="small muted">'+T('الخط الزمني والتوقفات والتجاوزات تحت للمركبة الأولى. الباقي يتحرك على نفس الوقت.','The timeline, stops and overspeed below are for the first unit. The others move at the same time.')+'</div>'+
+  '<div class="li"><span class="rdot" style="background:var(--acc)"></span><b>1 · '+esc(rp.unit?rp.unit.name:'')+'</b><span class="small muted">'+num(km(rp.pts),1)+T(' كم',' km')+'</span></div>'+
+  X.map(function(e,k){return '<div class="li"><span class="rdot" style="background:'+e.col+'"></span><b>'+(k+2)+' · '+esc(e.u.name)+'</b><span class="small muted">'+(e.pts===null?T('تعذر التحميل','Could not load'):e.pts.length?num(km(e.pts),1)+T(' كم',' km'):T('لا توجد بيانات','No data'))+'</span></div>'}).join('')+'</div>';
+ var side=$('#rpSide');if(side)side.insertAdjacentHTML('afterbegin',leg);rpDrawMore()};
+// where each extra vehicle was at the first vehicle's current moment (its last point at or before it)
+function rpDrawMore(){var X=rp.extra||[],P=rp.pts;if(!X.length||!P.length)return;var t=P[rp.i].t;
+ X.forEach(function(e){if(!e.mk||!e.pts||!e.pts.length)return;var lo=0,hi=e.pts.length-1,j=-1;while(lo<=hi){var m=(lo+hi)>>1;if(e.pts[m].t<=t){j=m;lo=m+1}else hi=m-1}
+  var q=e.pts[Math.max(0,j)];e.mk.setLatLng([q.lat,q.lon]);e.mk.setOpacity(j<0?.4:1)})}
+var _rpDraw1=rpDraw;rpDraw=function(){_rpDraw1();rpDrawMore()};
+var _rpInit1=initReplay;initReplay=function(){var had=!!maps.replay;_rpInit1();if(had||!maps.replay)return;
+ $('#rpD2').max=ymd(Date.now());$('#rpAdd').onclick=function(){rpAddRow()};rpAddBtn()};
+var _rpUnits1=rpUnits;rpUnits=function(){_rpUnits1();$$('#rpMore .rpx select').forEach(function(x){var v=x.value;x.innerHTML=rpOpts(v)})};
 
+/* Vehicles in an area: tap two opposite corners on the live map. "Now" lists the vehicles whose last position is
+   inside; "Stopped there" lists the stops inside the area over up to 7 days (Traccar's stops report live; the demo
+   tracks in demo). A vehicle with no position is not counted, and the panel says how many there are. */
+var area={mode:0,a:null,rect:null,dot:null,tab:'now',res:null};
+function areaIn(lat,lon){if(!area.rect||lat==null||lon==null)return false;var b=area.rect.getBounds();return lat>=b.getSouth()&&lat<=b.getNorth()&&lon>=b.getWest()&&lon<=b.getEast()}
+function areaStart(){var m=maps.live;if(!m)return;areaClear();S.nearMode=false;if(typeof MS!=='undefined'&&MS.on){var tm=$('#tMea');if(tm)tm.click()}area.mode=1;$('#nearHint').textContent=T('انقر ركنين متقابلين على الخريطة لتحديد المنطقة','Tap two opposite corners on the map to mark the area');$('#nearHint').classList.add('on');toolState()}
+function areaClear(){var m=maps.live;if(area.rect&&m)m.removeLayer(area.rect);if(area.dot&&m)m.removeLayer(area.dot);area.rect=area.dot=area.a=area.res=null;area.mode=0;var p=$('#apanel');if(p){p.classList.remove('on');p.innerHTML=''}}
+function areaClick(ev){if(!area.mode)return false;if(typeof MS!=='undefined'&&MS.on){areaClear();toolState();return false}var m=maps.live,ll=[ev.latlng.lat,ev.latlng.lng];
+ if(area.mode===1){area.a=ll;area.dot=L.circleMarker(ll,{radius:5,color:'#7c3aed',fillOpacity:1}).addTo(m);area.mode=2;return true}
+ m.removeLayer(area.dot);area.dot=null;area.mode=0;$('#nearHint').classList.remove('on');
+ area.rect=L.rectangle([area.a,ll],{color:'#7c3aed',weight:2,fillOpacity:.08,dashArray:'6 4'}).addTo(m);area.tab='now';areaShow();toolState();return true}
+function areaNow(){var inside=[],nofix=0;units.forEach(function(u){if(u.lat==null){nofix++;return}if(areaIn(u.lat,u.lon))inside.push(u)});return {inside:sortUnits(inside),nofix:nofix}}
+function areaShow(){var p=$('#apanel');if(!p||!area.rect)return;S.sel=null;rDrawer();
+ var today=ymd(Date.now()),h='<div class="dh"><div style="flex:1"><b>'+T('مركبات داخل المنطقة','Vehicles in the area')+'</b><div class="small muted">'+T('المنطقة المرسومة على الخريطة','The area drawn on the map')+'</div></div><button class="ib" type="button" id="aClose" aria-label="'+T('إغلاق','Close')+'">✕</button></div><div class="db">'+
+  '<div class="atabs" role="tablist"><button class="btn sm'+(area.tab==='now'?' on':'')+'" type="button" data-at="now" role="tab" aria-selected="'+(area.tab==='now')+'">'+T('الآن','Now')+'</button><button class="btn sm'+(area.tab==='stops'?' on':'')+'" type="button" data-at="stops" role="tab" aria-selected="'+(area.tab==='stops')+'">'+T('توقفت فيها','Stopped there')+'</button></div>';
+ if(area.tab==='now'){var r=areaNow();area.res={H:[T('المركبة','Unit'),T('الحالة','Status'),T('آخر تحديث','Last update')],rows:r.inside.map(function(u){return [u.name,stName(stOf(u)),u.last?fDT(u.last):'—']})};
+  h+='<div class="small muted" style="margin-bottom:8px">'+num(r.inside.length)+T(' مركبة داخل المنطقة حسب آخر موقع',' units inside, by last position')+(r.nofix?' · '+num(r.nofix)+T(' بدون موقع لم تُحسب',' with no position not counted'):'')+'</div>'+
+   '<div class="list">'+(r.inside.length?r.inside.map(function(u){return '<div class="li" data-aid="'+esc(u.id)+'" tabindex="0" role="button"><div class="m"><b>'+esc(u.name)+'</b><div class="small muted">'+(u.last?fDT(u.last):'—')+'</div></div>'+stChip(stOf(u))+'</div>'}).join(''):'<div class="empty">'+T('لا توجد مركبات داخل المنطقة الآن','No units in the area now')+'</div>')+'</div>'}
+ else{h+='<div class="arow"><label class="f">'+T('من','From')+'<input type="date" id="aF" value="'+(area.f||today)+'" max="'+today+'"></label><label class="f">'+T('إلى','To')+'<input type="date" id="aT" value="'+(area.t||today)+'" max="'+today+'"></label><button class="btn p sm" type="button" id="aGo">'+T('بحث','Search')+'</button></div><div class="small muted" id="aMsg" aria-live="polite">'+T('التوقفات داخل المنطقة كما يحسبها تقرير التوقفات، لفترة حتى 7 أيام.','Stops inside the area, as the stops report counts them, for up to 7 days.')+'</div><div class="list" id="aList"></div>'}
+ h+='<div class="row" style="gap:6px;margin-top:12px"><button class="btn sm" type="button" id="aCsv">'+ic('dl')+'CSV</button><button class="btn sm" type="button" id="aNew">'+T('منطقة جديدة','New area')+'</button></div></div>';
+ p.innerHTML=h;p.classList.add('on');
+ $('#aClose').onclick=function(){areaClear();toolState()};$('#aNew').onclick=areaStart;
+ $$('[data-at]',p).forEach(function(b){b.onclick=function(){area.tab=b.dataset.at;areaShow()}});
+ $$('[data-aid]',p).forEach(function(li){var go1=function(){p.classList.remove('on');select(li.dataset.aid,true)};li.onclick=go1;li.onkeydown=function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();go1()}}});
+ $('#aCsv').onclick=function(){if(!area.res||!area.res.rows.length){toast(T('لا توجد نتائج للتصدير','Nothing to export'),'info');return}csv('area',area.res.H,area.res.rows)};
+ if(area.tab==='stops'){$('#aGo').onclick=areaStops;if(area.f)areaStops()}}
+function areaStops(){var f=$('#aF').value,t=$('#aT').value,msg=$('#aMsg'),list=$('#aList');area.f=f;area.t=t;if(!f||!t){msg.textContent=T('حدد التاريخين','Select both dates');return}
+ var a=dayStart(f),b=dayStart(t);if(b<a){msg.textContent=T('تاريخ النهاية قبل البداية','End date is before start date');return}var n=Math.round((b-a)/86400000)+1;if(n>7){msg.textContent=T('الحد الأقصى 7 أيام','Maximum range is 7 days');return}
+ msg.textContent=T('جارٍ البحث…','Searching…');list.innerHTML='';var to=Math.min(b+86400000,Date.now()),p;
+ if(S.source==='demo'){var out=[];units.forEach(function(u){for(var d=a;d<to;d+=86400000){analyze(u,trackOf(u,ymd(d+3600000))).stops.forEach(function(s){if(areaIn(s.a.lat,s.a.lon))out.push({u:u,a:s.a.t,b:s.b.t})})}});p=Promise.resolve(out)}
+ else{var ids=units.map(function(u){return u.devId}).filter(Boolean);if(!ids.length){msg.textContent=T('لا توجد أجهزة','No devices');return}
+  p=repGet('stops',{deviceId:ids.join(','),from:new Date(a).toISOString(),to:new Date(to).toISOString()}).then(function(rows){var out=[];rows.forEach(function(r){if(!areaIn(r.latitude,r.longitude))return;var u=byId['L'+r.deviceId];out.push({u:u||{id:null,name:r.deviceName||('#'+r.deviceId)},a:Date.parse(r.startTime),b:Date.parse(r.endTime)})});return out})}
+ p.then(function(out){out.sort(function(x,y){return y.a-x.a});var veh={};out.forEach(function(x){veh[x.u.name]=1});
+  area.res={H:[T('المركبة','Unit'),T('البداية','Start'),T('النهاية','End'),T('المدة','Duration')],rows:out.map(function(x){return [x.u.name,fDT(x.a),fDT(x.b),dur((x.b-x.a)/60000)]})};
+  msg.textContent=num(out.length)+T(' توقف · ',' stops · ')+num(Object.keys(veh).length)+T(' مركبة',' units');
+  list.innerHTML=out.length?out.slice(0,300).map(function(x){return '<div class="li"'+(x.u.id?' data-aid="'+esc(x.u.id)+'" tabindex="0" role="button"':'')+'><div class="m"><b>'+esc(x.u.name)+'</b><div class="small muted">'+fDT(x.a)+' – '+fT(x.b)+' · '+dur((x.b-x.a)/60000)+'</div></div></div>'}).join('')+(out.length>300?'<div class="small muted">'+T('عرض أول 300، والملف فيه الكل','First 300 shown; the file has them all')+'</div>':''):'<div class="empty">'+T('لم تتوقف أي مركبة داخل المنطقة في هذه الفترة','No unit stopped in the area in this period')+'</div>';
+  var pn=$('#apanel');$$('[data-aid]',list).forEach(function(li){li.onclick=function(){pn.classList.remove('on');select(li.dataset.aid,true)}})}).catch(function(e){msg.textContent=e.message})}
+var _areaInit=initLiveMap;initLiveMap=function(){var had=!!maps.live;_areaInit();if(had||!maps.live)return;var m=maps.live;
+ $('#tArea').addEventListener('click',function(){if(area.mode){areaClear();$('#nearHint').classList.remove('on');toolState();return}if(area.rect&&!$('#apanel').classList.contains('on')){areaShow();return}areaStart()});
+ $('#tNear').addEventListener('click',function(){if(area.mode){area.mode=0;if(area.dot){m.removeLayer(area.dot);area.dot=null}toolState()}});
+ m.on('click',areaClick);toolState()};
+var _areaTool=toolState;toolState=function(){_areaTool();var b=$('#tArea');if(b)b.classList.toggle('on',!!(area.mode||area.rect))};
+// opening a vehicle card closes the area panel (they share the map's edge on a phone); the area stays drawn
+var _areaDrawer=rDrawer;rDrawer=function(){_areaDrawer();if(S.sel){var p=$('#apanel');if(p)p.classList.remove('on')}};
 /* ---------- Geofences editor ---------- */
 var gEd={mode:null,pts:[],center:null,prev:null,layer:null};
 function initGeo(){if(maps.geo||!HASL)return;var m=maps.geo=newMap('mapGeo');gEd.layer=L.featureGroup().addTo(m);drawGeoEd();
@@ -1812,8 +1934,8 @@ function rAlerts(full){
    ['power',T('فصل الطاقة','Power cut')],['geo',T('السياج الجغرافي','Geofence')],['sos',T('زر الطوارئ','SOS')],['offline',T('انقطاع الاتصال','Offline after'),T('دقيقة','min')]];
   var h='<div class="grid g21"><div class="card"><h3>'+T('سجل التنبيهات','Alert log')+'<span class="row" style="gap:6px"><button class="btn sm" type="button" id="alAck">'+ic('check')+T('تعليم الكل كمقروء','Acknowledge all')+'</button><button class="btn sm" type="button" id="alCsv">'+ic('dl')+'CSV</button></span></h3>'+
   '<div class="row no-print" style="margin-bottom:10px;gap:8px"><select id="aSev" aria-label="Severity"><option value="all">'+T('كل المستويات','All severities')+'</option><option value="crit">'+T('حرج','Critical')+'</option><option value="warn">'+T('تحذير','Warning')+'</option><option value="info">'+T('معلومة','Info')+'</option></select><select id="aType" aria-label="Type"><option value="all">'+T('كل الأنواع','All types')+'</option>'+Object.keys(EVT).map(function(k){return '<option value="'+k+'">'+evName(k)+'</option>'}).join('')+'</select><select id="aUnit" aria-label="Unit"><option value="all">'+T('كل المركبات','All units')+'</option>'+sortUnits(units.slice()).map(function(u){return '<option value="'+u.id+'">'+esc(u.name)+'</option>'}).join('')+'</select><label class="row small" style="gap:6px"><span class="sw"><input type="checkbox" id="aUn"'+(aF.un?' checked':'')+'><span></span></span>'+T('غير المقروءة فقط','Unread only')+'</label></div><div class="tw"><table id="alTbl"><thead><tr><th>'+T('الوقت','Time')+'</th><th>'+T('المستوى','Severity')+'</th><th>'+T('النوع','Type')+'</th><th>'+T('المركبة','Unit')+'</th><th>'+T('التفاصيل','Details')+'</th><th>'+T('الموقع','Location')+'</th><th></th></tr></thead><tbody></tbody></table></div></div>'+
-  '<div class="card"><h3>'+T('قواعد التنبيه','Alert rules')+'</h3>'+rules.map(function(r){var x=R[r[0]];return '<div class="rule"><span class="sw"><input type="checkbox" data-rule="'+r[0]+'"'+(x.on?' checked':'')+' aria-label="'+esc(r[1])+'"><span></span></span><div class="m"><b class="small">'+r[1]+'</b></div>'+(r[2]?'<input type="number" min="1" max="1000" value="'+x.v+'" data-rv="'+r[0]+'" aria-label="'+esc(r[1])+'"><span class="small muted">'+r[2]+'</span>':'')+'</div>'}).join('')+
-  '<div class="rule"><span class="sw"><input type="checkbox" id="rSound"'+(S.sound?' checked':'')+'><span></span></span><div class="m"><b class="small">'+T('صوت للتنبيهات الحرجة','Sound for critical alerts')+'</b></div></div><div class="rule"><span class="sw"><input type="checkbox" id="rToast"'+(S.toasts?' checked':'')+'><span></span></span><div class="m"><b class="small">'+T('إشعارات منبثقة','Pop-up notifications')+'</b></div></div></div></div>';
+  '<div class="card"><h3>'+T('قواعد التنبيه','Alert rules')+'</h3>'+rules.map(function(r){var x=R[r[0]];return '<div class="rule"><label class="sw"><input type="checkbox" data-rule="'+r[0]+'"'+(x.on?' checked':'')+' aria-label="'+esc(r[1])+'"><span></span></label><div class="m"><b class="small">'+r[1]+'</b></div>'+(r[2]?'<input type="number" min="1" max="1000" value="'+x.v+'" data-rv="'+r[0]+'" aria-label="'+esc(r[1])+'"><span class="small muted">'+r[2]+'</span>':'')+'</div>'}).join('')+
+  '<div class="rule"><label class="sw"><input type="checkbox" id="rSound"'+(S.sound?' checked':'')+'><span></span></label><div class="m"><b class="small">'+T('صوت للتنبيهات الحرجة','Sound for critical alerts')+'</b></div></div><div class="rule"><label class="sw"><input type="checkbox" id="rToast"'+(S.toasts?' checked':'')+'><span></span></label><div class="m"><b class="small">'+T('إشعارات منبثقة','Pop-up notifications')+'</b></div></div></div></div>';
   $('#v-alerts').innerHTML=h;
   $('#aSev').value=aF.sev;$('#aType').value=aF.type;$('#aUnit').value=byId[aF.unit]?aF.unit:'all';
   ['aSev','aType','aUnit'].forEach(function(id){$('#'+id).addEventListener('change',function(){aF[{aSev:'sev',aType:'type',aUnit:'unit'}[id]]=this.value;rAlertRows()})});
@@ -2239,6 +2361,23 @@ function rReports(){
  $('#rGo').onclick=genReport;
  if(p.type)genReport();
 }
+/* Report types in groups instead of one long drop-down. The drop-down stays in the page, hidden, and holds the choice,
+   so presets and the generate step read it as before. A type that no group names shows under "Other". */
+var REPG=[['move','الحركة والرحلات','Movement and trips',['summary','trips','stops','geo']],['drive','السرعة وسلوك القيادة','Speed and driving behaviour',['overspeed','driver']],
+ ['use','الاستغلال والتشغيل','Utilization and operation',['util','unused','lowuse','attend']],['fuel','الوقود','Fuel',['fuel']],['alerts','التنبيهات','Alerts',['alerts']],['maint','الصيانة والفحص','Maintenance and inspection',['maint','insp']]];
+function repGroups(){var sel=$('#rT');if(!sel||$('#rPick'))return;var used={},gs=REPG.map(function(g){var ks=g[3].filter(function(k){return REPS[k]});ks.forEach(function(k){used[k]=1});return [g[0],g[1],g[2],ks]});
+ var rest=Object.keys(REPS).filter(function(k){return !used[k]});if(rest.length)gs.push(['other','أخرى','Other',rest]);gs=gs.filter(function(g){return g[3].length});
+ var box=document.createElement('div');box.id='rPick';box.className='rpick';
+ box.innerHTML='<div class="row" style="gap:8px;margin-bottom:10px"><input type="search" id="rQ" placeholder="'+esc(T('ابحث عن تقرير…','Find a report…'))+'" aria-label="'+esc(T('ابحث عن تقرير','Find a report'))+'" style="max-width:260px"><span class="small muted" id="rSel" aria-live="polite"></span></div>'+
+  '<div class="rgrid">'+gs.map(function(g){return '<div class="rg" data-rg="'+g[0]+'"><b class="small">'+T(g[1],g[2])+'</b><div class="row" style="gap:6px;margin-top:6px">'+
+   g[3].map(function(k){return '<button class="btn sm" type="button" data-rt="'+k+'" aria-pressed="false">'+T(REPS[k][0],REPS[k][1])+'</button>'}).join('')+'</div></div>'}).join('')+'</div><div class="small muted" id="rNone" hidden>'+T('لا يوجد تقرير بهذا الاسم','No report with this name')+'</div>';
+ var lab=sel.closest('label');if(lab)lab.style.display='none';
+ var card=sel.closest('.card'),row=card&&card.querySelector('.row');if(!row)return;card.insertBefore(box,row);
+ function mark(){var v=sel.value;$$('[data-rt]',box).forEach(function(b){var on=b.dataset.rt===v;b.classList.toggle('p',on);b.setAttribute('aria-pressed',on)});$('#rSel').textContent=REPS[v]?T('التقرير: ','Report: ')+T(REPS[v][0],REPS[v][1]):''}
+ $$('[data-rt]',box).forEach(function(b){b.onclick=function(){sel.value=b.dataset.rt;mark()}});
+ $('#rQ').oninput=function(){var q=this.value.trim().toLowerCase(),any=false;$$('.rg',box).forEach(function(g){var n=0;$$('[data-rt]',g).forEach(function(b){var k=b.dataset.rt,hit=!q||(REPS[k][0]+' '+REPS[k][1]).toLowerCase().indexOf(q)>=0;b.hidden=!hit;if(hit)n++});g.hidden=!n;if(n)any=true});$('#rNone').hidden=any};
+ mark()}
+var _repRender=rReports;rReports=function(){_repRender();repGroups()};
 function repDays(){var f=$('#rF').value,t=$('#rTo').value;if(!f||!t)return {err:T('حدد التاريخين','Select both dates')};var a=dayStart(f),b=dayStart(t);if(b<a)return {err:T('تاريخ النهاية قبل البداية','End date is before start date')};if(a>Date.now())return {err:T('لا يمكن اختيار تاريخ مستقبلي','Future dates are not allowed')};var n=Math.round((b-a)/86400000)+1;if(n>31)return {err:T('الحد الأقصى 31 يومًا','Maximum range is 31 days')};var d=[];for(var i=0;i<n;i++)d.push(ymd(a+i*86400000+3600000));return {days:d,from:a,to:b+86400000}}
 function repUnits(){var u=$('#rU').value,g=$('#rG').value;return units.filter(function(x){return (u==='all'||x.id===u)&&(g==='all'||x.group===g)})}
 var trCache={};
@@ -2345,7 +2484,7 @@ function rSettings(){
  var fa=$('#sAcct');if(fa)fa.onsubmit=function(e){e.preventDefault();var em=$('#sEmail').value.trim(),pw=$('#sPass').value,m=$('#sAcctMsg');$('#sPass').value='';m.textContent='';
   signIn(em,pw).then(function(){try{history.replaceState(null,'','#live')}catch(e){}restartLive();return liveRefresh()}).then(function(){if(S.conn==='ok'){toast(T('تم تسجيل الدخول','Signed in'),'ok');go('live')}else rSettings()}).catch(function(err){m.textContent=(err&&err.message)||'Error'})};
  var ao=$('#sAcctOut');if(ao)ao.onclick=function(){ao.disabled=true;signOut().then(function(){rSettings()},function(e){ao.disabled=false;toast(e.message,'warn')})};
- var rs=$('#sReset');if(rs)rs.onclick=function(){confirmBox(T('إعادة ضبط المحاكاة','Reset the simulation'),T('سيتم حذف بيانات المحاكاة فقط (الأسوار والخطط وأوامر العمل والفحوصات والعقود والفواتير والرحلات والتكاملات في المحاكاة) وإعادة إنشائها. لا تتأثر بيانات الوضع المباشر.','Only the simulation\'s data is cleared (its geofences, plans, work orders, inspections, contracts, invoices, trips and integrations) and created again. Live data is not touched.'),T('إعادة الضبط','Reset'),function(){['dtp-demo-geo','dtp-demo-plans','dtp-demo-wo','dtp-demo-svc','dtp-demo-insp','dtp-demo-rent','dtp-demo-bill','dtp-demo-trips','dtp-demo-int','dtp-demo-docs'].forEach(function(k){try{localStorage.removeItem(k)}catch(e){}});location.reload()})};
+ var rs=$('#sReset');if(rs)rs.onclick=function(){confirmBox(T('إعادة ضبط المحاكاة','Reset the simulation'),T('سيتم حذف بيانات المحاكاة فقط (الأسوار والخطط وأوامر العمل والفحوصات والعقود والفواتير والرحلات والتكاملات في المحاكاة) وإعادة إنشائها. لا تتأثر بيانات الوضع المباشر.','Only the simulation\'s data is cleared (its geofences, plans, work orders, inspections, contracts, invoices, trips and integrations) and created again. Live data is not touched.'),T('إعادة الضبط','Reset'),function(){['dtp-demo-geo','dtp-demo-plans','dtp-demo-wo','dtp-demo-svc','dtp-demo-insp','dtp-demo-rent','dtp-demo-bill','dtp-demo-trips','dtp-demo-int','dtp-demo-docs','dtp-demo-crules'].forEach(function(k){try{localStorage.removeItem(k)}catch(e){}});location.reload()})};
 }
 var liveTimer=null;
 function restartLive(){if(liveTimer){clearInterval(liveTimer);liveTimer=null}if(S.source==='live')liveTimer=setInterval(liveRefresh,S.refresh*1000)}
@@ -2626,6 +2765,52 @@ function demoRep(type,R0,us){
  if(CH)CH.labels=names;return {H:H,rows:rows,tot:tot,cap:false,chart:CH}}
 function showRep(r){showRepBase(r);if(r.chart&&r.chart.labels.length>1){var c=$('#rOut .card');if(!c)return;var d=document.createElement('div');d.style.marginBottom='12px';d.innerHTML=barChart({labels:r.chart.labels,series:[{name:r.chart.name,data:r.chart.data,color:'var(--acc)'}],target:r.chart.target,h:240,rot:r.chart.labels.length>8});var h3=c.querySelector('h3');h3.parentNode.insertBefore(d,h3.nextSibling)}}
 
+/* Usage reports: vehicles not used in the period, vehicles used little, and each vehicle's first and last movement of the day.
+   Live, they come from Traccar's summary and trips reports, as the device sent them. Driver attendance needs the drivers list
+   (driver cards), so here the day is the vehicle's; the driver's name is added where drivers are set up. */
+REPS.unused=['مركبات غير مستخدمة','Unused vehicles'];REPS.lowuse=['استخدام قليل','Low use'];REPS.attend=['أول وآخر حركة يومياً','First and last movement each day'];
+function lowKm(){var v=parseFloat(lsRaw('dtp-lowkm'));return isFinite(v)&&v>0&&v<=2000?v:20}
+// A vehicle is unused when it moved under 1 km and ran its engine under 6 minutes in the whole period.
+// Nothing is made up: a device that sent nothing in the period (x.nodata) has no distance or hours to show, and a device
+// that does not send engine hours (x.eng null) shows "—" there; neither is counted as unused, each gets its own line.
+function useRows(type,R0,list){var n=R0.days.length,lim=lowKm(),H,rows=[];
+ if(type==='unused'){H=[T('المركبة','Unit'),T('المسافة (كم)','Distance (km)'),T('ساعات المحرك','Engine h'),T('آخر اتصال','Last contact'),T('الحالة','Status')];var noEng=[],noData=[];
+  list.forEach(function(x){var lc=x.last?fDT(x.last):'—';
+   if(x.nodata)noData.push([x.name,'—','—',lc,T('لا توجد بيانات من الجهاز في الفترة','No data from the device in the period')]);
+   else if(x.km<1&&x.eng==null)noEng.push([x.name,num(x.km,1),'—',lc,T('لم تتحرك، والجهاز لا يرسل ساعات المحرك','Did not move; the device does not send engine hours')]);
+   else if(x.km<1&&x.eng<.1)rows.push([x.name,num(x.km,1),num(x.eng,1),lc,T('غير مستخدمة','Unused')])});
+  rows=rows.concat(noEng,noData)}
+ else{H=[T('المركبة','Unit'),T('المسافة (كم)','Distance (km)'),T('كم في اليوم','km per day'),T('ساعات المحرك','Engine h'),T('الحد (كم في اليوم)','Limit (km per day)')];
+  list.forEach(function(x){if(x.nodata||x.km<1&&(x.eng==null||x.eng<.1))return;var d=x.km/n;if(d<lim)rows.push([x.name,num(x.km,1),num(d,1),num(x.eng,1),num(lim)])})}
+ return {H:H,rows:rows,none:type==='unused'?T('كل المركبات تحركت في هذه الفترة.','Every vehicle moved in this period.'):T('لا توجد مركبات تحت الحد في هذه الفترة.','No vehicle is under the limit in this period.'),note:type==='unused'?T('غير مستخدمة: أقل من 1 كم وأقل من 6 دقائق تشغيل في الفترة كلها. المركبة التي لم يرسل جهازها شيئاً، أو لا يرسل ساعات المحرك، تظهر في آخر الجدول بحالتها ولا تُحسب غير مستخدمة.','Unused: under 1 km and under 6 minutes of engine time in the whole period. A vehicle whose device sent nothing, or does not send engine hours, is listed at the end with its status and is not counted as unused.'):T('استخدام قليل: تحركت لكن أقل من ','Low use: moved, but under ')+num(lim)+T(' كم في اليوم في المتوسط. الحد يتغير من الخانة فوق.',' km a day on average. Change the limit in the box above.')}}
+function attendRows(list){var H=[T('المركبة','Unit'),T('اليوم','Day'),T('أول حركة','First movement'),T('آخر حركة','Last movement'),T('الرحلات','Trips'),T('المسافة (كم)','Distance (km)')],by={},rows=[];
+ list.forEach(function(t){var k=t.name+'|'+ymd(t.a),x=by[k];if(!x)x=by[k]={name:t.name,d:ymd(t.a),a:t.a,b:t.b,n:0,km:0};x.a=Math.min(x.a,t.a);x.b=Math.max(x.b,t.b);x.n++;x.km+=t.km});
+ Object.keys(by).map(function(k){return by[k]}).sort(function(p,q){return p.d<q.d?-1:p.d>q.d?1:String(p.name).localeCompare(String(q.name))}).forEach(function(x){var bd=ymd(x.b);rows.push([x.name,x.d,fT(x.a),bd!==x.d?fT(x.b)+' ('+bd+')':fT(x.b),x.n,num(x.km,1)])});
+ return {H:H,rows:rows,note:T('اليوم هنا يوم المركبة من رحلاتها، ويُحسب من بداية الرحلة. إذا انتهت آخر رحلة في يوم تالٍ يظهر تاريخه بجانب الوقت. حضور السائق باسمه يحتاج قائمة السائقين وبطاقاتهم.','The day here is the vehicle\'s, from its trips, counted from where each trip starts. When the last trip ends on a later day, that date shows next to the time. A driver\'s attendance by name needs the drivers list and their cards.')}}
+var _useLive=liveRep;liveRep=function(type,R0,us){
+ if(type!=='unused'&&type!=='lowuse'&&type!=='attend')return _useLive(type,R0,us);
+ var ids=us.map(function(u){return u.devId}).filter(Boolean).join(',');if(!ids)return Promise.reject(new Error(T('لا توجد أجهزة','No devices')));
+ var base={deviceId:ids,from:new Date(R0.from).toISOString(),to:new Date(Math.min(R0.to,Date.now())).toISOString()},nm=function(id){var u=byId['L'+id];return u?u.name:'#'+id};
+ if(type==='attend')return repGet('trips',base).then(function(a){return attendRows(a.map(function(r){return {name:r.deviceName||nm(r.deviceId),a:Date.parse(r.startTime),b:Date.parse(r.endTime),km:(r.distance||0)/1000}}).filter(function(t){return isFinite(t.a)&&isFinite(t.b)}))});
+ return repGet('summary',base).then(function(a){var seen={},list=a.map(function(r){seen[r.deviceId]=1;var u=byId['L'+r.deviceId];
+   // Traccar leaves the hour counter at 0 at both ends when the device does not send engine hours: unknown, not zero
+   var hrs=(r.startHours||0)>0||(r.endHours||0)>0||(r.engineHours||0)>0;
+   return {name:r.deviceName||nm(r.deviceId),km:(r.distance||0)/1000,eng:hrs?(r.engineHours||0)/3600000:null,last:u&&u.last}});
+  // a device with no summary row sent nothing in the period: it is listed as "no data", never as unused or low use
+  us.forEach(function(u){if(u.devId&&!seen[u.devId])list.push({name:u.name,km:null,eng:null,nodata:true,last:u.last})});return useRows(type,R0,list)})};
+var _useDemo=demoRep;demoRep=function(type,R0,us){
+ if(type!=='unused'&&type!=='lowuse'&&type!=='attend')return _useDemo(type,R0,us);
+ if(type==='attend'){var tr=[];us.forEach(function(u){R0.days.forEach(function(ds){if(dayStart(ds)>Date.now())return;analyze(u,trackOf(u,ds)).trips.forEach(function(t){tr.push({name:u.name,a:t.a.t,b:t.b.t,km:t.km})})})});var r=attendRows(tr);r.cap=false;return r}
+ var list=us.map(function(u){var km=0,eng=0;R0.days.forEach(function(ds){if(dayStart(ds)>Date.now())return;var s=dayStat(u,ds);km+=s.km;eng+=s.eng});return {name:u.name,km:km,eng:eng,last:u.last}});
+ var r2=useRows(type,R0,list);r2.cap=false;return r2};
+// The low-use limit box shows only with the low-use report; the note under a usage report says how it was counted
+function useBox(){var sel=$('#rT');if(!sel||$('#rLow'))return;var l=document.createElement('label');l.className='f';l.id='rLowL';
+ l.innerHTML=T('حد الاستخدام القليل (كم في اليوم)','Low use limit (km a day)')+'<input type="number" id="rLow" min="1" max="2000" step="1" value="'+lowKm()+'" style="max-width:120px">';
+ var row=sel.closest('.card').querySelector('.row');row.insertBefore(l,row.querySelector('.row'));
+ var sync=function(){l.hidden=sel.value!=='lowuse'};sync();$$('[data-rt]').forEach(function(b){b.addEventListener('click',sync)});sel.addEventListener('change',sync);
+ $('#rLow').onchange=function(){var v=Math.round(parseFloat(this.value));if(!(v>=1&&v<=2000)){this.value=lowKm();return}lsRaw('dtp-lowkm',String(v))}}
+var _useRender=rReports;rReports=function(){_useRender();useBox()};
+var _useShow=showRep;showRep=function(r){_useShow(r);if(r.none&&!r.rows.length){var em=$('#rOut .empty');if(em)em.textContent=r.none}if(r.note){var c=$('#rOut .card');if(c){var p=document.createElement('p');p.className='small muted';p.textContent=r.note;c.appendChild(p)}}};
 /* ================= v4.0: JMS, cold chain, compliance, rental, billing, integrations, TCO, driver app, insights, map tools ================= */
 IC.trips='<path d="M3 17h2M19 17h2M5 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0M15 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0M9 17h6M3 13V6h11v7M14 9h4l3 4v4"/>';
 IC.cold='<path d="M12 2v20M4.9 6.5l14.2 11M19.1 6.5 4.9 17.5"/><path d="m9 4 3 2 3-2M9 20l3-2 3 2"/>';
@@ -3639,10 +3824,146 @@ function rAccounts(full){var demo=S.source==='demo',c=demo?{data:acDemo()}:srvLo
   function(){var sla={};ACPR.forEach(function(p){sla[p[0]]={responseH:+$('#acR-'+p[0]).value,resolveH:+$('#acV-'+p[0]).value}});return acPost({op:'saveSla',sla:sla})},done)}
  acBill(done)}
 
+/* ---------- Customer rules (Jimi item 2) ----------
+   A customer builds a rule from one condition, the vehicles it covers, an optional time window and a quiet period, and the result is an
+   alert in this platform. Rules run in this browser while the page is open: e-mail and running around the clock need the server, and a
+   command to the device (engine stop among them) stays locked in the trial. Saved per account like the other settings, at most 30. */
+EVT.rule=['قاعدة خاصة','Custom rule','warn'];
+BKEYS.push('dtp-crules');
+var CR_MAX=30,CR={raw:null,key:null,l:[],s:{}};
+function crKinds(){return {
+ speed:{t:T('السرعة أعلى من','Speed above'),u:T('كم/س','km/h'),a:1,b:300,d:100},
+ idle:{t:T('المحرك يعمل والمركبة واقفة أكثر من','Engine on while standing still for more than'),u:T('دقيقة','min'),a:1,b:600,d:15},
+ offline:{t:T('بدون اتصال أكثر من','No connection for more than'),u:T('دقيقة','min'),a:5,b:10080,d:60},
+ ign:{t:T('تشغيل المحرك','Engine turned on')},
+ geoIn:{t:T('دخول سياج','Enters a geofence'),g:1},
+ geoOut:{t:T('خروج من سياج','Leaves a geofence'),g:1},
+ fuel:{t:T('الوقود أقل من','Fuel below'),u:'%',a:1,b:99,d:20}}}
+function crSevName(v){return {crit:T('حرج','Critical'),warn:T('تحذير','Warning'),info:T('معلومة','Info')}[v]}
+// Only a rule with the expected shape is kept, so a broken backup file or an old copy can't stop the page.
+function crClean(x){var K=crKinds(),out=[],ids={};if(!Array.isArray(x))return out;
+ x.forEach(function(r){if(out.length>=CR_MAX||!r||typeof r!=='object')return;var k=K[r.k];if(!k||typeof r.id!=='string'||!r.id||ids[r.id])return;
+  var o={id:r.id.slice(0,40),name:String(r.name||'').slice(0,60),on:r.on!==false,k:r.k,sev:{crit:1,warn:1,info:1}[r.sev]?r.sev:'warn',
+   q:Math.round(clamp(r.q,0,1440)),sc:{k:'all',v:''},win:null};
+  if(!o.name)return;
+  if('a' in k){if(typeof r.v!=='number'||!isFinite(r.v))return;o.v=Math.round(clamp(r.v,k.a,k.b))}
+  if(k.g){if(typeof r.g!=='string'||!r.g)return;o.g=r.g}
+  if(r.sc&&(r.sc.k==='group'||r.sc.k==='unit')&&typeof r.sc.v==='string'&&r.sc.v)o.sc={k:r.sc.k,v:r.sc.v};
+  if(r.win&&typeof r.win==='object'){var a=Math.round(Number(r.win.a)),b=Math.round(Number(r.win.b));if(a>=0&&a<1440&&b>=0&&b<1440&&a!==b)o.win={a:a,b:b}}
+  ids[o.id]=1;out.push(o)});
+ return out}
+// Read again whenever the saved copy changes (another tab, a restored backup) or the account changes.
+function crList(){var key=lsKey(MK('dtp-crules')),raw=lsRaw(MK('dtp-crules'));if(key!==CR.key||raw!==CR.raw){var x=null;try{x=JSON.parse(raw||'null')}catch(e){x=null}
+ if(key!==CR.key)CR.s={};CR.key=key;CR.raw=raw;CR.l=crClean(x)}return CR.l}
+function crSave(){ls(MK('dtp-crules'),CR.l);CR.raw=lsRaw(MK('dtp-crules'))}
+function crHM(m){return ('0'+Math.floor(m/60)).slice(-2)+':'+('0'+m%60).slice(-2)}
+function crInWin(r,now){if(!r.win)return true;var d=new Date(now),m=d.getHours()*60+d.getMinutes(),a=r.win.a,b=r.win.b;return a<b?(m>=a&&m<b):(m>=a||m<b)}
+function crGeo(id){for(var i=0;i<geos.length;i++)if(geos[i].id===id)return geos[i];return null}
+function crGroups(){var g={};units.forEach(function(u){if(u.group&&GROUPS[u.group])g[u.group]=1});return Object.keys(g)}
+function crCovers(r,u){return r.sc.k==='all'||(r.sc.k==='group'&&u.group===r.sc.v)||(r.sc.k==='unit'&&u.id===r.sc.v)}
+// true or false, or null where this vehicle doesn't send what the condition needs (no reading is made up for it).
+function crMet(r,u,now,x){var off=st(u)==='offline';
+ switch(r.k){
+  case 'speed':return !off&&u.speed>r.v;
+  case 'idle':
+   // The count starts again when the vehicle was not connected, or when two checks are more than 5 minutes apart (the
+   // computer slept, the page was in the background): the time in between was not seen, so it is not counted as standing.
+   var gap=x.seen&&now-x.seen>5*60000;x.seen=now;if(off||gap)x.idleAt=0;
+   if(off)return false;if(!u.live&&u.idleFor!=null)return u.idleFor>=r.v*60;if(u.ign==null)return null;
+   if(u.ign&&u.speed<=3){if(!x.idleAt)x.idleAt=now}else x.idleAt=0;return !!x.idleAt&&now-x.idleAt>=r.v*60000;
+  case 'offline':return off&&now-(u.last||0)>=r.v*60000;
+  case 'ign':if(off||u.ign==null)return null;return u.ign===true;
+  case 'geoIn':case 'geoOut':var g=crGeo(r.g);if(!g||off||u.lat==null||gpsLost(u))return null;var i=inGeo(g,u.lat,u.lon);return r.k==='geoIn'?i:!i;
+  case 'fuel':if(u.fuel==null)return null;return u.fuel<r.v}
+ return null}
+function crCheck(){var l=crList();if(!l.length)return;var now=Date.now();
+ l.forEach(function(r){if(!r.on)return;var ss=CR.s[r.id]||(CR.s[r.id]={}),inw=crInWin(r,now),geo=r.k==='geoIn'||r.k==='geoOut';
+  units.forEach(function(u){if(!crCovers(r,u))return;var x=ss[u.id]||(ss[u.id]={}),m=crMet(r,u,now,x);if(m===null)return;
+   // Outside the time window a condition counts as not met, so it fires when the window opens; a geofence keeps its real side.
+   if(!inw&&!geo)m=false;var was=x.m;x.m=m;if(was===undefined)return;
+   if(m&&!was&&inw&&(!x.f||now-x.f>=r.q*60000)){x.f=now;crFire(r,u)}})})}
+function crFire(r,u){var g=r.g?crGeo(r.g):null,d={n:r.name,k:r.k,lim:r.v};
+ if(r.k==='speed')d.v=Math.round(u.speed*10)/10;else if(r.k==='fuel')d.v=Math.round(u.fuel);else if(g)d.g=g.name;
+ var e=addEv(u,'rule',d,true);e.sev=r.sev;e.rule=r.id;
+ if(S.toasts&&e.sev!=='info')toast(e);if(S.sound&&e.sev==='crit')beep()}
+var _crEvText=evText;
+evText=function(e){if(e.type!=='rule')return _crEvText(e);var d=e.data||{},K=crKinds(),k=K[d.k],t=esc(d.n||'');
+ if(d.k==='speed'||d.k==='fuel')t+=' · '+num(d.v,1)+(d.k==='fuel'?'%':' '+k.u)+' ('+T('الحد ','limit ')+num(d.lim)+')';
+ else if(d.k==='geoIn'||d.k==='geoOut')t+=' · '+k.t+' '+esc(d.g||'');
+ else if(k)t+=' · '+k.t+(d.lim!=null?' '+num(d.lim)+' '+k.u:'');
+ return t};
+var _crGeoCheck=geoCheck;
+geoCheck=function(){_crGeoCheck.apply(this,arguments);try{crCheck()}catch(err){if(window.console)console.error(err)}};
+function crScopeText(r){if(r.sc.k==='group')return GROUPS[r.sc.v]?T(GROUPS[r.sc.v][0],GROUPS[r.sc.v][1]):r.sc.v;if(r.sc.k==='unit'){var u=byId[r.sc.v];return u?u.name:T('مركبة غير موجودة الآن','A vehicle not listed now')}return T('كل المركبات','All vehicles')}
+function crText(r){var k=crKinds()[r.k],g=r.g?crGeo(r.g):null,t=k.t;
+ if('a' in k)t+=' '+num(r.v)+' '+k.u;else if(k.g)t+=' '+(g?esc(g.name):T('(السياج محذوف)','(geofence deleted)'));
+ t+=' · '+esc(crScopeText(r));if(r.win)t+=' · '+T('من ','from ')+crHM(r.win.a)+T(' إلى ',' to ')+crHM(r.win.b);
+ t+=' · '+(r.q?T('لا يتكرر للمركبة نفسها قبل ','Not again for the same vehicle within ')+num(r.q)+T(' دقيقة',' min'):T('بدون فترة هدوء','No quiet period'));
+ if(r.k==='fuel')t+=' · '+T('للأجهزة التي ترسل مستوى الوقود فقط','Only devices that send a fuel level');
+ return t}
+function crRender(){var v=$('#v-alerts');if(!v)return;var l=crList(),old=$('#crCard');
+ var h='<div class="card" id="crCard" style="margin-top:14px"><h3>'+T('قواعد خاصة','Your own rules')+'<span class="row" style="gap:8px"><span class="small muted">'+l.length+' / '+CR_MAX+'</span>'+
+  '<button class="btn sm p" type="button" id="crAdd"'+(l.length>=CR_MAX?' disabled':'')+'>'+ic('plus')+T('قاعدة جديدة','New rule')+'</button></span></h3>'+
+  '<p class="small muted" style="margin:0 0 8px">'+T('اختر شرطاً والمركبات ووقتاً إن أردت، والنتيجة تنبيه هنا. القواعد تعمل في هذا المتصفح طالما الصفحة مفتوحة؛ التشغيل على مدار الساعة والإرسال بالبريد الإلكتروني يحتاجان الخادم، وأوامر الجهاز مقفلة في النسخة التجريبية.',
+  'Pick a condition, the vehicles and, if you like, a time; the result is an alert here. Rules run in this browser while the page is open; running around the clock and e-mail need the server, and device commands are locked in the trial.')+'</p>'+
+  (l.length?l.map(function(r){return '<div class="rule"><label class="sw"><input type="checkbox" data-cr="'+esc(r.id)+'"'+(r.on?' checked':'')+' aria-label="'+esc(r.name)+'"><span></span></label>'+
+   '<div class="m"><b class="small">'+esc(r.name)+'</b><div class="small muted">'+crText(r)+'</div></div><span class="chip sv-'+r.sev+'">'+crSevName(r.sev)+'</span>'+
+   '<button class="btn sm" type="button" data-cre="'+esc(r.id)+'" aria-label="'+esc(T('تعديل ','Edit ')+r.name)+'">'+ic('edit')+'</button>'+
+   '<button class="btn sm" type="button" data-crd="'+esc(r.id)+'" aria-label="'+esc(T('حذف ','Delete ')+r.name)+'">'+ic('trash')+'</button></div>'}).join('')
+  :'<div class="empty">'+T('لا توجد قواعد بعد. مثال: سرعة أعلى من 100 كم/س بين 10 مساءً و5 صباحاً للشاحنات.','No rules yet. For example: speed above 100 km/h between 10 PM and 5 AM for trucks.')+'</div>')+'</div>';
+ if(old)old.outerHTML=h;else v.insertAdjacentHTML('beforeend',h);
+ var add=$('#crAdd');if(add)add.onclick=function(){crForm(null)};
+ $$('[data-cr]').forEach(function(c){c.addEventListener('change',function(){var r=crFind(c.dataset.cr);if(r){r.on=c.checked;CR.s[r.id]={};crSave()}})});
+ $$('[data-cre]').forEach(function(b){b.onclick=function(){var r=crFind(b.dataset.cre);if(r)crForm(r)}});
+ $$('[data-crd]').forEach(function(b){b.onclick=function(){var r=crFind(b.dataset.crd);if(!r)return;
+  confirmBox(T('حذف القاعدة','Delete rule'),esc(r.name),T('حذف','Delete'),function(){CR.l=CR.l.filter(function(x){return x.id!==r.id});delete CR.s[r.id];crSave();crRender()})}});
+}
+function crFind(id){var l=crList();for(var i=0;i<l.length;i++)if(l[i].id===id)return l[i];return null}
+function crForm(r){var K=crKinds(),e=r||{k:'speed',v:K.speed.d,sev:'warn',q:30,sc:{k:'all',v:''},win:null,on:true},gs=crGroups();
+ var units2=units.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name))});
+ var sc=e.sc.k==='all'?'all':e.sc.k+':'+e.sc.v;
+ var body='<label class="f">'+T('اسم القاعدة *','Rule name *')+'<input type="text" id="crN" maxlength="60" value="'+esc(e.name||'')+'"></label>'+
+  '<label class="f">'+T('الشرط','Condition')+'<select id="crK">'+Object.keys(K).map(function(k){return '<option value="'+k+'"'+(k===e.k?' selected':'')+'>'+K[k].t+'</option>'}).join('')+'</select></label>'+
+  '<label class="f" id="crVL"><span>'+T('القيمة','Value')+' (<b id="crU" style="font-weight:inherit"></b>)</span><input type="number" id="crV" value="'+esc(e.v!=null?e.v:'')+'"></label>'+
+  '<label class="f" id="crGL">'+T('السياج','Geofence')+'<select id="crG">'+(geos.length?geos.map(function(g){return '<option value="'+esc(g.id)+'"'+(g.id===e.g?' selected':'')+'>'+esc(g.name)+'</option>'}).join(''):'<option value="">'+T('لا توجد أسوار؛ أضف سياجاً أولاً','No geofences; add one first')+'</option>')+'</select></label>'+
+  '<div class="small muted" id="crKn" style="margin:-4px 0 8px"></div>'+
+  '<label class="f">'+T('المركبات','Vehicles')+'<select id="crS"><option value="all">'+T('كل المركبات','All vehicles')+'</option>'+
+   (gs.length?'<optgroup label="'+esc(T('مجموعة','Group'))+'">'+gs.map(function(g){var v='group:'+g;return '<option value="'+esc(v)+'"'+(v===sc?' selected':'')+'>'+esc(T(GROUPS[g][0],GROUPS[g][1]))+'</option>'}).join('')+'</optgroup>':'')+
+   '<optgroup label="'+esc(T('مركبة واحدة','One vehicle'))+'">'+units2.map(function(u){var v='unit:'+u.id;return '<option value="'+esc(v)+'"'+(v===sc?' selected':'')+'>'+esc(u.name)+'</option>'}).join('')+'</optgroup></select></label>'+
+  '<label class="row small" style="gap:8px;margin:6px 0"><input type="checkbox" id="crW"'+(e.win?' checked':'')+'>'+T('في وقت محدد فقط (بتوقيت هذا الجهاز)','Only at set times (this device\'s clock)')+'</label>'+
+  '<div class="row" id="crWT" style="gap:8px"><label class="f">'+T('من','From')+'<input type="time" id="crA" value="'+crHM(e.win?e.win.a:22*60)+'"></label><label class="f">'+T('إلى','To')+'<input type="time" id="crB" value="'+crHM(e.win?e.win.b:5*60)+'"></label></div>'+
+  '<div class="row" style="gap:8px"><label class="f">'+T('المستوى','Severity')+'<select id="crSev">'+['crit','warn','info'].map(function(s){return '<option value="'+s+'"'+(s===e.sev?' selected':'')+'>'+crSevName(s)+'</option>'}).join('')+'</select></label>'+
+  '<label class="f">'+T('فترة الهدوء (دقيقة)','Quiet period (min)')+'<input type="number" id="crQ" min="0" max="1440" value="'+esc(e.q)+'"></label></div>'+
+  '<fieldset style="border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin-top:8px"><legend class="small">'+T('النتيجة','Result')+'</legend>'+
+   '<label class="row small" style="gap:8px;flex-wrap:nowrap;align-items:flex-start"><input type="radio" name="crAct" checked><span>'+T('تنبيه في المنصة','Alert in the platform')+'</span></label>'+
+   '<label class="row small muted" style="gap:8px;flex-wrap:nowrap;align-items:flex-start"><input type="radio" name="crAct" disabled><span>'+T('بريد إلكتروني — يحتاج الخادم وعنوان إرسال','E-mail — needs the server and a sending address')+'</span></label>'+
+   '<label class="row small muted" style="gap:8px;flex-wrap:nowrap;align-items:flex-start"><input type="radio" name="crAct" disabled><span>'+ic('lock','width:14px;height:14px;vertical-align:-2px;margin-inline-end:4px')+T('أمر للجهاز (مثل إيقاف المحرك) — مقفل في النسخة التجريبية','Device command (such as engine stop) — locked in the trial')+'</span></label></fieldset>';
+ formBox(r?T('تعديل قاعدة','Edit rule'):T('قاعدة جديدة','New rule'),body,function(){
+  var k=$('#crK').value,kd=K[k],name=$('#crN').value.trim();if(!name)return T('اكتب اسماً للقاعدة','Give the rule a name');
+  var o={id:r?r.id:'cr'+Date.now().toString(36)+Math.floor(Math.random()*1e4),name:name,on:r?r.on:true,k:k,sev:$('#crSev').value,q:Math.round(clamp($('#crQ').value,0,1440)),sc:{k:'all',v:''},win:null};
+  if('a' in kd){var v=Number($('#crV').value);if(!isFinite(v)||$('#crV').value===''||v<kd.a||v>kd.b)return T('القيمة بين ','The value is between ')+kd.a+T(' و',' and ')+kd.b;o.v=Math.round(v)}
+  if(kd.g){if(!$('#crG').value)return T('أضف سياجاً أولاً من شاشة السياج الجغرافي','Add a geofence first on the Geofences screen');o.g=$('#crG').value}
+  var s=$('#crS').value;if(s!=='all'){var p=s.indexOf(':');o.sc={k:s.slice(0,p),v:s.slice(p+1)}}
+  if($('#crW').checked){var ta=$('#crA').value,tb=$('#crB').value;if(!/^\d\d:\d\d$/.test(ta)||!/^\d\d:\d\d$/.test(tb))return T('اختر وقت البداية والنهاية','Pick a start and an end time');
+   var a=+ta.slice(0,2)*60+ +ta.slice(3),b=+tb.slice(0,2)*60+ +tb.slice(3);if(a===b)return T('وقت البداية والنهاية متساويان','Start and end are the same');o.win={a:a,b:b}}
+  if(r){CR.l=CR.l.map(function(x){return x.id===r.id?o:x})}else{if(crList().length>=CR_MAX)return T('الحد 30 قاعدة','The limit is 30 rules');CR.l=CR.l.concat([o])}
+  CR.l=crClean(CR.l);CR.s[o.id]={};crSave();crRender();toast(T('تم حفظ القاعدة','Rule saved'),'ok')});
+ function sync(kChanged){var k=$('#crK').value,kd=K[k],v=$('#crV');if(kChanged&&$('#mErr'))$('#mErr').textContent='';$('#crVL').style.display=('a' in kd)?'':'none';$('#crGL').style.display=kd.g?'':'none';
+  if('a' in kd){$('#crU').textContent=kd.u;v.min=kd.a;v.max=kd.b;if(kChanged)v.value=r&&r.k===k?r.v:kd.d}
+  $('#crKn').textContent=k==='fuel'?T('تعمل فقط للأجهزة التي ترسل مستوى الوقود؛ غيرها لا يُحسب.','Works only for devices that send a fuel level; others are not counted.'):k==='ign'||k==='idle'?T('تحتاج جهازاً يرسل حالة المحرك (الإشعال).','Needs a device that sends the engine (ignition) state.'):k==='offline'?T('الحد الأدنى 5 دقائق.','At least 5 minutes.'):'';
+  $('#crWT').style.display=$('#crW').checked?'':'none'}
+ $('#crK').addEventListener('change',function(){sync(true)});$('#crW').addEventListener('change',function(){sync(false)});sync(false)}
+var _crRAlerts=rAlerts;
+rAlerts=function(full){var fresh=full||!$('#alTbl');_crRAlerts.apply(this,arguments);if(fresh||!$('#crCard'))crRender()};
 /* ---------- Overrides ---------- */
 var _render=render;
 render=function(v,full){switch(v){case 'trips':rTrips();break;case 'cold':rCold();break;case 'wasl':rWasl();break;case 'rental':rRental();break;case 'billing':rBilling();break;case 'integ':rInteg();break;case 'tco':rTco();break;case 'driverapp':rDriverApp();break;case 'insights':rInsights();break;case 'sims':rSims();break;case 'devices':rDevices(full);break;case 'ready':rReady(full);break;case 'audit':rAudit(full);break;case 'support':rSupport(full);break;case 'companies':rCompanies(full);break;case 'registry':rRegistry(full);break;case 'accounts':rAccounts(full);break;case 'customers':rCustomers(full);break;case 'onboard':rOnboard(full);break;default:_render(v,full)}};
 refreshAll=function(){badges();badgeSrc();var still=['ready','audit','support','companies','registry','accounts','customers','onboard','reports','settings','replay','insp','cam','equip','assets','analytics','wasl','rental','billing','integ','tco','driverapp','insights','cold'];if(still.indexOf(S.view)<0)render(S.view,false);else if(S.view==='assets'&&!$('#modal').classList.contains('on')&&document.activeElement&&document.activeElement.id!=='aQq'&&document.activeElement.tagName!=='SELECT')rAssets()};
+// The drawn area's "Now" list is drawn again when the vehicles refresh and who is inside, or their status, changed;
+// not while the person is using a control in that panel, so nothing they are on moves under them.
+var _areaRefresh=refreshAll;refreshAll=function(){_areaRefresh();var p=$('#apanel');if(!p||!area.rect||area.tab!=='now'||!p.classList.contains('on'))return;
+ if(document.activeElement&&p.contains(document.activeElement)&&document.activeElement!==document.body)return;
+ var sig=areaNow().inside.map(function(u){return u.id+':'+stOf(u)+':'+(u.last||0)}).join('|');if(sig!==area.sig){area.sig=sig;areaShow()}};
 var _tripsTick=0;
 document.addEventListener('click',function(e){var tr=e.target.closest('[data-trip]');if(tr&&TR){var t=TR.list.find(function(x){return x.id===tr.dataset.trip});if(t)tripModal(t);return}var wc=e.target.closest('[data-wchk]');if(wc&&byId[wc.dataset.wchk]){waslCheck(byId[wc.dataset.wchk])}});
 document.addEventListener('keydown',function(e){if(e.key==='Enter'){var c=e.target.closest&&e.target.closest('.kbcard[data-trip]');if(c)c.click()}});
