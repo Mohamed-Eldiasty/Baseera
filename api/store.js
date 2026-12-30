@@ -73,7 +73,7 @@ function cleanInvoice(v) {
 async function traccar(req, path) {
   const r = await fetch(base() + path, { headers: sessionHeaders(req), signal: AbortSignal.timeout(10000) });
   if ([400, 401, 404].includes(r.status)) throw new Bad('Unauthorized', 401);
-  if (!r.ok) throw new Error('Traccar ' + r.status);
+  if (!r.ok) throw new Error('Tracking server ' + r.status);
   return r.json();
 }
 // Invoices are tied to the customer's account id: customers can rename themselves, so a name is not proof of ownership.
@@ -86,7 +86,7 @@ async function ownerFinder(req) {
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
-  if (!base()) return res.status(503).json({ error: 'TRACCAR_URL is not configured' });
+  if (!base()) return res.status(503).json({ error: 'The tracking server is not configured' });
   if (!storeReady()) return res.status(503).json({ error: 'store-not-configured' });
   try {
     const headers = sessionHeaders(req);
@@ -269,6 +269,8 @@ async function calibrationChange(prev, r, me, deviceOf) {
 const CAL_KEPT = ['uniqueId', 'deviceName', 'savedBy', 'savedAt', 'cancelledAt', 'cancelledBy', 'cancelReason'];
 const keptOf = x => Object.fromEntries(CAL_KEPT.filter(k => typeof x?.[k] === 'string').map(k => [k, str(x[k], 300)]));
 
+// Review finding 94: a customer known by name only is the same customer whatever the spaces or letter case
+const nameKey = n => String(n ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
 async function issue(input, req, me) {
   const v = { ...cleanInvoice(input), paid: false };
   const find = await ownerFinder(req);
@@ -283,7 +285,7 @@ async function issue(input, req, me) {
     await t.lock('invoice-issue');
     const tenantOf = v.customerUserId ? (await t.membership(v.customerUserId))?.tenantId ?? null : null;
     const same = (await t.all('invoices', tenantOf != null ? { tenant: tenantOf, owners: [v.customerUserId] } : v.customerUserId ? { owner: v.customerUserId } : undefined))
-      .find(i => i.month === v.month && (tenantOf != null || v.customerUserId ? true : i.customerUserId == null && i.customer === v.customer));
+      .find(i => i.month === v.month && (tenantOf != null || v.customerUserId ? true : i.customerUserId == null && nameKey(i.customer) === nameKey(v.customer)));
     if (same && input.again !== true) throw new Bad(`صدرت فاتورة لهذا العميل عن شهر ${v.month}: ${same.no}`, 409);
     for (;;) {
       const inv = { no: 'INV-' + riyadhYear() + '-' + String(await t.next('invoice')).padStart(5, '0'), ...v };

@@ -39,7 +39,7 @@ async function whoIs(B, req) {
 
 export default async function handler(req, res) {
   const B = base();
-  if (!B) return res.status(503).json({ error: 'TRACCAR_URL is not configured on Vercel' });
+  if (!B) return res.status(503).json({ error: 'The tracking server is not configured' });
 
   const p = String(req.query.p || '');
   // Plain segments only: no "..", "%2e", "?", "\\" or "//", so the path can never climb out of the allowed list
@@ -55,7 +55,7 @@ export default async function handler(req, res) {
   // If the store cannot be reached the read goes through: suspension is a business hold, and Traccar still limits what each user sees.
   if (['GET', 'HEAD'].includes(req.method) && p !== '/session' && p !== '/server' && storeReady()) {
     const me = await whoIs(B, req);
-    if (me === null) return res.status(502).json({ error: 'Traccar server unreachable' });
+    if (me === null) return res.status(502).json({ error: 'Tracking server unreachable' });
     if (!me) return res.status(401).json({ error: 'Unauthorized' });
     if (!me.administrator) {
       let co = null;
@@ -68,7 +68,7 @@ export default async function handler(req, res) {
   // Baseera runs the accounts and vehicles; customers can only change their own areas, alerts and maintenance plans.
   if (!['GET', 'HEAD'].includes(req.method) && p !== '/session') {
     const me = await whoIs(B, req);
-    if (me === null) return res.status(502).json({ error: 'Traccar server unreachable' });
+    if (me === null) return res.status(502).json({ error: 'Tracking server unreachable' });
     if (!me) return res.status(401).json({ error: 'Unauthorized' });
     if (!me.administrator) {
       let co = null; // company role, when companies are set up
@@ -87,9 +87,14 @@ export default async function handler(req, res) {
   }
   // Review finding 74: staff may not link a device that the registry gives to a company to someone outside that company.
   // The registry move archives the old record and starts a new one; a plain link would show the new customer the old trips.
-  if (req.method === 'POST' && p === '/permissions' && storeReady()) {
+  // Review finding 93: the same guard for /permissions/bulk, and for ids sent as text ("3"), which Traccar also accepts.
+  if (req.method === 'POST' && (p === '/permissions' || p === '/permissions/bulk') && storeReady()) {
     const body = typeof req.body === 'string' ? parse(req.body) : req.body;
-    const pairs = (Array.isArray(body) ? body : [body]).filter(x => x && Number.isInteger(x.userId) && Number.isInteger(x.deviceId));
+    const items = (Array.isArray(body) ? body : [body]).filter(x => x && typeof x === 'object' && 'userId' in x && 'deviceId' in x);
+    const asId = v => typeof v === 'number' ? v : typeof v === 'string' && /^\s*\d{1,15}\s*$/.test(v) ? Number(v) : NaN;
+    if (items.some(x => !Number.isSafeInteger(asId(x.userId)) || !Number.isSafeInteger(asId(x.deviceId))))
+      return res.status(400).json({ error: 'invalid userId or deviceId' });
+    const pairs = items.map(x => ({ userId: asId(x.userId), deviceId: asId(x.deviceId) }));
     if (pairs.length) {
       let clash;
       try {
@@ -121,7 +126,7 @@ export default async function handler(req, res) {
 
   let r;
   try { r = await fetch(url, { method: req.method, headers, body }); }
-  catch (e) { return res.status(502).json({ error: 'Traccar server unreachable' }); }
+  catch (e) { return res.status(502).json({ error: 'Tracking server unreachable' }); }
 
   if (p === '/session' && req.method === 'POST' && r.ok) {
     const raw = (r.headers.getSetCookie ? r.headers.getSetCookie() : [r.headers.get('set-cookie') || '']).join(';');

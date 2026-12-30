@@ -239,7 +239,7 @@ async function replaced(t, env) {
 
   await t.test('a replacement with no Traccar device is refused, so the history is not left behind', async () => {
     const r = await s.call('/api/registry', { cookie: admin, body: { op: 'replace', oldId: ids[0], newId: ids[2] } });
-    assert.equal(r.status, 409); assert.match(r.json.error, /Traccar/);
+    assert.equal(r.status, 409); assert.match(r.json.error, /خادم التتبع/);
   });
   await t.test('after the replacement the vehicle keeps its breakdown, cost and loads', async () => {
     const r = await reg({ op: 'replace', oldId: ids[0], newId: ids[1], note: 'no GPS' });
