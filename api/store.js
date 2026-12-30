@@ -72,7 +72,7 @@ function cleanInvoice(v) {
 async function traccar(req, path) {
   const r = await fetch(base() + path, { headers: sessionHeaders(req), signal: AbortSignal.timeout(10000) });
   if ([400, 401, 404].includes(r.status)) throw new Bad('Unauthorized', 401);
-  if (!r.ok) throw new Error('Traccar ' + r.status);
+  if (!r.ok) throw new Error('Tracking server ' + r.status);
   return r.json();
 }
 // Invoices are tied to the customer's account id: customers can rename themselves, so a name is not proof of ownership.
@@ -85,7 +85,7 @@ async function ownerFinder(req) {
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
-  if (!base()) return res.status(503).json({ error: 'TRACCAR_URL is not configured' });
+  if (!base()) return res.status(503).json({ error: 'The tracking server is not configured' });
   if (!storeReady()) return res.status(503).json({ error: 'store-not-configured' });
   try {
     const headers = sessionHeaders(req);

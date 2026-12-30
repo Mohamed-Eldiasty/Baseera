@@ -237,7 +237,7 @@ V.smsConfig = function (d) {
   let txt, note;
   if (/^FM[BCTP]|^FMM|^FMU/.test(m)) { txt = `  setparam 2001:${apn};2004:${host};2005:5027;2006:0`; note = 'Teltonika — المنفذ 5027 (TCP). المسافتان في البداية مطلوبتان لو مفيش اسم مستخدم/كلمة مرور SMS على الجهاز.'; }
   else if (/VL|GT06|JM|JC|CONCOX|JIMI/.test(m)) { txt = `APN,${apn}#\nSERVER,1,${host},5023,0#`; note = 'Jimi/Concox (بروتوكول GT06) — المنفذ 5023. أكّد صيغة الأوامر وبروتوكول VL863 من دليل Jimi؛ لو الجهاز يعمل بـ JT808 استخدم المنفذ 5015.'; }
-  else { txt = `Server: ${host}\nPort: حسب بروتوكول الجهاز في Traccar`; note = 'راجع قائمة الأجهزة المدعومة في Traccar لمعرفة البروتوكول والمنفذ.'; }
+  else { txt = `Server: ${host}\nPort: حسب بروتوكول الجهاز في خادم التتبع`; note = 'راجع قائمة الأجهزة المدعومة في خادم التتبع لمعرفة البروتوكول والمنفذ.'; }
   B.modal('رسائل إعداد ' + (d?.name || 'الجهاز'), `<p class="muted">${esc(note)}</p><pre class="code" id="sms-t">${esc(txt)}</pre>
     <p class="muted">IMEI في المنصة: <b class="mono">${esc(d?.uniqueId || '')}</b> — لازم يطابق IMEI الجهاز بالضبط. عدّل اسم الخادم و APN من <a href="#settings">الإعدادات</a>.</p>
     <button type="button" class="btn ghost" id="sms-c">نسخ</button>`);
