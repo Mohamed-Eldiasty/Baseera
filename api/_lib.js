@@ -24,7 +24,7 @@ export function adminAuth() {
 }
 export async function adminGet(path) {
   const r = await fetch(base() + path, { headers: { Authorization: adminAuth(), Accept: 'application/json' } });
-  if (!r.ok) throw new Error('Traccar ' + path + ' -> ' + r.status);
+  if (!r.ok) throw new Error('Tracking server ' + path + ' -> ' + r.status);
   return r.json();
 }
 export async function readBody(req) {

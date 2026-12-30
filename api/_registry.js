@@ -108,7 +108,7 @@ export function transition(device, to, ctx = {}) {
     if (a.tenantId !== device.tenantId) throw new Bad('المركبة تابعة لشركة غير الشركة المخصص لها الجهاز');
     patch.assetId = a.id; action = 'install';
   }
-  if (to === 'active' && !device.traccarId) throw new Bad('اربط الجهاز بـ Traccar أولًا، عشان "يعمل" تعني إنه بيرسل بيانات');
+  if (to === 'active' && !device.traccarId) throw new Bad('اربط الجهاز بخادم التتبع أولًا، عشان "يعمل" تعني إنه بيرسل بيانات');
   if (to === 'in_stock' || to === 'retired') { patch.tenantId = null; patch.assetId = null; if (device.assetId) action = 'remove'; }
   if (to === 'retired') patch.simId = null; // the line is freed; the SIM record keeps its own status
   return { patch, action };

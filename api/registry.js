@@ -21,7 +21,7 @@ const ASSET_EDITORS = ['super_admin', 'tenant_admin', 'fleet_manager'];
 // What a company user may see of a device
 const forCompany = d => ({ id: d.id, imei: d.imei, model: d.model, status: d.status, assetId: d.assetId, traccarId: d.traccarId, warrantyUntil: d.warrantyUntil });
 
-const DUPLICATE = { imei: 'IMEI مسجّل لجهاز آخر', iccid: 'ICCID مسجّل لشريحة أخرى', sim_id: 'الشريحة مركّبة في جهاز آخر', traccar_id: 'جهاز Traccar مربوط بجهاز آخر' };
+const DUPLICATE = { imei: 'IMEI مسجّل لجهاز آخر', iccid: 'ICCID مسجّل لشريحة أخرى', sim_id: 'الشريحة مركّبة في جهاز آخر', traccar_id: 'جهاز خادم التتبع مربوط بجهاز آخر' };
 function duplicate(e) {
   if (e.code !== '23505') return e;
   const k = Object.keys(DUPLICATE).find(k => String(e.constraint || '').includes(k));
@@ -30,7 +30,7 @@ function duplicate(e) {
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
-  if (!base()) return res.status(503).json({ error: 'TRACCAR_URL is not configured' });
+  if (!base()) return res.status(503).json({ error: 'The tracking server is not configured' });
   if (!storeReady()) return res.status(503).json({ error: 'store-not-configured' });
   try {
     const me = await whoAmI(req);
@@ -123,12 +123,12 @@ const ARCHIVED = /-archived-\d{12}$/, ARCHIVE_NAME = / \(أرشيف \d{4}-\d{2}-
 async function archiveInTraccar(req, d, again) {
   const all = await traccarRead(req, '/devices?all=true');
   const old = all.find(x => x.id === d.traccarId);
-  if (!old) throw new Bad(`جهاز Traccar رقم ${d.traccarId} غير موجود، فلم يُنقل الجهاز حتى لا يصل سجل الشركة الحالية لغيرها. راجع الجهاز في Traccar ثم أعد المحاولة`, 409);
+  if (!old) throw new Bad(`الجهاز رقم ${d.traccarId} غير موجود في خادم التتبع، فلم يُنقل الجهاز حتى لا يصل سجل الشركة الحالية لغيرها. راجع الجهاز في خادم التتبع ثم أعد المحاولة`, 409);
   const imei = String(d.imei || old.uniqueId).replace(ARCHIVED, ''), name = String(old.name || imei).replace(ARCHIVE_NAME, '');
   const day = new Date().toISOString().slice(0, 10), stamp = new Date().toISOString().replace(/\D/g, '').slice(0, 12);
   const before = { uniqueId: old.uniqueId, name: old.name };
   if (!ARCHIVED.test(old.uniqueId)) await traccarSend(req, 'PUT', `/devices/${old.id}`, { ...old, uniqueId: `${imei}-archived-${stamp}`, name: `${name} (أرشيف ${day})` });
-  if (!again) return { traccarId: null, note: `أُرشف جهاز Traccar رقم ${old.id} للشركة السابقة` };
+  if (!again) return { traccarId: null, note: `أُرشف الجهاز رقم ${old.id} في خادم التتبع للشركة السابقة` };
   // A device made for this IMEI by an earlier try whose registry save failed is used, not made twice
   const made = all.find(x => x.id !== old.id && x.uniqueId === imei);
   let fresh = made;
@@ -139,7 +139,7 @@ async function archiveInTraccar(req, d, again) {
       .catch(x => console.error('registry: could not give the archived Traccar device its IMEI back', old.id, x.message));
     throw e;
   }
-  return { traccarId: fresh.id, note: `أُرشف جهاز Traccar رقم ${old.id} للشركة السابقة، والجهاز يرسل الآن إلى ${fresh.id}` };
+  return { traccarId: fresh.id, note: `أُرشف الجهاز رقم ${old.id} في خادم التتبع للشركة السابقة، والجهاز يرسل الآن إلى ${fresh.id}` };
 }
 const leaves = (d, patch) => d.tenantId != null && 'tenantId' in patch && patch.tenantId !== d.tenantId && d.traccarId != null;
 const withNote = (...x) => x.filter(Boolean).join(' — ') || null;
@@ -171,7 +171,7 @@ async function replace(b, me, req) {
     if (!ON_ASSET.includes(o.status) || !o.assetId) throw new Bad('الجهاز القديم مش مركّب في مركبة', 409);
     if (!['in_stock', 'assigned'].includes(n.status) || (n.tenantId && n.tenantId !== o.tenantId)) throw new Bad('الجهاز البديل لازم يكون في المخزون أو مخصص لنفس الشركة', 409);
     // Review finding 11: the vehicle's records follow the vehicle to the new device, so its new Traccar device is needed first
-    if (o.traccarId != null && n.traccarId == null) throw new Bad('اربط الجهاز البديل بجهاز Traccar الأول، عشان سجل صيانة المركبة ينتقل معاه', 409);
+    if (o.traccarId != null && n.traccarId == null) throw new Bad('اربط الجهاز البديل بجهاز في خادم التتبع أولًا، عشان سجل صيانة المركبة ينتقل معاه', 409);
     const sim = b.moveSim !== false && o.simId && !n.simId ? o.simId : null;
     const patch = { status: 'replaced', assetId: null, tenantId: null, ...(sim ? { simId: null } : {}) };
     const archived = leaves(o, patch) ? await archiveInTraccar(req, o, true) : null;
