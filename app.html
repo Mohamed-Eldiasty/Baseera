@@ -2441,7 +2441,7 @@ function prodOf(u){var e=u.engToday||0;if(u.type==='excavator')return {cyc:Math.
 var EQHV=['truck','tractor','crane','excavator','trailer','loader','dumper','tanker'],EQ={gen:-1,lv:null};
 function eqHeavy(u){var t=TYPES[u.type]||TYPES.device;return !!(t.hv||u.type==='truck'||u.type==='tanker'||(u.live&&EQHV.indexOf(u.live.category)>=0))}
 function eqCat(u){var c=u.live&&u.live.category;if(c&&TYPES[c])return TN(u);var X={tractor:['جرار','Tractor'],crane:['رافعة','Crane'],trailer:['مقطورة','Trailer']};return X[c]?T(X[c][0],X[c][1]):TN(u)}
-function eqLv(){if(S.via!=='session'||EQ.gen===GEN)return;EQ.gen=GEN;var g=GEN;stGet('?days=1').then(function(j){if(g!==GEN)return;var v=j&&j.settings&&+j.settings.lowVoltage;EQ.lv=v>=5&&v<=30?v:11.5;if(S.view==='equip')rEquip()},function(){})}
+function eqLv(){if(S.via!=='session'||EQ.gen===GEN)return;EQ.gen=GEN;var g=GEN;stGet('?days=1').then(function(j){if(g!==GEN)return;var v=j&&j.settings&&+j.settings.lowVoltage;EQ.lvSet=v>=5&&v<=30;EQ.lv=EQ.lvSet?v:11.5;if(S.view==='equip')rEquip()},function(){})}
 function eqUnits(){return units.filter(function(u){return u.live&&u.devId!=null&&cuvHas(u.devId)&&eqHeavy(u)})}
 function eqFuel(d){var p=d.fuelLevel,l=d.fuelLitres;return p!=null?num(p)+'%'+(l!=null?' · '+num(l)+T(' لتر',' L'):''):l!=null?num(l)+T(' لتر',' L'):'—'}
 function eqDtc(d){if(d.faults&&d.faults.length)return d.faults.map(snFault).join(' ');var a=d.attributes||{},v=a.dtcs;return v==null||String(v).trim()===''?'':String(v).trim().slice(0,200)}
@@ -3668,7 +3668,7 @@ function rDriverApp(){if(S.source!=='demo'){$('#v-driverapp').innerHTML='<div cl
 }
 
 /* ---------- Live history (request B) ----------
-   The tracking server's daily summary per vehicle for the last 14 days: distance, engine hours and the fuel the device
+   The tracking server's daily summary per vehicle for the last 15 days: distance, engine hours and the fuel the device
    reported. The dashboard's last 7 days and smart insights read it; nothing here is worked out from a sample or assumed.
    Read once per sign-in and again after ten minutes. A day the server sent nothing for counts as nothing travelled. */
 var HD={gen:-1,at:0,loading:false,err:null,rows:null,n:0};
@@ -3676,17 +3676,26 @@ function hdUnits(){return units.filter(function(u){return u.devId!=null&&cuvHas(
 function hdLoad(cb){var g=GEN,us=hdUnits();if(HD.gen===g&&(HD.loading||(Date.now()-HD.at<600000&&HD.n===us.length)))return;
  var ids=us.map(function(u){return u.devId}).join(',');HD={gen:g,at:Date.now(),loading:true,err:null,rows:null,n:us.length};
  if(!ids){HD.loading=false;HD.rows=[];return}
- var end=new Date();end.setHours(24,0,0,0);var start=new Date(end.getTime()-14*864e5);
+ var end=new Date();end.setHours(24,0,0,0);var start=new Date(end.getTime()-15*864e5);
  repGet('summary',{deviceId:ids,from:start.toISOString(),to:new Date(Math.min(end.getTime(),Date.now())).toISOString(),daily:true}).then(function(a){
   if(g!==GEN)return;HD.loading=false;HD.rows=Array.isArray(a)?a:[];if(cb)cb()},
   function(e){if(g!==GEN)return;HD.loading=false;HD.err=e&&e.message||'Error';if(cb)cb()})}
 // n days ending `off` days before today (off 0 = the last n days, today included), by the browser's calendar day
 function hdAgg(off,n){var end=new Date();end.setHours(24,0,0,0);var days=[],D=[],U={},idx={};
- for(var i=n-1;i>=0;i--){var k=ymd(end.getTime()-(off+i+1)*864e5+43200000);idx[k]=days.length;days.push(k);D.push({km:0,eng:0,fuel:0,fu:0})}
+ for(var i=n-1;i>=0;i--){var k=ymd(end.getTime()-(off+i+1)*864e5+43200000);idx[k]=days.length;days.push(k);D.push({km:0,eng:0,en:0,fuel:0,fu:0})}
  (HD.rows||[]).forEach(function(r){var t=Date.parse(r&&r.startTime);if(!t)return;var j=idx[ymd(t)];if(j==null)return;
-  var km=(+r.distance||0)/1000,h=(+r.engineHours||0)/3600000,f=+r.spentFuel>0?+r.spentFuel:0;D[j].km+=km;D[j].eng+=h;D[j].fuel+=f;if(f)D[j].fu++;
-  var x=U[r.deviceId]=U[r.deviceId]||{km:0,eng:0,fuel:0};x.km+=km;x.eng+=h;x.fuel+=f});
- var Tt={km:0,eng:0,fuel:0};D.forEach(function(d){Tt.km+=d.km;Tt.eng+=d.eng;Tt.fuel+=d.fuel});return {days:days,D:D,U:U,T:Tt,fuel:D.some(function(d){return d.fu>0})}}
+  var km=(+r.distance||0)/1000,hk=hoursKnown(r),h=hk?(+r.engineHours||0)/3600000:0,f=+r.spentFuel>0?+r.spentFuel:0;D[j].km+=km;D[j].fuel+=f;if(f)D[j].fu++;if(hk){D[j].eng+=h;D[j].en++}
+  var x=U[r.deviceId]=U[r.deviceId]||{km:0,eng:0,en:0,fuel:0};x.km+=km;x.fuel+=f;if(hk){x.eng+=h;x.en++}});
+ var Tt={km:0,eng:0,fuel:0};D.forEach(function(d){Tt.km+=d.km;Tt.eng+=d.eng;Tt.fuel+=d.fuel});return {days:days,D:D,U:U,T:Tt,fuel:D.some(function(d){return d.fu>0}),eng:D.some(function(d){return d.en>0})}}
+// The tracking server sends engine hours 0 when the device sent no hours reading: known only with a reading (as the reports)
+function hoursKnown(r){return (+r.startHours||0)>0||(+r.endHours||0)>0||(+r.engineHours||0)>0}
+var IGN_NOTE=['ساعات المحرك تُحسب من إشارة الإشعال في الجهاز. إذا كان مصدر الإشعال في الجهاز مضبوطًا على جهد البطارية، قد يظهر المحرك يعمل والمركبة متوقفة.','Engine hours come from the device\'s ignition signal. If the device takes ignition from the battery voltage, the engine can show as on while the vehicle is parked.'];
+// Supply voltage limit: the company's own when it set one, otherwise below 23 V on a 24 V system and below 11.5 V on 12 V
+function lvOf(u){return EQ.lvSet?EQ.lv:(u.volt>18?23:11.5)}
+// The last 7 full days against the 7 before them, only for vehicles that moved in both weeks, so a part day or a newly added
+// device does not read as a change. Fuel per 100 km only for vehicles with a fuel reading in both weeks.
+function hdWeeks(us){var A=hdAgg(1,7),P=hdAgg(8,7),c={a:0,p:0,af:0,pf:0,ak:0,pk:0,n:0,nf:0};us.forEach(function(u){var a=A.U[u.devId],p=P.U[u.devId];
+  if(!a||!p||a.km<1||p.km<1)return;c.n++;c.a+=a.km;c.p+=p.km;if(a.fuel>0&&p.fuel>0){c.nf++;c.af+=a.fuel;c.pf+=p.fuel;c.ak+=a.km;c.pk+=p.km}});return c}
 function hdAgain(){if(S.view==='dash')dWeek();else if(S.view==='insights')rInsights()}
 function dWeekLive(el){var head='<h3>'+T('آخر 7 أيام','Last 7 days')+'<button class="btn sm" type="button" data-go="reports">'+ic('reports')+T('التقارير','Reports')+'</button></h3>';
  hdLoad(hdAgain);
@@ -3694,31 +3703,33 @@ function dWeekLive(el){var head='<h3>'+T('آخر 7 أيام','Last 7 days')+'<bu
  if(!HD.rows){el.innerHTML=head+'<div class="empty">'+T('جارٍ التحميل…','Loading…')+'</div>';return}
  var A=hdAgg(0,7),lb=A.days.map(function(ds){var d=new Date(dayStart(ds)).getDay();return T(WD[d][0],WD[d][1])});
  el.innerHTML=head+barChart({labels:lb,series:[{name:T('المسافة (كم)','Distance (km)'),data:A.D.map(function(d){return Math.round(d.km)}),color:'var(--acc)'}],h:190,w:400,unit:T('كم','km')})+
-  '<div class="stat4" style="margin-top:10px"><div><small>'+T('المسافة','Distance')+'</small><b>'+fk(A.T.km)+T(' كم',' km')+'</b></div><div><small>'+T('الوقود المستهلك','Fuel used')+'</small><b>'+(A.fuel?fk(A.T.fuel)+T(' لتر',' L'):'—')+'</b></div><div><small>'+T('ساعات التشغيل','Engine h')+'</small><b>'+fk(A.T.eng)+'</b></div><div><small>'+T('المركبات','Vehicles')+'</small><b>'+num(HD.n)+'</b></div></div>'+
-  '<div class="small muted" style="margin-top:6px">'+T('من الملخص اليومي لخادم التتبع لكل مركبة، كما حسبه من بيانات الأجهزة. الوقود يظهر فقط إذا أرسل الجهاز قراءة الوقود.','From the tracking server\'s daily summary per vehicle, as worked out from the devices\' data. Fuel shows only when a device sends a fuel reading.')+'</div>'}
+  '<div class="stat4" style="margin-top:10px"><div><small>'+T('المسافة','Distance')+'</small><b>'+fk(A.T.km)+T(' كم',' km')+'</b></div><div><small>'+T('الوقود المستهلك','Fuel used')+'</small><b>'+(A.fuel?fk(A.T.fuel)+T(' لتر',' L'):'—')+'</b></div><div><small>'+T('ساعات التشغيل','Engine h')+'</small><b>'+(A.eng?fk(A.T.eng):'—')+'</b></div><div><small>'+T('المركبات','Vehicles')+'</small><b>'+num(HD.n)+'</b></div></div>'+
+  '<div class="small muted" style="margin-top:6px">'+T('من الملخص اليومي لخادم التتبع لكل مركبة، كما حسبه من بيانات الأجهزة. الوقود وساعات التشغيل يظهران فقط إذا أرسل الجهاز قراءتهما، واليوم الحالي جزء من يوم. ','From the tracking server\'s daily summary per vehicle, as worked out from the devices\' data. Fuel and engine hours show only when a device sends them, and today is a part day. ')+T(IGN_NOTE[0],IGN_NOTE[1])+'</div>'}
 
 /* Smart insights, live: each item comes from what the devices sent, the daily summary above, the company's work orders and the
    document dates entered. No estimate, saving or risk percentage is shown, since none can be worked out from this data. */
-function insightsLive(){var out=[],us=hdUnits(),now=Date.now(),lv=EQ.lv||11.5,list=function(a,f){return a.slice(0,5).map(f).join(T('، ',', '))};
+function insightsLive(){var out=[],us=hdUnits(),now=Date.now(),list=function(a,f){return a.slice(0,5).map(f).join(T('، ',', '))};
  var dead=us.filter(function(u){return !u.last||now-u.last>86400000});
  if(dead.length)out.push({sev:'crit',ic:'devices',t:num(dead.length)+T(' أجهزة لم ترسل بيانات منذ 24 ساعة أو أكثر',' devices sent nothing for 24 hours or more'),d:list(dead,function(u){return u.name}),go:'devices'});
  var fl=us.filter(function(u){return u.live&&eqDtc(u.live)});
  if(fl.length)out.push({sev:'crit',ic:'maint',t:num(fl.length)+T(' مركبات ترسل أكواد أعطال الآن',' vehicles are sending fault codes now'),d:list(fl,function(u){return u.name+': '+eqDtc(u.live).slice(0,40)}),go:'sens'});
- var lo=us.filter(function(u){return u.volt!=null&&u.volt>0&&u.volt<lv});
- if(lo.length)out.push({sev:'warn',ic:'power',t:num(lo.length)+T(' مركبات جهد التغذية فيها أقل من ',' vehicles have supply voltage below ')+num(lv,1)+T(' فولت',' V'),d:list(lo,function(u){return u.name+' '+num(u.volt,1)+' V'}),go:'equip'});
+ var lo=us.filter(function(u){return u.volt!=null&&u.volt>0&&u.volt<lvOf(u)});
+ if(lo.length)out.push({sev:'warn',ic:'power',t:num(lo.length)+(EQ.lvSet?T(' مركبات جهد التغذية فيها أقل من ',' vehicles have supply voltage below ')+num(EQ.lv,1)+T(' فولت',' V'):T(' مركبات جهد التغذية فيها منخفض (أقل من 23 فولت لنظام 24 فولت، و11.5 لنظام 12 فولت)',' vehicles have low supply voltage (below 23 V on 24 V, below 11.5 V on 12 V)')),d:list(lo,function(u){return u.name+' '+num(u.volt,1)+' V'}),go:'equip'});
  if(S.via==='session'&&MTL.gen===GEN&&MTL.wo){var ow=MTL.wo.filter(function(w){return w.status!=='closed'&&cuvHas(w.deviceId)&&now-Date.parse(w.opened)>7*864e5});
   if(ow.length)out.push({sev:'warn',ic:'maint',t:num(ow.length)+T(' أوامر عمل مفتوحة منذ أكثر من 7 أيام',' work orders open for more than 7 days'),d:list(ow,function(w){return w.id}),go:'maint'})}
  var dx=[];us.forEach(function(u){DOCS.forEach(function(d){var st0=docState(docDate(u,d[0]));if(st0==='exp'||st0==='soon')dx.push(u.name+' · '+T(d[1],d[2]))})});
  if(dx.length)out.push({sev:'warn',ic:'ready',t:num(dx.length)+T(' وثائق منتهية أو تنتهي خلال 30 يومًا',' documents expired or expiring within 30 days'),d:list(dx,function(x){return x}),go:'wasl'});
- if(HD.rows&&HD.gen===GEN){var A=hdAgg(0,7),P=hdAgg(7,7);
-  var still=us.filter(function(u){var x=A.U[u.devId];return !x||(x.km<1&&x.eng<0.1)});
+ if(HD.rows&&HD.gen===GEN){var A=hdAgg(0,7),W=hdWeeks(us);
+  // only vehicles that sent data in the period (a silent one is the first item); a road vehicle by distance alone, since
+  // its ignition can read on while parked; a machine also counts as working with known engine hours
+  var still=us.filter(function(u){var x=A.U[u.devId];if(!u.last||now-u.last>7*864e5)return false;return (!x||x.km<1)&&!(eqHeavy(u)&&x&&x.en&&x.eng>=0.1)});
   if(still.length)out.push({sev:'info',ic:'assets',t:num(still.length)+T(' مركبات لم تتحرك خلال آخر 7 أيام',' vehicles did not move in the last 7 days'),d:list(still,function(u){return u.name}),go:'reports'});
-  if(P.T.km>0){var ch=(A.T.km/P.T.km-1)*100;if(Math.abs(ch)>=10)out.push({sev:'info',ic:'route',t:(ch>0?T('المسافة هذا الأسبوع أعلى بـ ','Distance this week is up ')+num(ch)+'%':T('المسافة هذا الأسبوع أقل بـ ','Distance this week is down ')+num(-ch)+'%'),d:fk(A.T.km)+T(' كم مقابل ',' km against ')+fk(P.T.km)+T(' كم في الأسبوع السابق',' km the week before'),go:'reports'})}
-  if(A.fuel&&P.fuel&&A.T.km>0&&P.T.km>0){var c1=A.T.fuel/A.T.km*100,c0=P.T.fuel/P.T.km*100;
-   if(c0>0&&c1>c0*1.1)out.push({sev:'warn',ic:'fuel',t:T('استهلاك الوقود لكل 100 كم ارتفع ','Fuel per 100 km went up ')+num((c1/c0-1)*100)+'%',d:num(c1,1)+T(' لتر/100 كم هذا الأسبوع مقابل ',' L/100 km this week against ')+num(c0,1)+T(' في الأسبوع السابق',' the week before'),go:'fuel'})}}
+  if(W.p>0){var ch=(W.a/W.p-1)*100;if(Math.abs(ch)>=10)out.push({sev:'info',ic:'route',t:(ch>0?T('المسافة في آخر 7 أيام كاملة أعلى بـ ','Distance in the last 7 full days is up ')+num(ch)+'%':T('المسافة في آخر 7 أيام كاملة أقل بـ ','Distance in the last 7 full days is down ')+num(-ch)+'%'),d:fk(W.a)+T(' كم مقابل ',' km against ')+fk(W.p)+T(' كم في الأيام السبعة قبلها، لـ ',' km in the 7 days before, for ')+num(W.n)+T(' مركبات تحركت في الأسبوعين',' vehicles that moved in both weeks'),go:'reports'})}
+  if(W.nf&&W.ak>0&&W.pk>0){var c1=W.af/W.ak*100,c0=W.pf/W.pk*100;
+   if(c0>0&&c1>c0*1.1)out.push({sev:'warn',ic:'fuel',t:T('استهلاك الوقود لكل 100 كم ارتفع ','Fuel per 100 km went up ')+num((c1/c0-1)*100)+'%',d:num(c1,1)+T(' لتر/100 كم في آخر 7 أيام كاملة مقابل ',' L/100 km in the last 7 full days against ')+num(c0,1)+T(' قبلها، لـ ',' before, for ')+num(W.nf)+T(' مركبات ترسل قراءة الوقود',' vehicles that send fuel'),go:'fuel'})}}
  return out}
 function rInsightsLive(){hdLoad(hdAgain);eqLv();if(S.via==='session')mlLoad();var L0=insightsLive();
- var h='<div class="card small muted" style="margin-bottom:12px">'+T('كل ملاحظة هنا من بيانات أجهزتك وسجلات شركتك: آخر ما أرسله كل جهاز، والملخص اليومي لخادم التتبع لآخر 14 يومًا، وأوامر العمل، وتواريخ الوثائق المُدخلة. لا توجد هنا تقديرات ولا أرقام افتراضية.','Every item here comes from your devices and your company\'s records: what each device sent last, the tracking server\'s daily summary for the last 14 days, work orders, and the document dates entered. Nothing here is estimated or assumed.')+
+ var h='<div class="card small muted" style="margin-bottom:12px">'+T('كل ملاحظة هنا من بيانات أجهزتك وسجلات شركتك: آخر ما أرسله كل جهاز، والملخص اليومي لخادم التتبع لآخر 15 يومًا، وأوامر العمل، وتواريخ الوثائق المُدخلة. لا توجد هنا تقديرات ولا أرقام افتراضية.','Every item here comes from your devices and your company\'s records: what each device sent last, the tracking server\'s daily summary for the last 15 days, work orders, and the document dates entered. Nothing here is estimated or assumed.')+
   (HD.loading?' '+T('جارٍ تحميل السجل…','Loading the history…'):HD.err?' '+esc(HD.err):'')+'</div>';
  h+='<div class="card"><h3>'+T('الملاحظات','What needs a look')+'<small>'+num(L0.length)+'</small></h3>'+(L0.length?'<div class="list">'+L0.map(function(x){return '<div class="li" data-go="'+x.go+'"><span class="ki2 '+x.sev+'">'+ic(x.ic)+'</span><div class="m"><b>'+esc(x.t)+'</b><div class="small muted">'+esc(x.d)+'</div></div></div>'}).join('')+'</div>':'<div class="empty">'+T('لا توجد ملاحظات الآن','Nothing to flag right now')+'</div>')+'</div>';
  $('#v-insights').innerHTML=h}
@@ -3739,20 +3750,23 @@ function rTcoLive(){var g=GEN,us=hdUnits(),days=S.via==='session'?TCL.days:30,ke
  var woOk=S.via==='session'&&MTL.gen===GEN&&!!MTL.wo,wb={};
  if(woOk)MTL.wo.forEach(function(w){var t=Date.parse(w.opened);if(!(t>=TCL.from)||!cuvHas(w.deviceId))return;var x=wb[w.deviceId]=wb[w.deviceId]||{c:0,n:0,miss:0,down:0};x.n++;if(w.cost!=null)x.c+=+w.cost;else x.miss++;if(w.downtimeH!=null)x.down+=+w.downtimeH});
  var sm={};TCL.rows.forEach(function(r){if(r)sm[r.deviceId]=r});
- var R0=us.map(function(u){var r=sm[u.devId]||{},km=(+r.distance||0)/1000,eh=(+r.engineHours||0)/3600000,f=+r.spentFuel>0?+r.spentFuel:null,fc=f!=null?f*S.fuelPrice:null,
-   w=wb[u.devId]||{c:0,n:0,miss:0,down:0},hv=eqHeavy(u),tot=(fc||0)+(woOk?w.c:0),base=hv?eh:km;
-   return {u:u,km:km,eh:eh,f:f,fc:fc,w:w,hv:hv,tot:tot,per:base>0&&tot>0?tot/base:null}}).sort(function(a,b){return b.tot-a.tot});
- var Tf=0,Tw=0,Tk=0,anyF=false,miss=0;R0.forEach(function(x){if(x.fc!=null){Tf+=x.fc;anyF=true}Tw+=x.w.c;Tk+=x.km;miss+=x.w.miss});
- h+='<div class="kpis">'+kpi('fuel',anyF?sar(Tf):'—',T('تكلفة الوقود','Fuel cost'),'#f59e0b')+kpi('maint',woOk?sar(Tw):'—',T('تكلفة أوامر العمل','Work order cost'),'#2563eb')+kpi('money',sar(Tf+(woOk?Tw:0)),T('تكلفة التشغيل','Running cost'))+kpi('route',fk(Tk)+T(' كم',' km'),T('المسافة','Distance'))+'</div>';
+ var R0=us.map(function(u){var r=sm[u.devId]||{},km=(+r.distance||0)/1000,eh=hoursKnown(r)?(+r.engineHours||0)/3600000:null,f=+r.spentFuel>0?+r.spentFuel:null,fc=f!=null?f*S.fuelPrice:null,
+   w=wb[u.devId]||{c:0,n:0,miss:0,down:0},wk=woOk&&w.n>w.miss,hv=eqHeavy(u),tot=fc==null&&!wk?null:(fc||0)+(wk?w.c:0),part=fc!=null&&wk?'':fc!=null?'f':wk?'w':'',base=hv?eh:km;
+   return {u:u,km:km,eh:eh,f:f,fc:fc,w:w,wk:wk,hv:hv,tot:tot,part:part,per:tot!=null&&base>0&&tot>0?tot/base:null}}).sort(function(a,b){return (b.tot||0)-(a.tot||0)});
+ var Tf=0,Tw=0,Tk=0,anyF=false,anyW=false,miss=0;R0.forEach(function(x){if(x.fc!=null){Tf+=x.fc;anyF=true}if(x.wk){Tw+=x.w.c;anyW=true}Tk+=x.km;miss+=x.w.miss});
+ var PART={f:T('الوقود فقط','fuel only'),w:T('أوامر العمل فقط','work orders only')};
+ h+='<div class="kpis">'+kpi('fuel',anyF?sar(Tf):'—',T('تكلفة الوقود','Fuel cost'),'#f59e0b')+kpi('maint',anyW?sar(Tw):'—',T('تكلفة أوامر العمل','Work order cost'),'#2563eb')+kpi('money',anyF||anyW?sar(Tf+Tw):'—',T('تكلفة التشغيل','Running cost')+(anyF&&!anyW?' ('+PART.f+')':anyW&&!anyF?' ('+PART.w+')':''))+kpi('route',fk(Tk)+T(' كم',' km'),T('المسافة','Distance'))+'</div>';
  var notes=[];if(!anyF)notes.push(T('لا يرسل أي جهاز قراءة وقود، فتكلفة الوقود غير معروفة.','No device sends a fuel reading, so the fuel cost is not known.'));
  if(!woOk)notes.push(S.via==='session'?(MTL.err?T('تعذّر تحميل أوامر العمل: ','Work orders could not be loaded: ')+esc(MTL.err):T('جارٍ تحميل أوامر العمل…','Loading work orders…')):T('أوامر العمل تُقرأ من الخادم بعد تسجيل الدخول بحساب بصيرة.','Work orders are read from the server once you sign in with a Baseera account.'));
  if(miss)notes.push(num(miss)+T(' أوامر عمل بلا تكلفة مُدخلة، فلم تُحسب.',' work orders have no cost entered, so they are not counted.'));
+ if(!anyF&&!anyW)notes.push(T('لا توجد قراءة وقود ولا تكلفة مُدخلة على أوامر العمل، فتكلفة التشغيل غير معروفة.','There is no fuel reading and no cost entered on work orders, so the running cost is not known.'));
+ if(R0.some(function(x){return x.eh==null}))notes.push(T('ساعات التشغيل تظهر فقط إذا أرسل الجهاز قراءتها. ','Engine hours show only when the device sends them. ')+T(IGN_NOTE[0],IGN_NOTE[1]));
  h+=(notes.length?'<div class="note" style="margin:10px 0">'+notes.join(' ')+'</div>':'');
  h+='<div class="card"><h3>'+T('تكلفة التشغيل لكل مركبة','Running cost per vehicle')+'<button class="btn sm" type="button" id="tcCsv">'+ic('dl')+'CSV</button></h3><div class="tw"><table><thead><tr><th>'+T('المركبة','Vehicle')+'</th><th>'+T('المسافة (كم)','Distance (km)')+'</th><th>'+T('ساعات التشغيل','Engine h')+'</th><th>'+T('الوقود (لتر)','Fuel (L)')+'</th><th>'+T('تكلفة الوقود','Fuel cost')+'</th><th>'+T('أوامر العمل','Work orders')+'</th><th>'+T('تكلفتها','Their cost')+'</th><th>'+T('التوقف (س)','Downtime (h)')+'</th><th>'+T('الإجمالي','Total')+'</th><th>'+T('لكل كم أو ساعة','Per km or hour')+'</th></tr></thead><tbody>'+
-  (R0.length?R0.map(function(x){return '<tr><td><b>'+esc(x.u.name)+'</b></td><td>'+num(x.km,1)+'</td><td>'+num(x.eh,1)+'</td><td>'+(x.f!=null?num(x.f):'—')+'</td><td>'+(x.fc!=null?sar(x.fc):'—')+'</td><td>'+(woOk?num(x.w.n):'—')+'</td><td>'+(woOk?sar(x.w.c):'—')+'</td><td>'+(woOk&&x.w.down?num(x.w.down,1):'—')+'</td><td><b>'+sar(x.tot)+'</b></td><td>'+(x.per!=null?num(x.per,2)+' '+(x.hv?T('ر.س/ساعة','SAR/h'):T('ر.س/كم','SAR/km')):'—')+'</td></tr>'}).join(''):'<tr><td colspan="10" class="muted">'+T('لا توجد مركبات','No vehicles')+'</td></tr>')+'</tbody></table></div></div>';
+  (R0.length?R0.map(function(x){return '<tr><td><b>'+esc(x.u.name)+'</b></td><td>'+num(x.km,1)+'</td><td>'+(x.eh==null?'—':num(x.eh,1))+'</td><td>'+(x.f!=null?num(x.f):'—')+'</td><td>'+(x.fc!=null?sar(x.fc):'—')+'</td><td>'+(woOk?num(x.w.n):'—')+'</td><td>'+(x.wk?sar(x.w.c):'—')+'</td><td>'+(woOk&&x.w.down?num(x.w.down,1):'—')+'</td><td><b>'+(x.tot==null?'—':sar(x.tot))+'</b>'+(x.part?'<div class="small muted">'+PART[x.part]+'</div>':'')+'</td><td>'+(x.per!=null?num(x.per,2)+' '+(x.hv?T('ر.س/ساعة','SAR/h'):T('ر.س/كم','SAR/km')):'—')+'</td></tr>'}).join(''):'<tr><td colspan="10" class="muted">'+T('لا توجد مركبات','No vehicles')+'</td></tr>')+'</tbody></table></div></div>';
  $('#v-tco').innerHTML=h;tcBind();
  $('#tcCsv').onclick=function(){csv('running-cost',[T('المركبة','Vehicle'),T('المسافة (كم)','Distance (km)'),T('ساعات التشغيل','Engine h'),T('الوقود (لتر)','Fuel (L)'),T('تكلفة الوقود','Fuel cost'),T('أوامر العمل','Work orders'),T('تكلفتها','Their cost'),T('التوقف (س)','Downtime (h)'),T('الإجمالي','Total')],
-  R0.map(function(x){return [x.u.name,x.km.toFixed(1),x.eh.toFixed(1),x.f!=null?x.f.toFixed(1):'',x.fc!=null?x.fc.toFixed(2):'',woOk?x.w.n:'',woOk?x.w.c.toFixed(2):'',woOk?x.w.down.toFixed(1):'',x.tot.toFixed(2)]}))}}
+  R0.map(function(x){return [x.u.name,x.km.toFixed(1),x.eh==null?'':x.eh.toFixed(1),x.f!=null?x.f.toFixed(1):'',x.fc!=null?x.fc.toFixed(2):'',woOk?x.w.n:'',x.wk?x.w.c.toFixed(2):'',woOk?x.w.down.toFixed(1):'',x.tot==null?'':x.tot.toFixed(2)+(x.part?' ('+PART[x.part]+')':'')]}))}}
 function tcBind(){var p=$('#tcP');if(p)p.onchange=function(){TCL.days=+p.value||30;rTco()}}
 
 /* ---------- Smart insights & predictive maintenance ---------- */
