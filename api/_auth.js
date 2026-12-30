@@ -6,7 +6,7 @@ export class Bad extends Error { constructor(msg, code = 400) { super(msg); this
 export async function traccarGet(req, path) {
   const r = await fetch(base() + path, { headers: sessionHeaders(req), signal: AbortSignal.timeout(10000) });
   if ([400, 401, 404].includes(r.status)) throw new Bad('Unauthorized', 401);
-  if (!r.ok) throw new Error('Traccar ' + r.status);
+  if (!r.ok) throw new Error('Tracking server ' + r.status);
   return r.json();
 }
 // Seconds to wait for Traccar (TRACKING_TIMEOUT_SECONDS, 1 to 60, default 15).
