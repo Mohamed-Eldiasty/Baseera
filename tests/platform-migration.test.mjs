@@ -44,7 +44,7 @@ test('the SIM cards screen shows live SIM facts as recorded, sorts by renewal, a
   const sim = ctx.simRows();
   assert.equal(sim.every(r => r.op && r.ren), true, 'the simulation has sample operators and dates');
   const r0 = app.indexOf('function rSims('), r = app.slice(r0, app.indexOf('/* ---------- Overrides', r0));
-  assert.match(r, /S\.source==='live'\?T\('كما سُجّلت على كل جهاز في Traccar','As recorded on each device in Traccar'\):T\('بيانات محاكاة','Simulated data'\)/);
+  assert.match(r, /S\.source==='live'\?T\('كما سُجّلت على كل جهاز في خادم التتبع','As recorded on each device on the tracking server'\):T\('بيانات محاكاة','Simulated data'\)/);
   assert.match(r, /csv\('sims'/, 'the list exports');
   assert.match(app, /phone:v\.sim&&v\.sim\.phone\|\|'',sim:v\.sim\|\|null,/, 'a signed-in account reads the same SIM facts');
   assert.equal((app.match(/\['sims','تجديد شرائح SIM','SIM renewals'\]/g) || []).length, 1, 'the screen is in the menu once, named apart from the registry\'s SIM tab');
@@ -96,7 +96,7 @@ test('device health reads only what the device last sent, and the screen is reac
   assert.equal(ctx.devCat({ live: { category: 'default' } }), '—');
   assert.equal(ctx.devCat({ live: {} }), '—');
   const r0 = app.indexOf('function rDevices('), r = app.slice(r0, app.indexOf('/* ---------- Overrides', r0));
-  assert.match(r, /live\?T\('من آخر ما أرسله كل جهاز إلى Traccar','From what each device last sent to Traccar'\):T\('بيانات محاكاة','Simulated data'\)/);
+  assert.match(r, /live\?T\('من آخر ما أرسله كل جهاز إلى خادم التتبع','From what each device last sent to the tracking server'\):T\('بيانات محاكاة','Simulated data'\)/);
   assert.match(r, /csv\('devices'/);
   assert.equal((app.match(/\['devices','حالة الأجهزة','Device health'\]/g) || []).length, 2, 'the screen is in both navigation lists');
   assert.match(app, /<section class="view" id="v-devices"><\/section>/);
@@ -383,7 +383,7 @@ test('settings: company and server settings for a signed-in system administrator
   const ctx = { T: a => a }; vm.createContext(ctx); vm.runInContext(r.slice(r.indexOf('function setCheck('), r.indexOf('function stGet(')), ctx);
   assert.equal(ctx.setCheck({ vatNo: '', gpsHost: 'gps.sample.test', workHours: 10, lowVoltage: 11.5 }).length, 0);
   assert.equal(ctx.setCheck({ vatNo: '123', gpsHost: 'https://gps.sample.test/', workHours: 0, lowVoltage: 40 }).length, 4);
-  assert.match(r, /لا يغيّر أي جهاز ولا إعدادات Traccar/, 'saving changes no device and no Traccar setting');
+  assert.match(r, /لا يغيّر أي جهاز ولا إعدادات خادم التتبع/, 'saving changes no device and no Traccar setting');
   // Backup pages every list the server serves, loads and calibrations included (review finding 30)
   assert.match(r, /var SETBK=\['workOrders','tickets','invoices','installs','inspections','leads','loads','calibrations'\]/);
   assert.match(r, /stGet\('\?c='\+c\+\(before\?'&before='\+encodeURIComponent\(before\):''\)\)/);

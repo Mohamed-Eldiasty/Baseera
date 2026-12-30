@@ -83,7 +83,7 @@ async function suite(t, env) {
     assert.deepEqual([v.basis, v.basisHours], ['planned', 300]);
     assert.deepEqual([v.reliability.failures, v.reliability.availability, v.reliability.mtbfH, v.reliability.mttrH, v.reliability.cost], [1, 95, 285, 10, 1000]);
     assert.equal('upH' in v.reliability, false);
-    assert.deepEqual([v.utilization.engineHours, v.utilization.utilization, v.utilization.fuelPer100Km, v.utilization.fuelSource], [100, 33.3, 15, 'fuel level drop (Traccar)']);
+    assert.deepEqual([v.utilization.engineHours, v.utilization.utilization, v.utilization.fuelPer100Km, v.utilization.fuelSource], [100, 33.3, 15, 'fuel level drop']);
     assert.deepEqual([v.productivity.tonnage, v.productivity.targetTonnage, v.productivity.percent], [100, 1500, 6.7]);
     assert.deepEqual([v.engine.coolantTemp, v.engine.overheating, v.engine.faults.length], [88, true, 2]);
     assert.equal(r.partial, false);

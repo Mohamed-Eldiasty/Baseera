@@ -39,7 +39,7 @@ async function whoIs(B, req) {
 
 export default async function handler(req, res) {
   const B = base();
-  if (!B) return res.status(503).json({ error: 'TRACCAR_URL is not configured on Vercel' });
+  if (!B) return res.status(503).json({ error: 'The tracking server is not configured' });
 
   const p = String(req.query.p || '');
   // Plain segments only: no "..", "%2e", "?", "\\" or "//", so the path can never climb out of the allowed list
@@ -55,7 +55,7 @@ export default async function handler(req, res) {
   // If the store cannot be reached the read goes through: suspension is a business hold, and Traccar still limits what each user sees.
   if (['GET', 'HEAD'].includes(req.method) && p !== '/session' && p !== '/server' && storeReady()) {
     const me = await whoIs(B, req);
-    if (me === null) return res.status(502).json({ error: 'Traccar server unreachable' });
+    if (me === null) return res.status(502).json({ error: 'Tracking server unreachable' });
     if (!me) return res.status(401).json({ error: 'Unauthorized' });
     if (!me.administrator) {
       let co = null;
@@ -68,7 +68,7 @@ export default async function handler(req, res) {
   // Baseera runs the accounts and vehicles; customers can only change their own areas, alerts and maintenance plans.
   if (!['GET', 'HEAD'].includes(req.method) && p !== '/session') {
     const me = await whoIs(B, req);
-    if (me === null) return res.status(502).json({ error: 'Traccar server unreachable' });
+    if (me === null) return res.status(502).json({ error: 'Tracking server unreachable' });
     if (!me) return res.status(401).json({ error: 'Unauthorized' });
     if (!me.administrator) {
       let co = null; // company role, when companies are set up
@@ -102,7 +102,7 @@ export default async function handler(req, res) {
 
   let r;
   try { r = await fetch(url, { method: req.method, headers, body }); }
-  catch (e) { return res.status(502).json({ error: 'Traccar server unreachable' }); }
+  catch (e) { return res.status(502).json({ error: 'Tracking server unreachable' }); }
 
   if (p === '/session' && req.method === 'POST' && r.ok) {
     const raw = (r.headers.getSetCookie ? r.headers.getSetCookie() : [r.headers.get('set-cookie') || '']).join(';');
