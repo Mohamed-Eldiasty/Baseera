@@ -425,7 +425,7 @@ test('equipment: each machine with the readings its device sent, and a work orde
   assert.match(e, /return units\.filter\(function\(u\)\{return u\.live&&u\.devId!=null&&cuvHas\(u\.devId\)&&eqHeavy\(u\)\}\)/, 'follows the customer picker');
   assert.match(e, /\(d\.hours==null\?'—':num\(d\.hours\)\)/, 'a reading not sent stays empty');
   assert.match(e, /d\.power<lv\?'sv-crit'/);
-  assert.match(e, /EQ\.lv=v>=5&&v<=30\?v:11\.5/, 'the company\'s low voltage limit, as the settings form shows it');
+  assert.match(e, /EQ\.lvSet=v>=5&&v<=30;EQ\.lv=EQ\.lvSet\?v:11\.5/, 'the company\'s low voltage limit, as the settings form shows it');
   assert.match(e, /data-eqdtc="'\+u\.devId\+'"/, 'each machine with fault codes opens their meanings (item 7, tests/dtc.test.mjs)');
   assert.match(app, /mlWoForm\(\{deviceId:u\.devId,type:'CM',fault:i\.code,/, 'a work order from a fault code');
   assert.match(e, /var wo=S\.via==='session'|wo=S\.via==='session'/, 'work orders need an account signed in');
