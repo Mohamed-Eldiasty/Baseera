@@ -146,7 +146,7 @@ async function traccarGet(config, path) {
 
     if (!response.ok) {
       const error = new Error(
-        "Traccar HTTP " + response.status
+        "Tracking server HTTP " + response.status
       );
 
       error.status = response.status;
@@ -415,7 +415,7 @@ export default async function handler(req, res) {
         !Array.isArray(positions)
       ) {
         return res.status(502).json({
-          error: "Invalid Traccar response"
+          error: "Invalid tracking server response"
         });
       }
 
@@ -597,20 +597,20 @@ export default async function handler(req, res) {
       error.status === 403
     ) {
       return res.status(502).json({
-        error: "Traccar authentication failed"
+        error: "Tracking server authentication failed"
       });
     }
 
     // Timeout
     if (error.name === "AbortError") {
       return res.status(504).json({
-        error: "Traccar request timeout"
+        error: "Tracking server request timeout"
       });
     }
 
     // General error
     return res.status(502).json({
-      error: "Cannot reach Traccar"
+      error: "Cannot reach the tracking server"
     });
   }
 }

@@ -8,7 +8,7 @@ const COLLECTIONS = ['subscriptions', 'workOrders', 'inspections', 'installs', '
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
-  if (!base()) return res.status(503).json({ error: 'TRACCAR_URL is not configured' });
+  if (!base()) return res.status(503).json({ error: 'The tracking server is not configured' });
   if (!storeReady()) return res.status(503).json({ error: 'store-not-configured' });
   try {
     if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });

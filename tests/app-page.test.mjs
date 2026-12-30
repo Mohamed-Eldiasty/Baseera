@@ -494,7 +494,7 @@ test('a sign-out the server never got says so and keeps the page as it is (revie
   t.ctx.units = [{ id: 'L1' }]; t.ctx.S.via = 'session';
   await assert.rejects(t.ctx.signOut(), /still signed in/);
   assert.equal(t.ctx.S.via, 'session'); assert.equal(t.calls.reloads, 0); assert.equal(t.store.get('dtp-owner'), 'u2');
-  t.queue(t.reply(502, { error: 'Traccar server unreachable' }));
+  t.queue(t.reply(502, { error: 'Tracking server unreachable' }));
   await assert.rejects(t.ctx.signOut(), /still signed in/);
   t.queue(t.reply(204, null));
   await t.ctx.signOut();

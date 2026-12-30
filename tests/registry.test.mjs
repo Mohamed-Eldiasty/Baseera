@@ -19,7 +19,7 @@ test('registry rules: IMEI and ICCID checks, lifecycle steps', () => {
   assert.deepEqual(transition(d, 'assigned', { tenantId: 4 }).patch, { status: 'assigned', tenantId: 4, assetId: null });
   const on = { status: 'active', tenantId: 4, assetId: 9, traccarId: 1 };
   assert.deepEqual(transition(on, 'in_stock'), { patch: { status: 'in_stock', tenantId: null, assetId: null }, action: 'remove' });
-  assert.throws(() => transition({ status: 'installed', tenantId: 4, assetId: 9 }, 'active'), /Traccar/);
+  assert.throws(() => transition({ status: 'installed', tenantId: 4, assetId: 9 }, 'active'), /خادم التتبع/);
   assert.throws(() => transition({ status: 'assigned', tenantId: 4 }, 'installed', { asset: { id: 1, tenantId: 5, status: 'active' } }), /شركة/);
 });
 
@@ -125,7 +125,7 @@ test('registry: PostgreSQL', { skip: !process.env.TEST_DATABASE_URL && 'TEST_DAT
 test('the move dialog asks before a device leaves its company', async () => {
   const { readFile } = await import('node:fs/promises');
   const ui = await readFile(new URL('../assets/platform-company.js', import.meta.url), 'utf8');
-  assert.match(ui, /id="mv-w"[^>]*hidden><input type="checkbox" name="ack">[^<]*يُؤرشف سجله في Traccar/);
+  assert.match(ui, /id="mv-w"[^>]*hidden><input type="checkbox" name="ack">[^<]*يُؤرشف سجله في خادم التتبع/);
   assert.match(ui, /if \(leaving\(\) && !f\.get\('ack'\)\) \{[^}]*return true; \}/, 'nothing is sent without the tick');
   assert.match(ui, /to === 'in_stock' \|\| to === 'retired' \|\| \(to === 'assigned' && t !== d\.tenantId\)/);
 });
