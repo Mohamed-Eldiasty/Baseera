@@ -73,7 +73,7 @@ test('/api/fleet reports check their input and return the route with io9', async
 });
 
 test('/api/fleet says when Traccar refuses the sign-in or answers with an error', async () => {
-  status = 401; assert.deepEqual((await call({ TRACCAR_TOKEN: 'tok' })).body, { error: 'Traccar authentication failed' });
+  status = 401; assert.deepEqual((await call({ TRACCAR_TOKEN: 'tok' })).body, { error: 'Tracking server authentication failed' });
   status = 500; assert.equal((await call({ TRACCAR_TOKEN: 'tok' })).code, 502);
   status = 200;
 });

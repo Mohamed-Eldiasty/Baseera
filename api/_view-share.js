@@ -58,14 +58,14 @@ async function view(req, res, b) {
 // The Traccar account that reads a shared vehicle's place, server-side only: a read-only Traccar user linked to the company
 // vehicles that may be shared (TRACCAR_SHARE_USER / TRACCAR_SHARE_PASS). Without both, links are off (finding 97).
 const NOT_SET = 'روابط التتبع غير مفعّلة: حساب القراءة غير مُعدّ على الخادم';
-const NOT_LINKED = 'حساب القراءة على الخادم غير مربوط بهذه المركبة في Traccar';
+const NOT_LINKED = 'حساب القراءة على الخادم غير مربوط بهذه المركبة في خادم التتبع';
 export const shareAuth = () => readerAuth('TRACCAR_SHARE_USER', 'TRACCAR_SHARE_PASS');
 async function shareGet(path) {
   const a = shareAuth(); if (!a) throw new Bad(NOT_SET, 503);
   const r = await fetch(base() + path, { headers: { Authorization: a, Accept: 'application/json' } });
-  if (r.status === 401) throw new Bad('حساب القراءة على الخادم مرفوض من Traccar (راجع اسمه وكلمة السر)', 503);
+  if (r.status === 401) throw new Bad('حساب القراءة على الخادم مرفوض من خادم التتبع (راجع اسمه وكلمة السر)', 503);
   if (r.status === 403) throw new Bad(NOT_LINKED, 503);
-  if (!r.ok) throw new Error('Traccar ' + path + ' -> ' + r.status);
+  if (!r.ok) throw new Error('Tracking server ' + path + ' -> ' + r.status);
   return r.json();
 }
 
@@ -83,7 +83,7 @@ const adminOnly = ({ me, role, own }) => {
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
-  if (!base()) return res.status(503).json({ error: 'TRACCAR_URL is not configured' });
+  if (!base()) return res.status(503).json({ error: 'The tracking server is not configured' });
   if (!storeReady()) return res.status(503).json({ error: 'store-not-configured' });
   try {
     const b = req.method === 'POST' ? await readBody(req) : {};
