@@ -442,11 +442,16 @@ test('equipment: each machine with the readings its device sent, and a work orde
 
 test('route history: a period of up to seven days, says when the route was thinned, and old links name the vehicle', () => {
   assert.match(app, /<input type="date" id="rpD2">/);
-  const r = app.slice(app.indexOf('function rpLoad(){'), app.indexOf('function rpBuild(){'));
-  assert.match(r, /if\(nd>7\)\{msg\.textContent=T\('الحد الأقصى 7 أيام','Seven days at most'\);return\}/);
-  assert.match(r, /if\(dayStart\(ds2\)<dayStart\(ds\)\)/);
-  assert.match(r, /to=Math\.min\(dayStart\(ds2\)\+864e5,Date\.now\(\)\)/);
-  assert.match(r, /T\(' \(المسار فيه ',' \(the route has '\)/);
+  // The period and the vehicles to compare come from PR #72's replay; the seven-day limit and the thinning note stay.
+  const r = app.slice(app.indexOf('var _rpLoad1=rpLoad;'), app.indexOf('var _rpBuild1=rpBuild;'));
+  assert.match(app, /RP_MAXD=7;/);
+  assert.match(r, /if\(\(b-a\)\/86400000\+1>RP_MAXD\)\{msg\.textContent=T\('الحد الأقصى للإعادة 7 أيام','Replay is limited to 7 days'\);return\}/);
+  assert.match(r, /if\(b<a\)/);
+  assert.match(r, /to=Math\.min\(b\+86400000,Date\.now\(\)\)/);
+  assert.match(r, /rpThinMsg\(all\[0\]&&all\[0\]\.thin\)/, 'a period says when the first vehicle\'s route was thinned');
+  assert.match(app, /function rpThinMsg\(th\)\{return th\?T\(' \(المسار فيه ',' \(the route has '\)/);
+  assert.match(app, /rpCutMsg\(pts\.cut\)\+rpThinMsg\(pts\.thin\)/, 'one day says it too');
+  assert.match(app, /P\.thin=j\.thinned\?\{total:j\.total,count:j\.count\}:null;if\(j\.thinned===undefined&&a\.length>=RP_KEYMAX\)/, 'a route the server thinned is not called cut short');
   assert.match(app, /if\(j\.thinned\)a\.thin=\{total:j\.total,count:j\.count\}/, 'the signed-in route says when it was thinned');
   assert.match(app, /sessionStorage\.getItem\('bsr_replay'\)/);
   assert.match(legacy, /if \(k === 'history' && MOVED\.includes\(k\)\) \{ const d = new URLSearchParams\(qs \|\| ''\)\.get\('d'\); if \(d && \/\^\\d\{1,10\}\$\/\.test\(d\)\) try \{ sessionStorage\.setItem\('bsr_replay', d\); \} catch \{\} \}/);
