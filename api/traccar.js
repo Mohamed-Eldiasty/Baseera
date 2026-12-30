@@ -5,6 +5,7 @@ import { base, sessionHeaders } from './_lib.js';
 import { storeReady, transaction } from './_store.js';
 import { roleOf, canChangeTraccar, blockedBy } from './_roles.js';
 import { SEES } from './_view-drivers.js';
+import { DRIVER_ATTRIBUTES } from './_tracking.js';
 
 const ALLOWED = ['/session', '/server', '/devices', '/positions', '/reports', '/events', '/geofences',
   '/notifications', '/maintenance', '/users', '/permissions', '/groups', '/drivers', '/commands',
@@ -43,7 +44,8 @@ async function whoIs(B, req) {
 // driver is set up in Traccar itself, the driver's name. Only the roles that see drivers on the drivers screen (SEES in
 // api/_view-drivers.js, the one list for both) get them from here; for any other role they are taken out of the answer.
 const DRIVER_PATHS = ['/reports', '/positions', '/events'];
-const DRIVER_KEYS = ['driverUniqueId', 'driverName'];
+// finding 120: also the raw elements a card number arrives in (the one list, api/_tracking.js)
+const DRIVER_KEYS = DRIVER_ATTRIBUTES;
 const carriesDrivers = p => DRIVER_PATHS.some(a => p === a || p.startsWith(a + '/'));
 function dropDrivers(v) {
   if (Array.isArray(v)) return v.map(dropDrivers);
@@ -58,7 +60,7 @@ const LINK_FIELDS = ['userId', 'deviceId', 'groupId', 'geofenceId', 'notificatio
 
 export default async function handler(req, res) {
   const B = base();
-  if (!B) return res.status(503).json({ error: 'TRACCAR_URL is not configured on Vercel' });
+  if (!B) return res.status(503).json({ error: 'The tracking server is not configured' });
 
   const p = String(req.query.p || '');
   // Plain segments only: no "..", "%2e", "?", "\\" or "//", so the path can never climb out of the allowed list
@@ -75,7 +77,7 @@ export default async function handler(req, res) {
   let hideDrivers = false;
   if (['GET', 'HEAD'].includes(req.method) && p !== '/session' && p !== '/server' && (storeReady() || carriesDrivers(p) || p.startsWith('/drivers'))) {
     const me = await whoIs(B, req);
-    if (me === null) return res.status(502).json({ error: 'Traccar server unreachable' });
+    if (me === null) return res.status(502).json({ error: 'Tracking server unreachable' });
     if (!me) return res.status(401).json({ error: 'Unauthorized' });
     if (!me.administrator) {
       let co = null, known = !storeReady();
@@ -94,7 +96,7 @@ export default async function handler(req, res) {
   // Baseera runs the accounts and vehicles; customers can only change their own areas, alerts and maintenance plans.
   if (!['GET', 'HEAD'].includes(req.method) && p !== '/session') {
     const me = await whoIs(B, req);
-    if (me === null) return res.status(502).json({ error: 'Traccar server unreachable' });
+    if (me === null) return res.status(502).json({ error: 'Tracking server unreachable' });
     if (!me) return res.status(401).json({ error: 'Unauthorized' });
     if (!me.administrator) {
       let co = null; // company role, when companies are set up
@@ -160,7 +162,7 @@ export default async function handler(req, res) {
 
   let r;
   try { r = await fetch(url, { method: req.method, headers, body }); }
-  catch (e) { return res.status(502).json({ error: 'Traccar server unreachable' }); }
+  catch (e) { return res.status(502).json({ error: 'Tracking server unreachable' }); }
 
   if (p === '/session' && req.method === 'POST' && r.ok) {
     const raw = (r.headers.getSetCookie ? r.headers.getSetCookie() : [r.headers.get('set-cookie') || '']).join(';');
@@ -182,7 +184,7 @@ export default async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-store');
     if (!/json/i.test(r.headers.get('content-type') || '')) return res.status(403).json({ error: 'غير مصرّح' });
     const text = await r.text();
-    let data; try { data = JSON.parse(text); } catch { return res.status(502).json({ error: 'Invalid Traccar response' }); }
+    let data; try { data = JSON.parse(text); } catch { return res.status(502).json({ error: 'Invalid tracking server response' }); }
     return res.status(r.status).json(dropDrivers(data));
   }
   res.status(r.status);

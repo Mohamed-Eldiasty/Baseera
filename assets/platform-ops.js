@@ -14,7 +14,7 @@
     [/^utilization only for periods up to (\d+)/, 'نسبة الاستغلال تُحسب لفترات حتى $1 يومًا فقط'],
     [/^vehicle register not set up/, 'سجل المركبات غير مُعدّ على قاعدة البيانات: لا أهداف حمولة']];
   const noteAr = s => { for (const [re, t] of NOTE_AR) if (re.test(s)) return s.replace(re, t).replace(/\s*\(.*$/, ''); return s; };
-  const REASON_AR = { 'no tonnage target for this vehicle': 'لا يوجد هدف حمولة لهذه المركبة', 'engine hours not reported': 'الجهاز لا يرسل ساعات المحرك', 'no report': 'لا يوجد تقرير من Traccar',
+  const REASON_AR = { 'no tonnage target for this vehicle': 'لا يوجد هدف حمولة لهذه المركبة', 'engine hours not reported': 'الجهاز لا يرسل ساعات المحرك', 'no report': 'لا يوجد تقرير من خادم التتبع',
     'no load records in the period': 'لا توجد حمولات مسجلة في الفترة' };
   const reasonAr = r => REASON_AR[r] || (/^tonnage missing on (\d+)/.test(r || '') ? r.replace(/^tonnage missing on (\d+).*/, '$1 حمولة بدون وزن') : /^downtime hours missing on (\d+)/.test(r || '') ? r.replace(/^downtime hours missing on (\d+).*/, '$1 أمر عمل بدون ساعات توقف') : r || '');
   const MISSING = (title) => `<span class="tag warn"${title ? ` title="${esc(title)}"` : ''}>ناقص بيانات</span>`;
@@ -115,7 +115,7 @@
       box.innerHTML = relHtml(r);
     } catch (e) { fail(box, e); }
   };
-  const notesHtml = r => (r.partial ? '<div class="card warn-note">تعذّرت قراءة بعض بيانات Traccar الآن، فبعض الأرقام ناقصة.</div>' : '')
+  const notesHtml = r => (r.partial ? '<div class="card warn-note">تعذّرت قراءة بعض بيانات خادم التتبع الآن، فبعض الأرقام ناقصة.</div>' : '')
     + (r.notes?.length ? `<div class="card warn-note">${r.notes.map(n => esc(noteAr(n))).join('<br>')}</div>` : '');
   function relHtml(r) {
     const f = r.fleet, rows = r.vehicles.slice().sort((a, b) => (a.reliability.availability ?? -1) - (b.reliability.availability ?? -1));
@@ -151,14 +151,14 @@
       const f = r.fleet;
       out.innerHTML = `${notesHtml(r)}<div class="kpis small">${kpi(pct(f.productivity), 'الإنتاجية' + (f.vehiclesWithTarget < f.vehicles ? ` · من ${f.vehiclesWithTarget} من ${f.vehicles} مركبة` : ''), 'الحمولة الفعلية ÷ الحمولة المستهدفة، من المركبات التي لها هدف وحمولات مسجلة فقط')}${kpi(B.n(f.tonnage, 1), 'الحمولة (طن)')}
         ${kpi(pct(f.utilization), 'نسبة الاستغلال')}${kpi(pct(f.availability), 'الإتاحة')}${kpi(f.overheating, 'حرارة محرك مرتفعة')}${kpi(f.withFaults, 'مركبات بها أكواد أعطال')}</div>
-        <div class="card"><p class="muted">الإنتاجية = الحمولة الفعلية ÷ الحمولة المستهدفة × 100، والهدف = هدف المركبة اليومي × أيام الفترة (${f.vehiclesWithTarget} من ${f.vehicles} مركبة لها هدف). الحمولة من سجلات الحمولات (ميزان أو إدخال يدوي)، وليست من GPS. نسبة الاستغلال = ساعات المحرك من Traccar ÷ ساعات الفترة (${f.vehiclesWithEngineHours} مركبة ترسل ساعات المحرك).</p>
+        <div class="card"><p class="muted">الإنتاجية = الحمولة الفعلية ÷ الحمولة المستهدفة × 100، والهدف = هدف المركبة اليومي × أيام الفترة (${f.vehiclesWithTarget} من ${f.vehicles} مركبة لها هدف). الحمولة من سجلات الحمولات (ميزان أو إدخال يدوي)، وليست من GPS. نسبة الاستغلال = ساعات المحرك من خادم التتبع ÷ ساعات الفترة (${f.vehiclesWithEngineHours} مركبة ترسل ساعات المحرك).</p>
         <div class="scroll"><table id="an-table"><tr><th>المركبة</th><th>الحمولة (طن)</th><th>الرحلات</th><th>الهدف (طن)</th><th>الإنتاجية</th><th>ساعات المحرك</th><th>المسافة (كم)</th><th>الاستغلال</th><th>الوقود (لتر)</th><th>المحرك</th></tr>
         ${r.vehicles.map(v => { const pr = v.productivity, u = v.utilization, e = v.engine;
           return `<tr><td>${esc(v.name)}</td><td>${pr.tonnage === null ? '—' : B.n(pr.tonnage, 1)}</td><td>${pr.trips}</td><td>${pr.targetTonnage === null ? '—' : B.n(pr.targetTonnage, 1)}</td>
           <td>${pr.percent === null ? (pr.reason === 'no load records in the period' || /^tonnage missing/.test(pr.reason || '') ? MISSING(reasonAr(pr.reason)) : `<span class="muted" title="${esc(reasonAr(pr.reason))}">—</span>`) : tagPct(pr.percent, 90, 70)}</td>
           <td>${u.engineHours === null ? `<span class="muted" title="${esc(reasonAr(u.reason))}">—</span>` : B.n(u.engineHours, 1)}</td><td>${B.n(u.distanceKm)}</td><td>${pct(u.utilization)}</td>
           <td>${u.fuelL === null ? '—' : B.n(u.fuelL)}</td><td>${e.overheating ? '<span class="tag bad">حرارة مرتفعة</span>' : ''}${e.faults.length ? `<span class="tag warn">${e.faults.length} كود عطل</span>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="10" class="empty">لا توجد مركبات</td></tr>'}</table></div>
-        <p class="muted">الوقود من انخفاض مستوى الخزان في Traccar، فالتعبئة أثناء الفترة تجعله غير دقيق.</p></div>`;
+        <p class="muted">الوقود من انخفاض مستوى الخزان في خادم التتبع، فالتعبئة أثناء الفترة تجعله غير دقيق.</p></div>`;
     }
     $('#an-x').disabled = false;
     $('#an-x').onclick = () => B.exportSheet(r.vehicles.map(v => ({ 'المركبة': v.name, 'الحمولة (طن)': v.productivity.tonnage, 'الرحلات': v.productivity.trips, 'الهدف (طن)': v.productivity.targetTonnage,
@@ -219,7 +219,7 @@
     const sub = s => s ? `<span class="tag ${SUB_AR[s.status]?.[1] || ''}">${SUB_AR[s.status]?.[0] || esc(s.status)}</span> ${CYCLE_AR[s.cycle] || ''}` : '<span class="tag bad">بدون اشتراك</span>';
     el.innerHTML = `${B.demo ? DEMO_NOTE : ''}${t ? `<div class="kpis small">${kpi(t.companies, 'شركات')}${kpi(t.trials, 'تجريبي')}${kpi(B.n(t.mrr), 'الإيراد الشهري المتكرر (ر.س)')}${kpi(B.n(t.arr), 'السنوي (ر.س)')}
       ${kpi(t.billableVehicles, 'مركبات تُحتسب')}${kpi(B.n(t.unpaidTotal), 'غير مسدد (ر.س)')}${kpi(t.onboardingIncomplete, 'تجهيز غير مكتمل')}${kpi(t.slaBreachedOpen, 'تذاكر متجاوزة للمدة')}</div>` : ''}
-      ${r.traccarChecked ? '' : '<div class="card warn-note">تعذّرت قراءة Traccar، فخطوة "جهاز يرسل" غير معروفة الآن.</div>'}
+      ${r.traccarChecked ? '' : '<div class="card warn-note">تعذّرت قراءة خادم التتبع، فخطوة "جهاز يرسل" غير معروفة الآن.</div>'}
       <div class="card"><h3>${admin ? 'الشركات والاشتراكات' : 'اشتراك شركتك'}</h3><div class="scroll"><table><tr><th>الشركة</th><th>الاشتراك</th><th>سعر المركبة</th><th>المركبات</th><th>الإيراد الشهري</th><th>التجهيز</th><th>غير مسدد</th><th>الرد في الوقت</th><th>الحل في الوقت</th></tr>
       ${r.companies.map(c => `<tr${admin ? ` class="click" data-id="${c.id}"` : ''}><td>${esc(c.name)}${c.status === 'suspended' ? ' <span class="tag bad">موقوفة</span>' : ''}</td><td>${sub(c.subscription)}${c.trialEnded ? ' <span class="tag bad">انتهت التجربة</span>' : ''}</td>
         <td>${c.subscription?.unitPrice == null ? '—' : B.n(c.subscription.unitPrice, 2)}</td><td>${c.billableVehicles}${c.vehicleLimit != null ? ' / ' + c.vehicleLimit : ''}${c.overLimit ? ' <span class="tag bad">فوق الحد</span>' : ''}</td>
@@ -262,14 +262,14 @@
   }
 
   /* ---------- Regulatory readiness ---------- */
-  const CHECK_AR = { crNo: 'السجل التجاري', vatNo: 'الرقم الضريبي', plate: 'اللوحة', sequenceNo: 'الرقم التسلسلي', vin: 'رقم الهيكل', device: 'جهاز تتبع واحد مركّب', linked: 'مربوط بـ Traccar', reporting: 'أرسل خلال 24 ساعة' };
+  const CHECK_AR = { crNo: 'السجل التجاري', vatNo: 'الرقم الضريبي', plate: 'اللوحة', sequenceNo: 'الرقم التسلسلي', vin: 'رقم الهيكل', device: 'جهاز تتبع واحد مركّب', linked: 'مربوط بخادم التتبع', reporting: 'أرسل خلال 24 ساعة' };
   const VERDICT = { ok: ['سليم', 'ok'], missing: ['ناقص', 'warn'], invalid: ['غير صحيح', 'bad'], unknown: ['غير معروف', ''] };
   const verdict = v => `<span class="tag ${VERDICT[v]?.[1] || ''}">${VERDICT[v]?.[0] || esc(v)}</span>`;
   V.readiness = async function (el) {
     let r; try { r = await B.srv('readiness'); } catch (e) { return fail(el, e); }
     el.innerHTML = `${B.demo ? DEMO_NOTE : ''}<div class="card warn-note" role="note">لا يوجد ربط مع أي جهة تنظيمية حتى الآن. هذه الصفحة تفحص بياناتنا نحن فقط (السجل واللوحة ورقم الهيكل والجهاز)، وليست اعتمادًا من أي جهة. الربط يُبنى فقط من المواصفة الرسمية وبعد الموافقة.</div>
       <div class="kpis small">${kpi(r.totals.ready + ' / ' + r.totals.vehicles, 'مركبات بياناتها مكتملة')}${kpi(r.companies.filter(c => c.companyReady).length + ' / ' + r.companies.length, 'شركات بياناتها مكتملة')}</div>
-      ${r.traccarChecked ? '' : '<div class="card warn-note">تعذّرت قراءة Traccar، فخانة "أرسل خلال 24 ساعة" غير معروفة.</div>'}
+      ${r.traccarChecked ? '' : '<div class="card warn-note">تعذّرت قراءة خادم التتبع، فخانة "أرسل خلال 24 ساعة" غير معروفة.</div>'}
       ${r.companies.map(c => `<div class="card"><h3>${esc(c.name)} <small class="muted">${c.ready} من ${c.total} مركبة</small></h3>
         <p>${Object.entries(c.checks).map(([k, v]) => `${CHECK_AR[k]}: ${verdict(v)}`).join(' &nbsp; ')}</p>
         <div class="scroll"><table><tr><th>المركبة</th>${['plate', 'sequenceNo', 'vin', 'device', 'linked', 'reporting'].map(k => `<th>${CHECK_AR[k]}</th>`).join('')}</tr>
@@ -290,7 +290,7 @@
     el.innerHTML = `${B.demo ? DEMO_NOTE : ''}<div class="card toolbar"><label>النوع <select id="au-c"><option value="">الكل</option>${Object.entries(COL_AR).map(([k, t]) => `<option value="${k}" ${k === col ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <span class="muted">آخر ${r.entries.length} تغيير</span></div><div class="card"><div class="scroll"><table><tr><th>الوقت</th><th>المستخدم</th><th>العملية</th><th>النوع</th><th>السجل</th><th>الحقول المتغيرة</th></tr>
       ${r.entries.map(x => `<tr class="click" data-s="${x.seq}"><td>${B.fmtDate(x.at)}</td><td>${x.actor ?? '—'}</td><td>${ACT_AR[x.action] || esc(x.action)}</td><td>${COL_AR[x.collection] || esc(x.collection)}</td><td class="mono">${esc(x.recordId ?? '')}</td><td>${changed(x)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">لا توجد تغييرات</td></tr>'}</table></div>
-      <p class="muted">المستخدم هو رقم حساب Traccar. اضغط على سطر لعرض القيم قبل التغيير وبعده.</p></div>`;
+      <p class="muted">المستخدم هو رقم الحساب في خادم التتبع. اضغط على سطر لعرض القيم قبل التغيير وبعده.</p></div>`;
     $('#au-c').onchange = e => { location.hash = 'audit' + (e.target.value ? '?collection=' + e.target.value : ''); };
     el.querySelector('.card:last-child table').addEventListener('click', e => { const tr = e.target.closest('tr[data-s]'); if (!tr) return; const x = r.entries.find(y => y.seq === +tr.dataset.s);
       B.modal(`${COL_AR[x.collection] || x.collection} ${x.recordId ?? ''}`, `<div class="grid2"><div><h4>قبل</h4><pre class="mono" dir="ltr">${esc(JSON.stringify(x.before, null, 1) ?? '—')}</pre></div><div><h4>بعد</h4><pre class="mono" dir="ltr">${esc(JSON.stringify(x.after, null, 1) ?? '—')}</pre></div></div>`, () => {}, 'إغلاق'); });

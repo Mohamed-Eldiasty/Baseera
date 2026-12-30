@@ -28,7 +28,7 @@ const KNOTS = 1.852, r1 = v => Math.round(v * 10) / 10;
 const ipOf = req => createHash('sha256').update('baseera|' + String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || 'local').split(',')[0].trim().slice(0, 60)).digest('hex').slice(0, 32);
 
 export const apiAuth = () => readerAuth('TRACCAR_API_USER', 'TRACCAR_API_PASS');
-const NOT_SET = 'The customer API is not enabled: the read-only Traccar user is not set on the server';
+const NOT_SET = 'The customer API is not enabled: the read-only the tracking server user is not set on the server';
 // Finding 115 (#64): what went wrong on the server side is logged for the platform team; the customer's system gets a plain
 // message that says whom to ask, with no account names or server details, and a tracking server that is down is not called a
 // database error.
@@ -56,7 +56,7 @@ const deviceIdOf = v => { const x = Number(v); if (!Number.isSafeInteger(x) || x
 /* ------------------------------ the customer API ------------------------------ */
 export async function v1(req, res) {
   res.setHeader('Cache-Control', 'no-store');
-  if (!base()) return res.status(503).json({ error: 'TRACCAR_URL is not configured' });
+  if (!base()) return res.status(503).json({ error: 'The tracking server is not configured' });
   if (!storeReady()) return res.status(503).json({ error: 'store-not-configured' });
   try {
     if (req.method !== 'GET') throw new Bad('Method not allowed', 405);
@@ -108,7 +108,7 @@ export async function v1(req, res) {
       // Finding 98: an empty list must mean no trips, never "the reading user can't see this vehicle"
       const seen = await apiGet('/devices?id=' + id);
       if (!Array.isArray(seen) || !seen.some(d => d.id === id)) return res.status(409).json({ error: 'vehicle_not_readable',
-        message: 'The server\'s read-only Traccar user is not linked to this vehicle, so its trips cannot be read' });
+        message: 'The server\'s read-only the tracking server user is not linked to this vehicle, so its trips cannot be read' });
       const list = await apiGet(`/reports/trips?deviceId=${id}&from=${encodeURIComponent(w.from)}&to=${encodeURIComponent(w.to)}`);
       return res.status(200).json({ deviceId: id, ...w, trips: (Array.isArray(list) ? list : []).filter(x => x.deviceId === id).map(x => ({
         start: x.startTime ?? null, end: x.endTime ?? null, distanceKm: Number.isFinite(x.distance) ? r1(x.distance / 1000) : null,
@@ -138,7 +138,7 @@ const companyKeys = (t, own) => t.all('config', { tenant: own, owners: [] }).the
 
 export async function keys(req, res) {
   res.setHeader('Cache-Control', 'no-store');
-  if (!base()) return res.status(503).json({ error: 'TRACCAR_URL is not configured' });
+  if (!base()) return res.status(503).json({ error: 'The tracking server is not configured' });
   if (!storeReady()) return res.status(503).json({ error: 'store-not-configured' });
   try {
     const b = req.method === 'POST' ? await readBody(req) : {};

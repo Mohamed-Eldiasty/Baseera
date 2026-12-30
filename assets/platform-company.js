@@ -112,8 +112,8 @@
       ${r.tenants.map(t => `<tr><td><b>${esc(t.name)}</b></td><td class="mono">${esc(t.crNo || '—')}</td><td class="mono">${esc(t.vatNo || '—')}</td>
         <td><span class="tag ${t.status === 'active' ? 'ok' : 'bad'}">${t.status === 'active' ? 'نشطة' : 'موقوفة'}</span></td><td>${t.members.length}</td>
         <td><button type="button" class="btn sm ghost" data-edit="${t.id}">تعديل</button></td></tr>`).join('') || '<tr><td colspan="6" class="empty">لا توجد شركات بعد</td></tr>'}</table></div></div>
-      <div class="card"><h3>الحسابات والأدوار</h3><p class="muted">الحسابات نفسها تُنشأ في Traccar. هنا تربط كل حساب بشركة واحدة ودور واحد.</p><div class="scroll"><table><tr><th>الحساب</th><th>البريد</th><th>الشركة</th><th>الدور</th><th></th></tr>
-      ${r.users.map(u => { const m = byUser.get(u.id); return `<tr><td>${esc(u.name)} ${u.readonly ? '<span class="tag">مشاهدة فقط في Traccar</span>' : ''} ${u.disabled ? '<span class="tag bad">معطل</span>' : ''}</td>
+      <div class="card"><h3>الحسابات والأدوار</h3><p class="muted">الحسابات نفسها تُنشأ في خادم التتبع. هنا تربط كل حساب بشركة واحدة ودور واحد.</p><div class="scroll"><table><tr><th>الحساب</th><th>البريد</th><th>الشركة</th><th>الدور</th><th></th></tr>
+      ${r.users.map(u => { const m = byUser.get(u.id); return `<tr><td>${esc(u.name)} ${u.readonly ? '<span class="tag">مشاهدة فقط في خادم التتبع</span>' : ''} ${u.disabled ? '<span class="tag bad">معطل</span>' : ''}</td>
         <td class="mono">${esc(u.email)}</td><td>${esc(m?.t.name || '—')}</td><td>${esc(m ? ROLE_AR[m.role] : '—')}</td><td><button type="button" class="btn sm ghost" data-member="${u.id}">تعيين</button></td></tr>`; }).join('')
         || '<tr><td colspan="5" class="empty">لا توجد حسابات عملاء</td></tr>'}</table></div></div></div>`;
     const company = t => B.modal(t ? 'تعديل الشركة' : 'شركة جديدة', `<label>اسم الشركة<input name="name" required maxlength="160" value="${esc(t?.name || '')}"></label>
@@ -127,7 +127,7 @@
       if (mem) { const u = r.users.find(u => u.id === +mem), m = byUser.get(u.id);
         B.modal('تعيين ' + u.name, `<label>الشركة<select name="tenantId">${opts(r.tenants.map(t => [t.id, t.name]), m?.t.id, 'بدون شركة')}</select></label>
           <label>الدور<select name="role">${opts(ROLES.map(k => [k, ROLE_AR[k]]), m?.role || 'viewer')}</select></label>
-          <p class="muted">حساب "مشاهدة فقط" في Traccar يبقى مشاهدًا مهما كان الدور هنا.</p>`,
+          <p class="muted">حساب "مشاهدة فقط" في خادم التتبع يبقى مشاهدًا مهما كان الدور هنا.</p>`,
           async f => { const tenantId = f.get('tenantId') ? +f.get('tenantId') : null;
             await B.srv('tenants', { body: { op: 'member', userId: u.id, tenantId, role: tenantId ? f.get('role') : undefined } }); B.toast('تم الحفظ'); V.companies(el); }); }
     });
@@ -177,9 +177,9 @@
       return;
     }
     body.innerHTML = `<div class="card">${admin ? `<div class="toolbar"><label>استيراد أجهزة (Excel أو CSV)<input type="file" id="reg-file" accept=".xlsx,.xls,.csv"></label>
-        <button type="button" class="btn ghost" id="reg-link">ربط بأجهزة Traccar حسب IMEI</button><button type="button" class="btn ghost" id="reg-x">تصدير Excel</button></div>
+        <button type="button" class="btn ghost" id="reg-link">ربط بأجهزة خادم التتبع حسب IMEI</button><button type="button" class="btn ghost" id="reg-x">تصدير Excel</button></div>
         <p class="muted">أعمدة الملف: IMEI (إجباري)، Model، Serial، ICCID، MSISDN، Operator، APN، Holder. الأجهزة الجديدة تدخل "في المخزون".</p>` : ''}
-      <div class="scroll"><table><tr><th>IMEI</th><th>الموديل</th><th>الحالة</th>${admin ? '<th>الشركة</th><th>الشريحة</th>' : ''}<th>المركبة</th><th>Traccar</th><th>الضمان حتى</th>${admin ? '<th></th>' : ''}</tr>
+      <div class="scroll"><table><tr><th>IMEI</th><th>الموديل</th><th>الحالة</th>${admin ? '<th>الشركة</th><th>الشريحة</th>' : ''}<th>المركبة</th><th>رقم خادم التتبع</th><th>الضمان حتى</th>${admin ? '<th></th>' : ''}</tr>
       ${r.devices.map(d => `<tr><td class="mono">${esc(d.imei)}</td><td>${esc(d.model || '—')}</td><td><span class="tag ${STATUS_TAG[d.status]}">${esc(st[d.status] || d.status)}</span></td>
         ${admin ? `<td>${esc(tName(d.tenantId))}</td><td class="mono">${esc(simOf(d.simId)?.iccid || '—')}</td>` : ''}<td>${esc(aName(d.assetId))}</td>
         <td>${d.traccarId ? '<span class="tag ok">مربوط</span>' : '<span class="tag">غير مربوط</span>'}</td><td>${esc(d.warrantyUntil || '—')}</td>
@@ -188,7 +188,7 @@
     if (!admin) return;
     $('#reg-x').onclick = () => B.exportSheet(r.devices.map(d => ({ IMEI: d.imei, Model: d.model || '', Status: st[d.status] || d.status, Company: tName(d.tenantId), Vehicle: aName(d.assetId), ICCID: simOf(d.simId)?.iccid || '' })), 'devices-registry');
     $('#reg-link').onclick = async () => { try { const x = await B.srv('registry', { body: { op: 'link' } });
-      B.toast(`تم ربط ${x.linked} جهاز.${x.notInTraccar ? ` ${x.notInTraccar} جهاز هنا غير موجود في Traccar.` : ''}${x.notInRegistry ? ` ${x.notInRegistry} جهاز في Traccar غير مسجل هنا.` : ''}`); V.registry(el, params); } catch (e) { B.toast(e.message, 1); } };
+      B.toast(`تم ربط ${x.linked} جهاز.${x.notInTraccar ? ` ${x.notInTraccar} جهاز هنا غير موجود في خادم التتبع.` : ''}${x.notInRegistry ? ` ${x.notInRegistry} جهاز في خادم التتبع غير مسجل هنا.` : ''}`); V.registry(el, params); } catch (e) { B.toast(e.message, 1); } };
     $('#reg-file').onchange = async e => { const file = e.target.files[0]; if (!file) return;
       try { const raw = await B.readSheet(file), pick = (row, ...keys) => { for (const k of Object.keys(row)) if (keys.includes(k.trim().toLowerCase())) return String(row[k]).trim(); return ''; };
         const rows = raw.map(x => ({ imei: pick(x, 'imei'), model: pick(x, 'model', 'الموديل'), serial: pick(x, 'serial', 'sn'), iccid: pick(x, 'iccid'), msisdn: pick(x, 'msisdn', 'sim', 'phone'),
@@ -205,8 +205,8 @@
       B.modal('تغيير حالة الجهاز ' + d.imei, `<p>الحالة الحالية: <b>${esc(st[d.status])}</b></p><label>الحالة الجديدة<select name="to" id="mv-to">${opts(next.map(k => [k, st[k]]), next[0])}</select></label>
         <label id="mv-t">الشركة<select name="tenantId">${opts(tenants.map(t => [t.id, t.name]), d.tenantId, 'اختر')}</select></label>
         <label id="mv-a">المركبة<select name="assetId">${opts(r.assets.filter(a => a.tenantId === d.tenantId).map(a => [a.id, a.name]), d.assetId, 'اختر')}</select></label>
-        <label>ملاحظة<input name="note" maxlength="200"></label><p class="muted">"يعمل" يحتاج الجهاز مربوطًا بـ Traccar. الرجوع للمخزون يفك الجهاز من الشركة والمركبة.</p>
-        <label id="mv-w" class="warn-note" hidden><input type="checkbox" name="ack"> الجهاز سيخرج من ${esc(tName(d.tenantId))}، فيُؤرشف سجله في Traccar: تبقى رحلاته وأحداثه عند ${esc(tName(d.tenantId))}، ويبدأ الجهاز سجلًا جديدًا بنفس الاسم لا يراه أي مستخدم حتى تربطه به. موافق</label>`,
+        <label>ملاحظة<input name="note" maxlength="200"></label><p class="muted">"يعمل" يحتاج الجهاز مربوطًا بخادم التتبع. الرجوع للمخزون يفك الجهاز من الشركة والمركبة.</p>
+        <label id="mv-w" class="warn-note" hidden><input type="checkbox" name="ack"> الجهاز سيخرج من ${esc(tName(d.tenantId))}، فيُؤرشف سجله في خادم التتبع: تبقى رحلاته وأحداثه عند ${esc(tName(d.tenantId))}، ويبدأ الجهاز سجلًا جديدًا بنفس الاسم لا يراه أي مستخدم حتى تربطه به. موافق</label>`,
         async f => { // Review finding 22: leaving a company archives the Traccar record, so it is never done by a slip
           if (leaving() && !f.get('ack')) { B.toast('أكّد أرشفة سجل الجهاز أولًا', 1); return true; }
           await B.srv('registry', { body: { op: 'move', deviceId: id, to: f.get('to'), tenantId: f.get('tenantId') ? +f.get('tenantId') : undefined, assetId: f.get('assetId') ? +f.get('assetId') : undefined, note: f.get('note') || undefined } });
@@ -225,7 +225,7 @@
       const list = r.vehicles.filter(v => B.inScope(v.id)), s = r.summary || {};
       const conn = v => { const [t, k] = CONN_AR[v.connection] || [v.connection, '']; return `<span class="tag ${k}">${t}</span>`; };
       const sig = v => Object.entries(v.position?.signals || {}).map(([k, x]) => `<span class="tag ${x.quality === 'ok' ? '' : 'bad'}" title="${x.quality === 'ok' ? '' : 'خارج النطاق المعقول: راجع إعداد الجهاز'}">${esc(SIGNAL_AR[k] || k)}: ${B.n(x.value, 1)} ${esc(x.unit || '')}</span>`).join(' ');
-      el.innerHTML = `${B.demo ? DEMO_NOTE : ''}${r.partial ? '<div class="card warn-note">تعذّرت قراءة المواقع من Traccar الآن؛ المعروض حالة الاتصال فقط.</div>' : ''}
+      el.innerHTML = `${B.demo ? DEMO_NOTE : ''}${r.partial ? '<div class="card warn-note">تعذّرت قراءة المواقع من خادم التتبع الآن؛ المعروض حالة الاتصال فقط.</div>' : ''}
         <div class="kpis small"><div class="kpi move"><div class="v">${s.online ?? '—'}</div><div class="t">متصل</div></div><div class="kpi idle"><div class="v">${s.stale ?? '—'}</div><div class="t">متأخر</div></div>
         <div class="kpi off"><div class="v">${s.offline ?? '—'}</div><div class="t">غير متصل</div></div><div class="kpi"><div class="v">${s.withEngineData ?? '—'}</div><div class="t">يرسل بيانات محرك</div></div>
         <div class="kpi off"><div class="v">${s.withFaults ?? '—'}</div><div class="t">عليها أكواد أعطال</div></div></div>

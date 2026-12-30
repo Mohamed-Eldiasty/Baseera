@@ -80,7 +80,7 @@ async function save(req, res, { me, role, own }) {
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
-  if (!base()) return res.status(503).json({ error: 'TRACCAR_URL is not configured' });
+  if (!base()) return res.status(503).json({ error: 'The tracking server is not configured' });
   try {
     const w = await who(req);
     if (req.method === 'POST') return await save(req, res, w);

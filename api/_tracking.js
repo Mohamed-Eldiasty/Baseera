@@ -259,6 +259,20 @@ export function positionFrom(p, extra = attributeMap(), model = null) {
   };
 }
 
+// Review findings 117 and 120: what in a position can name the driver. Traccar's driverUniqueId and driverName, the raw
+// Teltonika elements a driver card arrives in (io78 iButton, io195 and io196, io207 RFID) and Traccar's rfid. Only the roles
+// that see drivers (SEES in api/_view-drivers.js) get them; api/traccar.js and api/vehicles.js take them out for any other.
+export const DRIVER_ATTRIBUTES = ['driverUniqueId', 'driverName', 'io78', 'io195', 'io196', 'io207', 'rfid'];
+// A position (positionFrom's shape) with the driver's card number taken out of its raw attributes and model readings.
+export function withoutDriver(pos) {
+  if (!pos) return pos;
+  const raw = { ...(pos.raw || {}) };
+  for (const k of DRIVER_ATTRIBUTES) delete raw[k];
+  let modelIo = pos.modelIo;
+  if (modelIo?.readings && 'driverId' in modelIo.readings) { const { driverId, ...rest } = modelIo.readings; modelIo = { ...modelIo, readings: rest }; }
+  return { ...pos, raw, modelIo };
+}
+
 // SIM facts the company keeps on the device in Traccar: the phone field and the attributes the device install
 // screens write (simOperator, simIccid, simRenewal). Text only, as entered; nothing is looked up or guessed.
 export function simFrom(device) {

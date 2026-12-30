@@ -5,7 +5,7 @@
 // until the owner decides); no ID number or birth date is ever kept.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startTraccar, startBaseera, freshDatabase } from './helpers.mjs';
+import { startTraccar, startBaseera, freshDatabase, POSITIONS } from './helpers.mjs';
 import { driverReport, scoreOf, keyOf, sendsFrom, holds, spansMeet } from '../api/_drivers.js';
 
 const H = 3600000, T0 = Date.parse('2026-12-20T05:00:00Z');
@@ -76,10 +76,10 @@ async function suite(t, env) {
   const json = async (cookie, path, body) => { const r = await s.call(path, { cookie, body }); assert.equal(r.status, 200, path + ' ' + JSON.stringify(r.json)); return r.json; };
   const save = (cookie, driver) => s.call('/api/drivers', { cookie, body: { op: 'save', driver } });
   const span = `?from=${at(-24)}&to=${at(24)}`;
-  let ali;
+  let ali, coA;
 
   await t.test('only the company admin or dispatcher adds a driver, and only the name, the key and the card days are kept', async () => {
-    const coA = (await json(admin, '/api/tenants', { op: 'save', tenant: { name: 'Co A' } })).id;
+    coA = (await json(admin, '/api/tenants', { op: 'save', tenant: { name: 'Co A' } })).id;
     const coB = (await json(admin, '/api/tenants', { op: 'save', tenant: { name: 'Co B' } })).id;
     for (const [userId, tenantId, role] of [[2, coA, 'tenant_admin'], [4, coA, 'viewer'], [5, coA, 'dispatcher'], [6, coA, 'fleet_manager'], [3, coB, 'tenant_admin']])
       await json(admin, '/api/tenants', { op: 'member', userId, tenantId, role });
@@ -146,6 +146,38 @@ async function suite(t, env) {
     assert.equal((await s.call('/api/traccar?p=/drivers', { cookie: viewer })).status, 403);
     assert.equal((await s.call('/api/traccar?p=/drivers', { cookie: a })).status, 200);
     traccar.route = null; traccar.trips = before;
+  });
+
+  await t.test('finding 120: /api/vehicles keeps the driver\'s card number from roles that may not see drivers', async () => {
+    const card = { driverUniqueId: '01A2B3C4D5E6F708', driverName: 'Ali in Traccar', io78: '01A2B3C4D5E6F708', io195: 1234, io196: 5678, io207: 99887766, rfid: '99887766' };
+    const keep = POSITIONS[0].attributes, before = traccar.history;
+    POSITIONS[0].attributes = { ...keep, ...card };
+    traccar.history = [{ ...POSITIONS[0], id: 200, fixTime: at(1) }];
+    const names = Object.keys(card);
+    const look = async who => {
+      const list = await json(who, '/api/vehicles'), one = await json(who, '/api/vehicles?id=1');
+      const detail = await json(who, `/api/vehicles?id=1&detail=1&from=${encodeURIComponent(at(0))}&to=${encodeURIComponent(at(2))}`);
+      return [list.vehicles.find(v => v.id === 1).position, one.position, detail.points[0]];
+    };
+    try {
+      await json(admin, '/api/tenants', { op: 'member', userId: 5, tenantId: coA, role: 'maintenance_manager' });
+      for (const who of [viewer, disp]) for (const p of await look(who)) {
+        for (const k of names) assert.ok(!(k in p.raw), k + ' reached a role that does not see drivers');
+        assert.ok(!('driverId' in (p.modelIo?.readings || {})), 'no driverId in the model readings');
+        assert.ok(!JSON.stringify(p).includes('01A2B3C4D5E6F708') && !JSON.stringify(p).includes('99887766'));
+        assert.equal(p.raw.ignition, true, 'the rest of the raw readings stay');
+      }
+      for (const who of [a, fm, admin]) for (const p of await look(who)) {
+        assert.equal(p.raw.driverUniqueId, '01A2B3C4D5E6F708', 'the roles that see drivers still get the card number');
+        assert.equal(p.modelIo.readings.driverId.value, '01A2B3C4D5E6F708');
+      }
+      // the same names leave Traccar's own answers too
+      const pos = await s.call('/api/traccar?p=/positions', { cookie: viewer, headers: { Accept: 'application/json' } });
+      for (const k of names) assert.ok(!(k in pos.json[0].attributes), k + ' in /api/traccar positions');
+    } finally {
+      POSITIONS[0].attributes = keep; traccar.history = before;
+      await json(admin, '/api/tenants', { op: 'member', userId: 5, tenantId: coA, role: 'dispatcher' });
+    }
   });
 
   await t.test('stored events give the score on the trip they happened in', async () => {

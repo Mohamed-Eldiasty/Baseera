@@ -51,7 +51,7 @@ export function utilization(summary, basisH) {
     distanceKm: km,
     utilization: engineH === null || !basisH ? null : r1(engineH / basisH * 100),
     fuelL: fuel === null ? null : r1(fuel),
-    fuelSource: fuel === null ? null : 'fuel level drop (Traccar)',
+    fuelSource: fuel === null ? null : 'fuel level drop',
     fuelPer100Km: fuel !== null && km > 10 ? r1(fuel / km * 100) : null,
     fuelPerHour: fuel !== null && engineH > 0.5 ? r1(fuel / engineH) : null,
     maxSpeedKmh: Number.isFinite(summary.maxSpeed) ? r1(summary.maxSpeed * 1.852) : null,

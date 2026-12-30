@@ -44,7 +44,7 @@ test('the SIM cards screen shows live SIM facts as recorded, sorts by renewal, a
   const sim = ctx.simRows();
   assert.equal(sim.every(r => r.op && r.ren), true, 'the simulation has sample operators and dates');
   const r0 = app.indexOf('function rSims('), r = app.slice(r0, app.indexOf('/* ---------- Overrides', r0));
-  assert.match(r, /S\.source==='live'\?T\('كما سُجّلت على كل جهاز في Traccar','As recorded on each device in Traccar'\):T\('بيانات محاكاة','Simulated data'\)/);
+  assert.match(r, /S\.source==='live'\?T\('كما سُجّلت على كل جهاز في خادم التتبع','As recorded on each device on the tracking server'\):T\('بيانات محاكاة','Simulated data'\)/);
   assert.match(r, /csv\('sims'/, 'the list exports');
   assert.match(app, /phone:v\.sim&&v\.sim\.phone\|\|'',sim:v\.sim\|\|null,/, 'a signed-in account reads the same SIM facts');
   assert.equal((app.match(/\['sims','تجديد شرائح SIM','SIM renewals'\]/g) || []).length, 1, 'the screen is in the menu once, named apart from the registry\'s SIM tab');
@@ -96,7 +96,7 @@ test('device health reads only what the device last sent, and the screen is reac
   assert.equal(ctx.devCat({ live: { category: 'default' } }), '—');
   assert.equal(ctx.devCat({ live: {} }), '—');
   const r0 = app.indexOf('function rDevices('), r = app.slice(r0, app.indexOf('/* ---------- Overrides', r0));
-  assert.match(r, /live\?T\('من آخر ما أرسله كل جهاز إلى Traccar','From what each device last sent to Traccar'\):T\('بيانات محاكاة','Simulated data'\)/);
+  assert.match(r, /live\?T\('من آخر ما أرسله كل جهاز إلى خادم التتبع','From what each device last sent to the tracking server'\):T\('بيانات محاكاة','Simulated data'\)/);
   assert.match(r, /csv\('devices'/);
   assert.equal((app.match(/\['devices','حالة الأجهزة','Device health'\]/g) || []).length, 2, 'the screen is in both navigation lists');
   assert.match(app, /<section class="view" id="v-devices"><\/section>/);
@@ -383,7 +383,7 @@ test('settings: company and server settings for a signed-in system administrator
   const ctx = { T: a => a }; vm.createContext(ctx); vm.runInContext(r.slice(r.indexOf('function setCheck('), r.indexOf('function stGet(')), ctx);
   assert.equal(ctx.setCheck({ vatNo: '', gpsHost: 'gps.sample.test', workHours: 10, lowVoltage: 11.5 }).length, 0);
   assert.equal(ctx.setCheck({ vatNo: '123', gpsHost: 'https://gps.sample.test/', workHours: 0, lowVoltage: 40 }).length, 4);
-  assert.match(r, /لا يغيّر أي جهاز ولا إعدادات Traccar/, 'saving changes no device and no Traccar setting');
+  assert.match(r, /لا يغيّر أي جهاز ولا إعدادات خادم التتبع/, 'saving changes no device and no Traccar setting');
   // Backup pages every list the server serves, loads and calibrations included (review finding 30)
   assert.match(r, /var SETBK=\['workOrders','tickets','invoices','installs','inspections','leads','loads','calibrations'\]/);
   assert.match(r, /stGet\('\?c='\+c\+\(before\?'&before='\+encodeURIComponent\(before\):''\)\)/);
@@ -425,7 +425,7 @@ test('equipment: each machine with the readings its device sent, and a work orde
   assert.match(e, /return units\.filter\(function\(u\)\{return u\.live&&u\.devId!=null&&cuvHas\(u\.devId\)&&eqHeavy\(u\)\}\)/, 'follows the customer picker');
   assert.match(e, /\(d\.hours==null\?'—':num\(d\.hours\)\)/, 'a reading not sent stays empty');
   assert.match(e, /d\.power<lv\?'sv-crit'/);
-  assert.match(e, /EQ\.lv=v>=5&&v<=30\?v:11\.5/, 'the company\'s low voltage limit, as the settings form shows it');
+  assert.match(e, /EQ\.lvSet=v>=5&&v<=30;EQ\.lv=EQ\.lvSet\?v:11\.5/, 'the company\'s low voltage limit, as the settings form shows it');
   assert.match(e, /data-eqdtc="'\+u\.devId\+'"/, 'each machine with fault codes opens their meanings (item 7, tests/dtc.test.mjs)');
   assert.match(app, /mlWoForm\(\{deviceId:u\.devId,type:'CM',fault:i\.code,/, 'a work order from a fault code');
   assert.match(e, /var wo=S\.via==='session'|wo=S\.via==='session'/, 'work orders need an account signed in');
@@ -443,11 +443,16 @@ test('equipment: each machine with the readings its device sent, and a work orde
 
 test('route history: a period of up to seven days, says when the route was thinned, and old links name the vehicle', () => {
   assert.match(app, /<input type="date" id="rpD2">/);
-  const r = app.slice(app.indexOf('function rpLoad(){'), app.indexOf('function rpBuild(){'));
-  assert.match(r, /if\(nd>7\)\{msg\.textContent=T\('الحد الأقصى 7 أيام','Seven days at most'\);return\}/);
-  assert.match(r, /if\(dayStart\(ds2\)<dayStart\(ds\)\)/);
-  assert.match(r, /to=Math\.min\(dayStart\(ds2\)\+864e5,Date\.now\(\)\)/);
-  assert.match(r, /T\(' \(المسار فيه ',' \(the route has '\)/);
+  // The period and the vehicles to compare come from PR #72's replay; the seven-day limit and the thinning note stay.
+  const r = app.slice(app.indexOf('var _rpLoad1=rpLoad;'), app.indexOf('var _rpBuild1=rpBuild;'));
+  assert.match(app, /RP_MAXD=7;/);
+  assert.match(r, /if\(\(b-a\)\/86400000\+1>RP_MAXD\)\{msg\.textContent=T\('الحد الأقصى للإعادة 7 أيام','Replay is limited to 7 days'\);return\}/);
+  assert.match(r, /if\(b<a\)/);
+  assert.match(r, /to=Math\.min\(b\+86400000,Date\.now\(\)\)/);
+  assert.match(r, /rpThinMsg\(all\[0\]&&all\[0\]\.thin\)/, 'a period says when the first vehicle\'s route was thinned');
+  assert.match(app, /function rpThinMsg\(th\)\{return th\?T\(' \(المسار فيه ',' \(the route has '\)/);
+  assert.match(app, /rpCutMsg\(pts\.cut\)\+rpThinMsg\(pts\.thin\)/, 'one day says it too');
+  assert.match(app, /P\.thin=j\.thinned\?\{total:j\.total,count:j\.count\}:null;if\(j\.thinned===undefined&&a\.length>=RP_KEYMAX\)/, 'a route the server thinned is not called cut short');
   assert.match(app, /if\(j\.thinned\)a\.thin=\{total:j\.total,count:j\.count\}/, 'the signed-in route says when it was thinned');
   assert.match(app, /sessionStorage\.getItem\('bsr_replay'\)/);
   assert.match(legacy, /if \(k === 'history' && MOVED\.includes\(k\)\) \{ const d = new URLSearchParams\(qs \|\| ''\)\.get\('d'\); if \(d && \/\^\\d\{1,10\}\$\/\.test\(d\)\) try \{ sessionStorage\.setItem\('bsr_replay', d\); \} catch \{\} \}/);

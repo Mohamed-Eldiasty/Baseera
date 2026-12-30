@@ -62,6 +62,18 @@ export async function startTraccar() {
       return send(200, DEVICES.filter(d => (every || me.devices.includes(d.id)) && (!want || d.id === want)).map(d => ({ lastUpdate: new Date().toISOString(), ...d }))); }
     if (u.pathname === '/api/reports/summary') { // Truck A1: 100 h, 2,000 km, 300 L over the period; Truck B1: moved but no engine hours, no fuel
       const want = u.searchParams.getAll('deviceId').map(Number).filter(d => me.devices.includes(d));
+      server.summaryQueries = (server.summaryQueries || []).concat(u.search);
+      // daily=true: one row per vehicle per day, as the real server. Truck A1 drove 100 km a day in the last 7 days and 50 km a
+      // day the 7 days before, with 15 L and 5 h a day; Truck B1 sent days with nothing travelled and no fuel reading (0).
+      if (u.searchParams.get('daily') === 'true') {
+        const rows = [], to = Date.parse(u.searchParams.get('to')), from = Date.parse(u.searchParams.get('from'));
+        for (let t = from; t < to; t += 864e5) {
+          const start = new Date(t + 3600000).toISOString(), recent = to - t <= 7 * 864e5;
+          for (const d of want) rows.push(d === 1 ? { deviceId: 1, startTime: start, distance: (recent ? 100 : 50) * 1000, engineHours: 5 * 3600000, spentFuel: 15 }
+            : { deviceId: d, startTime: start, distance: 0, engineHours: 0, spentFuel: 0 });
+        }
+        return send(200, rows);
+      }
       return send(200, want.map(d => d === 1 ? { deviceId: 1, engineHours: 100 * 3600000, distance: 2000000, spentFuel: 300, maxSpeed: 54 }
         : { deviceId: d, engineHours: 0, distance: 50000, spentFuel: 0, maxSpeed: 40 }));
     }
