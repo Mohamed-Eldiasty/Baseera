@@ -1472,7 +1472,7 @@ function fromVehicle(v){
   sat:nOr(p.satellites),ignition:typeof p.ignition==='boolean'?p.ignition:null,motion:typeof p.motion==='boolean'?p.motion:null,
   power:nOr(io.externalPowerV),battery:nOr(io.internalBatteryV),io9:ain?ain.raw:null,sensorVoltage:ain?ain.volts:null,
   fuelLevel:nOr(a.fuelLevel),fuelLitres:nOr(a.fuel),rssi:nOr(a.rssi),driver:null,
-  odometerKm:nOr(a.odometer)!=null?Math.round(a.odometer/1000):nOr(a.totalDistance)!=null?Math.round(a.totalDistance/1000):null,
+  odometerKm:nOr(a.odometer)!=null?Math.round(a.odometer/1000):null, // the device's odometer only, never the GPS distance added up on the server
   hours:nOr(a.hours)!=null?Math.round(a.hours/3600000):null,attributes:a,weight:v.weight||null,
   signals:p.signals||null,faults:Array.isArray(p.faults)?p.faults:null,connection:v.connection||null};
  [1,2,3].forEach(function(i){d['in'+i]=typeof ins['in'+i]==='boolean'?ins['in'+i]:null;d['out'+i]=typeof outs['out'+i]==='boolean'?outs['out'+i]:null});
@@ -2451,7 +2451,7 @@ function eqSheet(L){return {H:[T('المعدة','Asset'),T('النوع','Type'),
 function eqKey(){return S.lang+'|'+cuvSel()+'|'+EQ.lv+'|'+eqUnits().map(function(u){return u.id+':'+(u.live.lastUpdate||'')+':'+stOf(u)}).join(',')}
 function eqLive(){eqLv();var L=sortUnits(eqUnits()),wo=S.via==='session',lv=EQ.lv;EQ.k=eqKey();
  var h='<div class="card" id="eqLive"><h3><span>'+T('المعدات وقراءات أجهزتها','Machines and their device readings')+'</span>'+(L.length?'<button class="btn sm no-print" type="button" id="eqCsv">'+ic('dl')+'CSV</button>':'')+'</h3>'+
-  '<p class="small muted">'+T('القراءات كما أرسلها الجهاز آخر مرة، وتتوقف على موديله وإعداده (CAN/OBD). الخانة الفارغة تعني أن الجهاز لم يرسلها.','Readings as the device last sent them; they depend on its model and setup (CAN/OBD). An empty cell means the device did not send it.')+
+  '<p class="small muted">'+T('القراءات كما أرسلها الجهاز آخر مرة، وتتوقف على موديله وإعداده (CAN/OBD). الخانة الفارغة تعني أن الجهاز لم يرسلها.','Readings as the device last sent them; they depend on its model and setup (CAN/OBD). An empty cell means the device did not send it.')+' '+T('ساعات المحرك والخمول تُحسب من إشارة الإشعال في الجهاز. إذا كان مصدر الإشعال في الجهاز مضبوطًا على جهد البطارية، قد يظهر المحرك يعمل والمركبة متوقفة.','Engine hours and idling come from the device\'s ignition signal. If the device takes ignition from the battery voltage, the engine can show as on while the vehicle is parked.')+
   (lv!=null?' '+T('الجهد تحت '+num(lv,1)+' فولت يظهر بالأحمر (حد الجهد المنخفض في إعدادات الشركة).','Voltage under '+num(lv,1)+' V shows in red (the low voltage limit in the company settings).'):'')+'</p>';
  if(!L.length)return h+'<div class="empty">'+T('لا توجد معدات ثقيلة. حدد نوع الوحدة (شاحنة، حفار، رافعة، جرار، مقطورة…) من شاشة الأجهزة أو في Traccar.','No heavy equipment. Set the unit type (truck, excavator, crane, tractor, trailer…) on the devices screen or in Traccar.')+'</div></div>';
  h+='<div class="tw"><table><thead><tr>'+eqSheet([]).H.map(function(x){return '<th>'+esc(x)+'</th>'}).join('')+'</tr></thead><tbody>'+L.map(function(u){var d=u.live,c=eqDtc(d);

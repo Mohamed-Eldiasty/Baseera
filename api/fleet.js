@@ -174,7 +174,6 @@ function normalizeDevice(device, position) {
   const io9 = numberOrNull(a.io9) ?? (numberOrNull(a.adc1) === null ? null : Math.round(numberOrNull(a.adc1) * 1000));
 
   const odometer = numberOrNull(a.odometer);
-  const totalDistance = numberOrNull(a.totalDistance);
   const hours = numberOrNull(a.hours);
 
   return {
@@ -276,12 +275,12 @@ function normalizeDevice(device, position) {
     io248: numberOrNull(a.io248),
 
     // Distance
+    // The device's own odometer only. Traccar's totalDistance is added up from GPS points on this server and a jump
+    // (a first fix at 0,0) can put thousands of km into it, so it is never shown as the odometer.
     odometerKm:
       odometer !== null
         ? roundOrNull(odometer / 1000)
-        : totalDistance !== null
-          ? roundOrNull(totalDistance / 1000)
-          : null,
+        : null,
 
     // Operating hours
     hours:

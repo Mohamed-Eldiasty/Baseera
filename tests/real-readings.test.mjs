@@ -46,3 +46,17 @@ test('replay says idling can be part of the stops, and where the engine state co
   assert.match(b, /T\('الخمول هو وقت الوقوف والمحرك يعمل، وقد يكون جزءًا من التوقفات تحت\. '/);
   assert.match(b, /إشارة الإشعال في الجهاز/);
 });
+
+test('the odometer is the device\'s own reading, never the GPS distance Traccar adds up on the server', async () => {
+  const fleet = readFileSync(new URL('../api/fleet.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(fleet, /totalDistance !== null\s*\?\s*roundOrNull\(totalDistance/, 'the API does not fall back to totalDistance');
+  assert.match(app, /odometerKm:nOr\(a\.odometer\)!=null\?Math\.round\(a\.odometer\/1000\):null,/);
+  assert.doesNotMatch(app, /Math\.round\(a\.totalDistance\/1000\)/, 'the signed-in path does not fall back either');
+  // a device with only totalDistance (6,140 km after a jump from 0,0) has no odometer, so km maintenance asks for one
+  assert.match(app, /if\(b==='km'&&u\.odo==null\)return T\('لا يتوفر عداد لهذه المركبة'/);
+});
+
+test('the equipment readings say where engine hours come from', () => {
+  const e = app.slice(app.indexOf('function eqLive(){'), app.indexOf('function eqLive(){') + 3000);
+  assert.match(e, /An empty cell means the device did not send it\.'\)\+' '\+T\('ساعات المحرك والخمول تُحسب من إشارة الإشعال في الجهاز\./);
+});
