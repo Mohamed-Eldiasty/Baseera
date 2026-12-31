@@ -423,7 +423,8 @@ test('equipment: each machine with the readings its device sent, and a work orde
   assert.ok(e0 > 0);
   assert.match(e, /var EQHV=\['truck','tractor','crane','excavator','trailer','loader','dumper','tanker'\]/, 'the old screen\'s heavy types and more');
   assert.match(e, /return units\.filter\(function\(u\)\{return u\.live&&u\.devId!=null&&cuvHas\(u\.devId\)&&eqHeavy\(u\)\}\)/, 'follows the customer picker');
-  assert.match(e, /\(d\.hours==null\?'—':num\(d\.hours\)\)/, 'a reading not sent stays empty');
+  assert.match(e, /'<\/td><td>'\+hrsCell\(u\)\+'<\/td><td>'/, 'a reading not sent stays empty, and a wrong counter says so');
+  assert.match(app, /function hrsTxt\(u,sfx\)\{return u\.hours==null\?\(u\.hrsBad\?T\('غير صحيح','Wrong'\):'—'\):num\(u\.hours\)\+\(sfx\|\|''\)\}/);
   assert.match(e, /d\.power<lv\?'sv-crit'/);
   assert.match(e, /EQ\.lvSet=v>=5&&v<=30;EQ\.lv=EQ\.lvSet\?v:11\.5/, 'the company\'s low voltage limit, as the settings form shows it');
   assert.match(e, /mlWoForm\(\{deviceId:id,type:'CM',desc:T\('أكواد أعطال: ','Fault codes: '\)\+eqDtc\(u\.live\)\}/);

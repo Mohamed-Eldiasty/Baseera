@@ -10,8 +10,8 @@ const app = readFileSync(new URL('../app.html', import.meta.url), 'utf8');
 function helpers() {
   const i = app.indexOf('var engH=function(r)'), j = app.indexOf('};', app.indexOf('avgS=function(r)', i)) + 2;
   assert.ok(i > 0 && j > i, 'the summary helpers are in the page');
-  const ctx = { kn: 1.852 };
-  vm.runInNewContext(app.slice(i, j) + ';this.engH=engH;this.avgS=avgS;', ctx);
+  const ctx = { kn: 1.852, fx: {} };
+  vm.runInNewContext(app.match(/function engHrsRow\(r,fx\)\{[^\n]*\n/)[0] + app.slice(i, j) + ';this.engH=engH;this.avgS=avgS;', ctx);
   return ctx;
 }
 
@@ -38,7 +38,8 @@ test('summary and utilization show "—" for unknown values and say where engine
   assert.match(r, /e==null\?'—':num\(e,1\),e==null\?'—':num\(Math\.min\(100,e\/av\*100\)\)/, 'utilization of an unknown is unknown');
   assert.doesNotMatch(r, /\(r\.engineHours\|\|0\)\/3600000,1\)/, 'no engine hours turned into 0');
   assert.match(r, /return \{H:H,rows:rows,note:note\}/);
-  assert.equal((r.match(/note=T\('ساعات المحرك والخمول تُحسب من إشارة الإشعال في الجهاز\./g) || []).length, 2);
+  assert.equal((r.match(/note=T\('ساعات المحرك تأتي من إشارة الإشعال في الجهاز، ما لم يُذكر غير ذلك تحت التقرير\.'/g) || []).length, 2);
+  assert.equal((r.match(/engHrsNote\(fx\)/g) || []).length, 2, 'a vehicle whose hours Baseera worked out or left out is named under the report');
 });
 
 test('replay says idling can be part of the stops, and where the engine state comes from', () => {
