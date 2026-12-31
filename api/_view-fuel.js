@@ -14,7 +14,7 @@ const BATCH = 25, MAX_DEVICES = 500;
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
-  if (!base()) return res.status(503).json({ error: 'TRACCAR_URL is not configured' });
+  if (!base()) return res.status(503).json({ error: 'The tracking server is not configured' });
   try {
     if (req.method !== 'GET') throw new Bad('Method not allowed', 405);
     await who(req);
