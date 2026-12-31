@@ -134,6 +134,8 @@ async function pgTransaction(actor, fn) {
     async lock(name) { await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [name]); },
     async next(name) { return Number((await c.query('INSERT INTO counters VALUES ($1,1) ON CONFLICT (name) DO UPDATE SET value=counters.value+1 RETURNING value', [name])).rows[0].value); },
     async raise(name, min) { await c.query('INSERT INTO counters VALUES ($1,$2) ON CONFLICT (name) DO UPDATE SET value=GREATEST(counters.value, EXCLUDED.value)', [name, min]); },
+    /* Reads a counter without adding to it: 0 when there is none or it has run out */
+    async peek(key) { return (await c.query('SELECT hits FROM rate_limits WHERE key=$1 AND expires_at >= now()', [key])).rows[0]?.hits ?? 0; },
     async hit(key, seconds) {
       await c.query('DELETE FROM rate_limits WHERE expires_at < now()');
       return (await c.query(`INSERT INTO rate_limits VALUES ($1,1,now()+make_interval(secs=>$2)) ON CONFLICT (key) DO UPDATE SET hits=rate_limits.hits+1 RETURNING hits`, [key, seconds])).rows[0].hits;
@@ -271,6 +273,7 @@ function fileTransaction(actor, fn) {
       lock: async () => {}, // one transaction at a time already
       next: async n => { dirty = true; return db.counters[n] = (db.counters[n] || 0) + 1; },
       raise: async (n, min) => { dirty = true; db.counters[n] = Math.max(db.counters[n] || 0, min); },
+      peek: async k => { const l = db.limits[k]; return l && l.until >= Date.now() ? l.n : 0; },
       hit: async (k, s) => { dirty = true; const now = Date.now(); for (const x in db.limits) if (db.limits[x].until < now) delete db.limits[x];
         const l = db.limits[k] ??= { n: 0, until: now + s * 1000 }; return ++l.n; },
       membership: async u => { const m = db.members[u], t = m && db.tenants[m.tenantId]; if (!t) return db.former?.[u] ? FORMER : null;
