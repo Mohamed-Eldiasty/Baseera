@@ -344,7 +344,7 @@ test("the simulation's bills, rentals, plans, inspections, trips and integration
   for (const k of ['plans', 'svc', 'insp', 'rent', 'bill', 'int', 'trips'])
     assert.doesNotMatch(rest, new RegExp("ls\\('dtp-" + k + "',"), 'outside the one-time clean-up, nothing writes ' + k + ' to the live key directly');
   assert.match(app, /function genRent\(\)\{if\(RT&&RT\.list\)return;if\(S\.source!=='demo'\)\{RT=\{list:\[\]\};return\}/, 'no generated rentals in live mode');
-  assert.match(app, /function genBill\(\)\{if\(BL&&BL\.cust\)return;if\(S\.source!=='demo'\)\{BL=\{cust:\[\],inv:\[\]\};return\}/, 'no generated customers in live mode');
+  assert.match(app, /function genBill\(\)\{if\(BL&&BL\.cust&&\(S\.source!=='demo'\|\|BL\.px===PXV\)\)return;if\(S\.source!=='demo'\)\{BL=\{cust:\[\],inv:\[\]\};return\}/, 'no generated customers in live mode');
   assert.match(app, /plans=arr\(ls\(MK\('dtp-plans'\)\)\);svcLog=arr\(ls\(MK\('dtp-svc'\)\)\)\|\|\[\];INSP=loadInsp\(\);TR=rec\(ls\(MK\('dtp-trips'\)\),\['list'\]\);RT=rec\(ls\(MK\('dtp-rent'\)\),\['list'\]\);BL=rec\(ls\(MK\('dtp-bill'\)\),\['cust','inv'\]\);IN=loadIN\(\);DOCX=rec\(ls\(MK\('dtp-docs'\)\)\)\|\|\{\};/, 'switching source reloads each list from its own key');
 });
 
@@ -586,6 +586,83 @@ test('the Command Center shows the live states, and ignition on alone is never c
   assert.match(top, /\(demo\?kpi\('route',c\.moving/, 'the simulation keeps its own row');
 });
 
+test('the live refresh pauses while the tab is hidden and runs once when it shows again', async () => {
+  const { runInNewContext } = await import('node:vm');
+  const code = app.match(/function restartLive\(\)\{[\s\S]*?\ndocument\.addEventListener\('visibilitychange'[^\n]*/)[0];
+  const ticks = [], calls = [], listeners = {};
+  const ctx = { S: { source: 'live', refresh: 15 }, liveTimer: null, liveRefresh: () => calls.push(ctx.document.hidden), units: [], GEN: 1,
+    document: { hidden: false, addEventListener: (k, f) => { listeners[k] = f; } },
+    setInterval: f => { ticks.push(f); return ticks.length; }, clearInterval: () => {} };
+  runInNewContext(code + ';restartLive()', ctx);
+  ticks.at(-1)(); assert.deepEqual(calls, [false], 'a visible tab refreshes on the timer');
+  ctx.document.hidden = true; ticks.at(-1)(); listeners.visibilitychange();
+  assert.deepEqual(calls, [false], 'a hidden tab sends nothing');
+  ctx.document.hidden = false; listeners.visibilitychange();
+  assert.deepEqual(calls, [false, false], 'showing the tab refreshes once at once');
+  ctx.S.source = 'demo'; ctx.document.hidden = false; listeners.visibilitychange();
+  assert.equal(calls.length, 2, 'demo mode never calls the server');
+});
+
+// Review finding 109: an overspeed that began and ended while the tab was hidden is read back from the route on return.
+test('109: on return, an overspeed that happened while the tab was hidden is listed with its time and place, once', async () => {
+  const { runInNewContext } = await import('node:vm');
+  const code = app.match(/function restartLive\(\)\{[\s\S]*?\ndocument\.addEventListener\('visibilitychange'[^\n]*/)[0];
+  const listeners = {}, added = [], notes = [], asked = [], t0 = Date.parse('2026-12-29T00:00:00Z');
+  const at = (m, kmh, id = 1) => ({ deviceId: id, fixTime: new Date(t0 + m * 60000).toISOString(), speed: kmh / 1.852, latitude: 26 + m / 1000, longitude: 50 });
+  const route = [at(1, 60), at(2, 110), at(3, 125), at(4, 70), // one run that ended: 125 at its top
+    at(1, 50, 2), at(5, 120, 2)];                                // still going on at the end: left to the live refresh
+  const u1 = { id: 'L1', devId: 1, overF: false }, u2 = { id: 'L2', devId: 2, overF: false };
+  const ctx = { S: { source: 'live', refresh: 15, via: 'session', sound: true }, liveTimer: null, liveRefresh: () => {}, GEN: 1, units: [u1, u2], events: [],
+    document: { hidden: false, addEventListener: (k, f) => { listeners[k] = f; } }, setInterval: () => 1, clearInterval: () => {},
+    limitFor: () => 100, ruleOn: () => true, num: String, T: a => a, beep: () => notes.push('beep'), refreshAll: () => {}, toast: m => notes.push(m),
+    addEv: (u, type, data, quiet, t) => { const e = { unit: u.id, type, data, quiet, t }; added.push(e); return e; },
+    repGet: (action, base) => { asked.push([action, base.deviceId, base.from]); return Promise.resolve(route); }, Date: class extends Date {} };
+  runInNewContext(code, ctx);
+  ctx.Date.now = () => t0; ctx.document.hidden = true; listeners.visibilitychange();
+  ctx.Date.now = () => t0 + 10 * 60000; ctx.document.hidden = false; listeners.visibilitychange();
+  await new Promise(r => setTimeout(r, 0)); await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual(asked, [['route', '1,2', new Date(t0).toISOString()]], 'one route read for the hidden time');
+  assert.equal(added.length, 1, JSON.stringify(added));
+  assert.deepEqual([added[0].unit, added[0].type, added[0].data.v, added[0].quiet, added[0].t, added[0].lat], ['L1', 'overspeed', 125, true, t0 + 2 * 60000, 26.002]);
+  assert.equal(notes.length, 2, 'one notice and one sound'); assert.equal(notes[1], 'beep');
+  // a short hide (under one refresh) reads nothing
+  asked.length = 0; ctx.Date.now = () => t0 + 20 * 60000; ctx.document.hidden = true; listeners.visibilitychange();
+  ctx.Date.now = () => t0 + 20 * 60000 + 5000; ctx.document.hidden = false; listeners.visibilitychange();
+  await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual(asked, []);
+});
+
+// Item 3: the live drivers screen shows the server's report as it is: no score where the server gave none, time with no
+// driver on its own row, and the add button only for an account that may edit. Demo mode keeps its own list.
+test('live drivers: a blank score keeps its reason, no-driver time has its own row, and editing is only for editors', async () => {
+  const block = app.slice(app.indexOf('/* Live drivers (item 3)'), app.indexOf('/* ---------- Fuel ---------- */'));
+  const report = canEdit => ({ period: {}, partial: false, truncated: false, notes: [], canEdit, rules: { overspeedPoints: 5, harshPoints: 3, minHours: 1, minKm: 20 },
+    drivers: [{ key: 'AA01', name: 'Ali', vehicles: [1], trips: 2, km: 120, hours: 2, overspeed: 1, harsh: 1, score: 92, noScore: null },
+      { key: 'BB02', name: null, vehicles: [9], trips: 1, km: 5, hours: 0.5, overspeed: 0, harsh: 0, score: null, noScore: 'too_little' }],
+    noDriver: { trips: 1, km: 60, hours: 1, overspeed: 1, harsh: 0 }, outsideTrips: { overspeed: 0, harsh: 0 }, list: [{ id: 'DRV-1', name: 'Ali', key: 'AA01', notes: '', active: true }] });
+  const run = async canEdit => {
+    const el = { innerHTML: '' }, calls = [];
+    const ctx = { GEN: 1, byId: { 1: { name: 'Truck A1' } }, T: (a, b) => b, esc: s => String(s ?? ''), num: (v, d) => Number(v).toFixed(d || 0), kpi: (i, v, l) => '[' + l + ':' + v + ']', scoreCol: () => 'c',
+      $: q => q === '#v-drivers' ? el : null, $$: () => [], Promise, Error, String, Object, Math, Date, encodeURIComponent, JSON,
+      fetch: url => { calls.push(url); return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(report(canEdit)) }); } };
+    vm.createContext(ctx); vm.runInContext(block, ctx);
+    ctx.drvLive(true); await new Promise(r => setTimeout(r, 0));
+    ctx.drvLive(false); ctx.drvLive(false);
+    return { html: el.innerHTML, calls };
+  };
+  const ed = await run(true), ro = await run(false);
+  assert.equal(ed.calls.length, 1, 'the 15-second refresh never fetches the drivers again');
+  assert.match(ed.calls[0], /^api\/drivers\?from=.+&to=.+/);
+  assert.match(ed.html, /No driver<\/b>/);
+  assert.match(ed.html, /No score: too little driving/);
+  assert.match(ed.html, /Unregistered card/);
+  assert.match(ed.html, />92</);
+  assert.match(ed.html, /Truck A1/);
+  assert.match(ed.html, /\[Avg\. score:92\]/, 'the average counts only drivers with a score');
+  assert.match(ed.html, /id="dvAdd"/); assert.doesNotMatch(ro.html, /id="dvAdd"|data-dve/);
+  assert.match(app, /function rDrivers\(full\)\{if\(anOn\(\)\)\{drvLive\(full\);return\}var d=drvStats\(\);/, 'demo mode keeps its own list');
+});
+
 // The menu: six short sections, and every screen in the page keeps exactly one place in it, so old #links still work.
 test('the menu has six sections and every screen once', () => {
   const at = app.indexOf('NAV.length=0;'), block = app.slice(at, app.indexOf('.forEach(function(n){NAV.push(n)});', at));
@@ -750,5 +827,5 @@ test('findings 135 to 137: driver links count every admin\'s links, wait for the
   assert.match(app, /d\.noEd=!ed;/, 'the list knows when it was read before the device list');
   assert.match(app, /if\(D&&D\.noEd&&D\.drivers\.length&&!SA\.loading\)\{SA\.at=0;saLoad\(true\)\}/, 'and reads the links again once the device list is there');
   assert.match(app, /D\.noEd\?T\('جارِ التحميل…','Loading…'\):T\('أسطول كبير، لا تُعرض'/, '"Large fleet" only for a large fleet');
-  assert.match(app, /السائقون المسجلون وأرقام بطاقاتهم في شاشة الأجهزة/, 'the empty drivers screen says where the registered drivers are');
+  assert.match(app, /أو من شاشة الأجهزة، إدارة خادم التتبع/, 'the empty drivers screen says where the registered drivers are');
 });
