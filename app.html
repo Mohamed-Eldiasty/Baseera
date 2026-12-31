@@ -2076,7 +2076,7 @@ function drvStats(){var by={};units.forEach(function(u){if(u.drv>=0&&DRIVERS[u.d
  events.forEach(function(e){if(Date.now()-e.t>86400000)return;var u=byId[e.unit];if(!u||!(u.drv in by))return;var x=by[u.drv];if(e.type==='overspeed')x.ov++;else if(e.type==='harsh')x.ha++;else if(e.type==='idle')x.id++});
  return Object.keys(by).map(function(k){var x=by[k],r=rng(hash('drv'+k))(),dist=x.u.distToday||0,pen=x.ov*6+x.ha*4+x.id*2,base=88+Math.round(r*10);var sc=Math.max(35,Math.min(100,base-pen+Math.min(4,Math.round(dist/150))));
   return {name:T(DRIVERS[k][0],DRIVERS[k][1]),unit:x.u.name,uid:x.u.id,score:sc,ov:x.ov,ha:x.ha,id:x.id,dist:dist,hrs:x.u.engToday||0,st:st(x.u)}}).sort(function(a,b){return b.score-a.score})}
-function rDrivers(){var d=drvStats();if(!d.length){$('#v-drivers').innerHTML='<div class="card"><div class="empty">'+T('لا توجد بيانات سائقين. في الوضع المباشر سجّل السائقين وأرقام بطاقاتهم من شاشة الأجهزة، إدارة خادم التتبع.','No driver data. In live mode, add drivers and their card numbers on the Devices screen, under Tracking server admin.')+'</div></div>';return}
+function rDrivers(){var d=drvStats();if(!d.length){$('#v-drivers').innerHTML='<div class="card"><div class="empty">'+T('لا توجد درجات سائقين بعد. السائقون المسجلون وأرقام بطاقاتهم في شاشة الأجهزة، إدارة خادم التتبع، وتظهر درجة السائق هنا بعد أن يقرأ جهاز المركبة بطاقته أثناء القيادة.','No driver scores yet. Registered drivers and their card numbers are on the Devices screen, under Tracking server admin. A driver\'s score shows here once the vehicle\'s device reads their card while driving.')+'</div></div>';return}
  var avg=Math.round(d.reduce(function(a,x){return a+x.score},0)/d.length);
  var h='<div class="kpis">'+kpi('drivers',d.length,T('السائقون','Drivers'))+kpi('check',avg,T('متوسط التقييم','Avg. score'),scoreCol(avg))+kpi('speed',d.reduce(function(a,x){return a+x.ov},0),T('تجاوزات السرعة اليوم','Overspeed today'),'#dc2626')+kpi('alerts',d.reduce(function(a,x){return a+x.ha},0),T('قيادة عنيفة اليوم','Harsh events today'),'#d97706')+'</div>';
  h+='<div class="card"><h3>'+T('تقييم السائقين (اليوم)','Driver scorecard (today)')+'<small>'+T('التقييم = 100 − خصومات المخالفات','Score = 100 − violation penalties')+'</small></h3><div class="tw"><table><thead><tr><th>#</th><th>'+T('السائق','Driver')+'</th><th>'+T('المركبة','Vehicle')+'</th><th>'+T('الحالة','Status')+'</th><th>'+T('التقييم','Score')+'</th><th>'+T('المسافة','Distance')+'</th><th>'+T('ساعات القيادة','Hours')+'</th><th>'+T('تجاوز السرعة','Overspeed')+'</th><th>'+T('قيادة عنيفة','Harsh')+'</th><th>'+T('خمول','Idle')+'</th><th></th></tr></thead><tbody>'+
@@ -4870,8 +4870,8 @@ function saLoad(full){if(!dvEdOn())return null;if(SA.gen===GEN&&(SA.loading||(!f
  var g=GEN,me=SA={gen:g,at:Date.now(),loading:true,data:SA.gen===g?SA.data:null};
  Promise.all([trJson('/groups',{q:'all=true'}),trJson('/drivers',{q:'all=true'})]).then(function(x){var d={groups:x[0]||[],drivers:x[1]||[],links:null};
    // Which vehicles each driver is linked to: one request per vehicle, so only for a small fleet
-   var ed=SRV.devedit&&SRV.devedit.data,ids=ed?Object.keys(ed.raw):[];if(!d.drivers.length||!ids.length||ids.length>60)return d;
-   var links={};return cuEach(ids,function(id){return trJson('/drivers',{q:'deviceId='+id}).then(function(l){(l||[]).forEach(function(r){(links[r.id]=links[r.id]||[]).push(+id)})})}).then(function(){d.links=links;return d})})
+   var ed=SRV.devedit&&SRV.devedit.data,ids=ed?Object.keys(ed.raw):[];d.noEd=!ed;if(!d.drivers.length||!ids.length||ids.length>60)return d;
+   var links={};return cuEach(ids,function(id){return trJson('/drivers',{q:'all=true&deviceId='+id}).then(function(l){(l||[]).forEach(function(r){(links[r.id]=links[r.id]||[]).push(+id)})})}).then(function(){d.links=links;return d})})
   .then(function(d){if(g!==GEN||SA!==me)return;me.loading=false;me.data=d;if(S.view==='devices')rDevices(false)},
    function(e){if(g!==GEN||SA!==me)return;me.loading=false;me.err=e.message;if(S.view==='devices')rDevices(false)});
  return me}
@@ -4880,7 +4880,7 @@ function saHostOk(h){return /^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/.te
 // The company settings on the server win; the address kept in this browser fills in only when they have none.
 function saHost(ed){var l=ls('dtp-gpshost');if(!ed||!l||!l.host||(ed.settings&&ed.settings.gpsHost))return;
  ed.settings=Object.assign({},ed.settings||{},{gpsHost:l.host,apn:ed.settings&&ed.settings.apn||l.apn||'',localHost:true})}
-function saDevOpts(ed,sel){return Object.keys(ed.raw).map(function(k){return ed.raw[k]}).sort(function(a,b){return String(a.name).localeCompare(String(b.name))})
+function saDevOpts(ed,sel,pick){return (pick?'<option value="">'+T('اختر مركبة','Choose a vehicle')+'</option>':'')+Object.keys(ed.raw).map(function(k){return ed.raw[k]}).sort(function(a,b){return String(a.name).localeCompare(String(b.name))})
  .map(function(d){return '<option value="'+d.id+'"'+(String(sel)===String(d.id)?' selected':'')+'>'+esc(d.name)+' · '+esc(d.uniqueId||'')+'</option>'}).join('')}
 function saCard(){var v=$('#v-devices'),ed=SRV.devedit&&SRV.devedit.data;if(!v||!ed||!dvEdOn())return;
  var sa=saLoad(false),D=sa&&sa.data,c=$('#saCard');if(!c){c=document.createElement('div');c.className='card';c.id='saCard';v.appendChild(c)}
@@ -4894,14 +4894,16 @@ function saCard(){var v=$('#v-devices'),ed=SRV.devedit&&SRV.devedit.data;if(!v||
    :'<p class="small muted">'+T('لا توجد مجموعات. اختر مجموعة كل جهاز من زر تعديل بعد إنشائها.','No groups yet. Pick each device\'s group from Edit once a group exists.')+'</p>';
   h+='<h4 style="margin-top:14px">'+T('السائقون','Drivers')+' <button class="btn sm" type="button" id="saDAdd">+ '+T('سائق','Driver')+'</button></h4>';
   h+=D.drivers.length?'<div class="tw"><table id="saDT"><thead><tr><th>'+T('السائق','Driver')+'</th><th>'+T('رقم البطاقة (Driver ID)','Card number (Driver ID)')+'</th><th>'+T('المركبات المربوطة','Linked vehicles')+'</th><th></th></tr></thead><tbody>'+D.drivers.map(function(r){
-    var l=D.links?(D.links[r.id]||[]).map(function(id){return raw[id]?esc(raw[id].name):''}).filter(Boolean).join('، ')||'—':'<span class="muted">'+T('أسطول كبير، لا تُعرض','Large fleet, not listed')+'</span>';
+    var l=D.links?(D.links[r.id]||[]).map(function(id){return raw[id]?esc(raw[id].name):''}).filter(Boolean).join('، ')||'—':'<span class="muted">'+(D.noEd?T('جارِ التحميل…','Loading…'):T('أسطول كبير، لا تُعرض','Large fleet, not listed'))+'</span>';
     return '<tr><td><b>'+esc(r.name)+'</b></td><td class="mono" dir="ltr">'+esc(r.uniqueId)+'</td><td>'+l+'</td><td><button class="btn sm" type="button" data-sade="'+r.id+'">'+T('تعديل','Edit')+'</button> <button class="btn sm" type="button" data-sadl="'+r.id+'">'+T('ربط بمركبة','Link a vehicle')+'</button> <button class="btn sm" type="button" data-sadu="'+r.id+'">'+T('فك الربط','Unlink')+'</button> <button class="btn sm d" type="button" data-sadx="'+r.id+'">'+T('حذف','Delete')+'</button></td></tr>'}).join('')+'</tbody></table></div>'
    :'<p class="small muted">'+T('لا يوجد سائقون. رقم البطاقة هو ما يقرأه الجهاز من بطاقة السائق أو مفتاح iButton.','No drivers yet. The card number is what the device reads from the driver card or iButton key.')+'</p>';
   var l=ls('dtp-gpshost'),srv=ed.settings&&ed.settings.gpsHost&&!ed.settings.localHost;
   h+='<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn sm" type="button" id="saAcc">'+T('ضبط المسافة الكلية وساعات المحرك','Set total distance and engine hours')+'</button><button class="btn sm" type="button" id="saHostB">'+T('عنوان الخادم لرسائل الإعداد','Server address for the setup text')+'</button><span class="small muted">'+
    (srv?T('العنوان من إعدادات الشركة: ','Address from the company settings: ')+'<span dir="ltr">'+esc(ed.settings.gpsHost)+'</span>':l&&l.host?T('العنوان المحفوظ في هذا المتصفح: ','Address kept in this browser: ')+'<span dir="ltr">'+esc(l.host)+'</span>':T('لم يُسجَّل عنوان بعد','No address set yet'))+'</span></div>';
  }
- c.innerHTML=h;if(D)saWire(D,ed)}
+ c.innerHTML=h;if(D)saWire(D,ed);
+ // The list was read before the device list (the install screen opened first): read the links again now
+ if(D&&D.noEd&&D.drivers.length&&!SA.loading){SA.at=0;saLoad(true)}}
 function saWire(D,ed){
  var gOf=function(id){return D.groups.find(function(g){return String(g.id)===String(id)})},dOf=function(id){return D.drivers.find(function(r){return String(r.id)===String(id)})};
  var gName=function(g){return '<div class="fgrid"><label class="f">'+T('اسم المجموعة *','Group name *')+'<input type="text" id="saGN" maxlength="120" value="'+esc(g&&g.name||'')+'"></label></div>'};
@@ -4928,22 +4930,39 @@ function saWire(D,ed){
  $$('[data-sadx]').forEach(function(b){b.onclick=function(){var r=dOf(b.dataset.sadx);if(!r)return;
   coBox(T('حذف ','Delete ')+esc(r.name),'<p>'+T('يُحذف السائق من خادم التتبع ويُفك ربطه بالمركبات. المواقع المسجلة لا تتغير.','The driver is deleted from the tracking server and unlinked from vehicles. Recorded positions do not change.')+'</p>',function(){return trJson('/drivers/'+r.id,{method:'DELETE'})},saDone);
   var o=$('#mO');if(o){o.textContent=T('حذف','Delete');o.className='btn d'}}});
- var linkBox=function(r,on){var mine=D.links&&D.links[r.id]||null,opts=on||!mine?saDevOpts(ed):mine.map(function(id){var d=ed.raw[id];return d?'<option value="'+id+'">'+esc(d.name)+' · '+esc(d.uniqueId||'')+'</option>':''}).join('');
+ var linkBox=function(r,on){var mine=D.links&&D.links[r.id]||null,opts=on||!mine?saDevOpts(ed,null,true):mine.map(function(id){var d=ed.raw[id];return d?'<option value="'+id+'">'+esc(d.name)+' · '+esc(d.uniqueId||'')+'</option>':''}).join('');
   if(!on&&mine&&!mine.length){toast(T('السائق غير مربوط بأي مركبة','The driver is not linked to any vehicle'),'warn');return}
   coBox((on?T('ربط ','Link '):T('فك ربط ','Unlink '))+esc(r.name),'<div class="fgrid"><label class="f">'+T('المركبة','Vehicle')+'<select id="saDV">'+opts+'</select></label></div>',function(){var id=+$('#saDV').value;if(!id)return Promise.reject(new Error(T('اختر مركبة','Choose a vehicle')));
    return trJson('/permissions',{method:on?'POST':'DELETE',body:{deviceId:id,driverId:r.id}})},saDone);if(!on){var o=$('#mO');if(o)o.textContent=T('فك الربط','Unlink')}};
  $$('[data-sadl]').forEach(function(b){b.onclick=function(){var r=dOf(b.dataset.sadl);if(r)linkBox(r,true)}});
  $$('[data-sadu]').forEach(function(b){b.onclick=function(){var r=dOf(b.dataset.sadu);if(r)linkBox(r,false)}});
- $('#saAcc').onclick=function(){coBox(T('ضبط المسافة الكلية وساعات المحرك','Set total distance and engine hours'),'<div class="fgrid"><label class="f">'+T('المركبة','Vehicle')+'<select id="saAV">'+saDevOpts(ed)+'</select></label>'+
+ $('#saAcc').onclick=function(){var cur=null,ok=null;coBox(T('ضبط المسافة الكلية وساعات المحرك','Set total distance and engine hours'),'<div class="note" style="border-color:var(--crit)">'+T('تنبيه: خادم التتبع يحسب مسافة الفترة وساعاتها من الفرق بين أول قراءة وآخر قراءة فيها. لذلك يظهر الفرق كله بين القراءة الحالية والجديدة مسافةً مقطوعة وساعاتِ تشغيل في تقارير اليوم الذي يُضبط فيه العداد، وفي الأسبوع والشهر اللذين يضمانه، وبالسالب لو كان الرقم الجديد أقل. لا يمكن التراجع عنه، وأي ضبط آخر يصنع قفزة ثانية.','Warning: the tracking server works out a period\'s distance and hours as the last reading minus the first. So the whole difference between the current reading and the new one shows as distance driven and engine hours in the reports of the day the counter is set, and of the week and month around it, and as a negative figure when the new number is lower. It cannot be undone, and setting it again makes a second jump.')+'</div><div class="fgrid"><label class="f">'+T('المركبة','Vehicle')+'<select id="saAV">'+saDevOpts(ed,null,true)+'</select></label>'+
    '<label class="f">'+T('المسافة الكلية (كم)','Total distance (km)')+'<input type="number" id="saAK" min="0" max="10000000" step="0.1" inputmode="decimal" dir="ltr"></label>'+
    '<label class="f">'+T('ساعات المحرك','Engine hours')+'<input type="number" id="saAH" min="0" max="1000000" step="0.1" inputmode="decimal" dir="ltr"></label></div>'+
-   '<p class="small muted">'+T('اكتب القراءة من عداد المركبة عند التركيب. اترك الخانة فارغة لو لا تريد تغييرها. يُطبَّق على آخر موقع أرسله الجهاز ويستمر العد منه.','Type the reading from the vehicle at install. Leave a box empty to keep it. It applies to the last position the device sent and counting goes on from it.')+'</p>',
+   '<div class="small" id="saACur" style="margin-top:6px"></div><p class="small muted">'+T('اكتب القراءة من عداد المركبة عند التركيب. اترك الخانة فارغة لو لا تريد تغييرها. يُطبَّق على آخر موقع أرسله الجهاز ويستمر العد منه.','Type the reading from the vehicle at install. Leave a box empty to keep it. It applies to the last position the device sent and counting goes on from it.')+'</p><div class="small" id="saAOk" style="color:var(--crit);font-weight:600" aria-live="polite"></div>',
   function(){var id=+$('#saAV').value,d=ed.raw[id],k=$('#saAK').value.trim(),hr=$('#saAH').value.trim(),body={deviceId:id};
    if(!d)return Promise.reject(new Error(T('اختر مركبة','Choose a vehicle')));if(!d.positionId)return Promise.reject(new Error(T('الجهاز لم يرسل أي موقع بعد، فلا يمكن الضبط قبل أول إشارة','The device has sent no position yet, so this cannot be set before the first signal')));
    if(k===''&&hr==='')return Promise.reject(new Error(T('اكتب المسافة أو الساعات','Type the distance or the hours')));
    if(k!==''){var kn=+k;if(!isFinite(kn)||kn<0||kn>1e7)return Promise.reject(new Error(T('المسافة غير صحيحة','The distance is not valid')));body.totalDistance=Math.round(kn*1000)}
    if(hr!==''){var hn=+hr;if(!isFinite(hn)||hn<0||hn>1e6)return Promise.reject(new Error(T('الساعات غير صحيحة','The hours are not valid')));body.hours=Math.round(hn*3600000)}
-   return trJson('/devices/'+id+'/accumulators',{method:'PUT',body:body})},function(){if(typeof liveRefresh==='function')liveRefresh();saDone()})};
+   if(!cur||cur.id!==id)return Promise.reject(new Error(T('انتظر حتى تظهر القراءة الحالية للمركبة','Wait for the vehicle\'s current reading to show')));
+   // The first press shows what will change, by vehicle and both numbers; only a second press with the same values saves
+   var key=[id,k,hr].join('|');if(ok!==key){ok=key;var f=function(v,u){return v==null?'—':num(v,1)+' '+u};
+    $('#saAOk').innerHTML=T('ستتغير قراءة ','The reading of ')+'<b>'+esc(d.name)+'</b>'+T(':',' changes:')+
+     (k!==''?'<br>'+T('المسافة الكلية من ','Total distance from ')+f(cur.km,T('كم','km'))+T(' إلى ',' to ')+f(+k,T('كم','km'))+(cur.km!=null?' ('+T('قفزة ','a jump of ')+f(+k-cur.km,T('كم','km'))+')':''):'')+
+     (hr!==''?'<br>'+T('ساعات المحرك من ','Engine hours from ')+f(cur.h,T('س','h'))+T(' إلى ',' to ')+f(+hr,T('س','h'))+(cur.h!=null?' ('+T('قفزة ','a jump of ')+f(+hr-cur.h,T('س','h'))+')':''):'')+
+     '<br>'+T('اضغط «تأكيد الضبط» للحفظ.','Press Confirm the setting to save.');$('#mO').textContent=T('تأكيد الضبط','Confirm the setting');$('#mO').className='btn d';return Promise.reject(new Error(''))}
+   return trJson('/devices/'+id+'/accumulators',{method:'PUT',body:body})},function(){if(typeof liveRefresh==='function')liveRefresh();saDone()});
+  // The current reading, from the last position the device sent, shows once a vehicle is chosen; any change asks again
+  var again=function(){ok=null;$('#saAOk').textContent='';var o=$('#mO');if(o){o.textContent=T('حفظ','Save');o.className='btn p'}};
+  $('#saAK').oninput=again;$('#saAH').oninput=again;
+  $('#saAV').onchange=function(){again();cur=null;var id=+this.value,d=ed.raw[id],el=$('#saACur'),g=GEN;if(!d){el.textContent='';return}
+   if(!d.positionId){el.textContent=T('الجهاز لم يرسل أي موقع بعد.','The device has sent no position yet.');return}
+   el.textContent=T('جارِ قراءة القراءة الحالية…','Reading the current reading…');
+   trJson('/positions',{q:'id='+encodeURIComponent(d.positionId)}).then(function(l){if(g!==GEN||+$('#saAV').value!==id)return;var a=(l&&l[0]&&l[0].attributes)||{};
+    cur={id:id,km:typeof a.totalDistance==='number'?a.totalDistance/1000:null,h:typeof a.hours==='number'?a.hours/3600000:null};
+    el.innerHTML=T('القراءة الحالية: ','Current reading: ')+'<b>'+(cur.km==null?'—':num(cur.km,1))+' '+T('كم','km')+'</b> · <b>'+(cur.h==null?'—':num(cur.h,1))+' '+T('س','h')+'</b>'},
+    function(e){if(g===GEN&&+$('#saAV').value===id)el.textContent=e.message})}};
  $('#saHostB').onclick=function(){var l=ls('dtp-gpshost')||{},srv=ed.settings&&ed.settings.gpsHost&&!ed.settings.localHost;
   coBox(T('عنوان الخادم لرسائل الإعداد','Server address for the setup text'),(srv?'<div class="note">'+T('إعدادات الشركة على الخادم فيها عنوان، وهو المستخدم في الرسائل.','The company settings on the server have an address, and the setup text uses it.')+'</div>':'')+
    '<div class="fgrid"><label class="f">'+T('عنوان خادم التتبع','Tracking server address')+'<input type="text" id="saHH" dir="ltr" maxlength="253" placeholder="tracking.example.com" value="'+esc(l.host||'')+'"></label>'+
@@ -4962,11 +4981,15 @@ function saPosRows(list){var p2=function(n){return String(n).padStart(2,'0')},tm
   v=function(x){return x==null||x===''?'':x},yn=function(x){return typeof x==='boolean'?(x?T('نعم','Yes'):T('لا','No')):''};
  return list.map(function(p){var a=p.attributes||{};return [tm(p.fixTime),v(p.latitude),v(p.longitude),typeof p.speed==='number'?Math.round(p.speed*1.852*10)/10:'',v(p.course),v(p.altitude),yn(p.valid),v(a.sat),yn(a.ignition),yn(a.motion),
   typeof a.totalDistance==='number'?Math.round(a.totalDistance/100)/10:'',v(a.power),v(a.io9),v(a.adc1),v(p.address)]})}
-function saPosH(){return [T('الوقت (حسب الجهاز)','Time (device)'),T('خط العرض','Latitude'),T('خط الطول','Longitude'),T('السرعة (كم/س)','Speed (km/h)'),T('الاتجاه','Course'),T('الارتفاع (م)','Altitude (m)'),T('موقع صالح','Valid fix'),T('الأقمار','Satellites'),T('الإشعال','Ignition'),T('الحركة','Motion'),T('المسافة الكلية (كم)','Total distance (km)'),T('جهد التغذية (V)','Power (V)'),'io9 (mV)','adc1 (V)',T('العنوان','Address')]}
+function saPosH(){return [T('وقت الموقع (بتوقيت المتصفح)','Fix time (browser time zone)'),T('خط العرض','Latitude'),T('خط الطول','Longitude'),T('السرعة (كم/س)','Speed (km/h)'),T('الاتجاه','Course'),T('الارتفاع (م)','Altitude (m)'),T('موقع صالح','Valid fix'),T('الأقمار','Satellites'),T('الإشعال','Ignition'),T('الحركة','Motion'),T('المسافة الكلية (كم)','Total distance (km)'),T('جهد التغذية (V)','Power (V)'),'io9 (mV)','adc1 (V)',T('العنوان','Address')]}
+// One day per request (an answer over 4.5 MB is refused, about 6,400 positions), joined here; a day that fails is named.
 function saPos(kind){var m=$('#rMsg'),u=byId[$('#rU').value],r=repDays(),g=GEN;if(!m)return;m.style.color='';
  if(!u||!u.devId){m.textContent=T('اختر مركبة واحدة لتنزيل مواقعها','Choose one vehicle to download its positions');return}if(r.err){m.textContent=r.err;return}
- m.textContent=T('جارِ تنزيل المواقع…','Downloading positions…');
- trJson('/reports/route',{q:'deviceId='+encodeURIComponent(u.devId)+'&from='+encodeURIComponent(new Date(r.from).toISOString())+'&to='+encodeURIComponent(new Date(r.to+86400000).toISOString())}).then(function(list){if(g!==GEN)return;list=list||[];
+ var all=[],i=0,day=function(){if(g!==GEN)return Promise.reject(new Error(''));if(i>=r.days.length)return Promise.resolve(all);var k=r.days[i],a=dayStart(k),b=i+1<r.days.length?dayStart(r.days[i+1]):r.to;
+   m.textContent=T('جارِ تنزيل المواقع… يوم ','Downloading positions… day ')+num(i+1)+' / '+num(r.days.length);
+   return trJson('/reports/route',{q:'deviceId='+encodeURIComponent(u.devId)+'&from='+encodeURIComponent(new Date(a).toISOString())+'&to='+encodeURIComponent(new Date(b).toISOString())}).then(function(l){all=all.concat(l||[]);i++;return day()},
+    function(e){throw new Error(T('تعذر تنزيل مواقع يوم ','Could not download the positions of ')+k+': '+(e&&e.message||''))})};
+ day().then(function(list){if(g!==GEN)return;list=list||[];
   if(!list.length){m.textContent=T('لا توجد مواقع لهذه المركبة في الفترة المحددة','No positions for this vehicle in the selected period');return}
   var name='positions-'+String(u.name).replace(/[^\w\u0600-\u06FF-]+/g,'_').slice(0,40);m.textContent=T('عدد المواقع: ','Positions: ')+num(list.length);
   if(kind==='xl')xlsxOut(name,saPosH(),saPosRows(list));else csv(name,saPosH(),saPosRows(list))},function(e){if(g===GEN){m.style.color='var(--crit)';m.textContent=e.message}})}

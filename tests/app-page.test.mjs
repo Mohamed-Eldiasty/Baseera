@@ -661,3 +661,94 @@ test('the device form offers the tracking server groups and saves the pick', () 
   assert.match(app, /var _saForm=dvForm;dvForm=function\(d,ed\)\{[^]*?<select id="dvG"><option value="0">/);
   assert.match(app, /var _saFrom=dvFromForm;dvFromForm=function\(old,ed\)\{var o=_saFrom\.apply\(this,arguments\),g=\$\('#dvG'\);if\(g\)o\.groupId=\+g\.value\|\|0;return o\}/);
 });
+
+// Findings 131 to 137 (the tracking server admin of #74), run in a small fake page
+function saSandbox(calls, replies) {
+  const els = {};
+  const el = (id) => (els[id] = els[id] || { id, value: '', textContent: '', innerHTML: '', className: '', disabled: false, onclick: null, onchange: null, oninput: null });
+  const ctx = {
+    GEN: 1, S: { source: 'live', via: 'session' }, SRV: {}, SA: {}, byId: {}, console,
+    T: (a) => a, esc: (s) => String(s), num: (n) => String(Math.round(n * 10) / 10), toast() {}, ls: () => null,
+    ymd: (t) => new Date(t).toISOString().slice(0, 10), dayStart: (s) => Date.parse(s + 'T00:00:00Z'),
+    $: (q) => el(q.replace(/^#/, '')), $$: () => [],
+    coBox(title, body, save) { ctx.box = { title, body, save }; },
+    trJson(path, o) { calls.push([path, o || {}]); const r = replies(path, o || {}); return r instanceof Error ? Promise.reject(r) : Promise.resolve(r); },
+    csv(name, h, rows) { ctx.out = { name, h, rows }; }, xlsxOut(name, h, rows) { ctx.out = { name, h, rows }; },
+  };
+  ctx.els = els;
+  return ctx;
+}
+
+test('finding 131: the counter box shows the current reading, warns of the jump, and saves only on a second press that names both numbers', async () => {
+  const calls = [];
+  const ctx = saSandbox(calls, (p) => (p === '/positions' ? [{ attributes: { totalDistance: 124000000, hours: 3600000 * 1500 } }] : {}));
+  const code = app.slice(app.indexOf('function saDevOpts('), app.indexOf('var _saForm=dvForm;'));
+  vm.createContext(ctx);
+  vm.runInContext(code + ';this.saWire=saWire;this.saDevOpts=saDevOpts;', ctx);
+  const ed = { raw: { 7: { id: 7, name: 'Truck 391', uniqueId: '35', positionId: 99 }, 8: { id: 8, name: 'Truck 406', uniqueId: '36' } } };
+  assert.match(ctx.saDevOpts(ed, null, true), /^<option value="">اختر مركبة<\/option>/, 'finding 134: no vehicle is chosen until the user picks one');
+  assert.doesNotMatch(ctx.saDevOpts(ed), /^<option value="">/, 'the plain list keeps no blank option');
+  ctx.saWire({ groups: [], drivers: [], links: {} }, ed);
+  ctx.els.saAcc.onclick();
+  assert.match(ctx.box.body, /لا يمكن التراجع عنه/, 'the warning says it cannot be undone');
+  assert.match(ctx.box.body, /<select id="saAV"><option value="">/, 'the box opens with no vehicle chosen');
+  ctx.els.saAV.value = '';
+  await assert.rejects(ctx.box.save(), /اختر مركبة/);
+  ctx.els.saAV.value = '7'; ctx.els.saAV.onchange.call(ctx.els.saAV);
+  ctx.els.saAK.value = '125000';
+  // Saving before the reading has come back is refused
+  await assert.rejects(ctx.box.save(), /انتظر حتى تظهر القراءة الحالية/);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ['/positions', { q: 'id=99' }], 'the reading comes from the last position the device sent');
+  assert.match(ctx.els.saACur.innerHTML, /124000.*كم.*1500.*س/, 'the current distance and hours are shown');
+  // First press: nothing is sent, the box names the vehicle and both numbers
+  await assert.rejects(ctx.box.save(), (e) => e.message === '');
+  assert.equal(calls.filter((c) => c[0].includes('accumulators')).length, 0, 'the first press sends nothing');
+  assert.match(ctx.els.saAOk.innerHTML, /Truck 391/);
+  assert.match(ctx.els.saAOk.innerHTML, /124000 كم إلى 125000 كم \(قفزة 1000 كم\)/);
+  assert.equal(ctx.els.mO.textContent, 'تأكيد الضبط');
+  // Changing a number asks again
+  ctx.els.saAK.value = '126000'; ctx.els.saAK.oninput();
+  assert.equal(ctx.els.saAOk.textContent, '');
+  await assert.rejects(ctx.box.save(), (e) => e.message === '');
+  assert.equal(calls.filter((c) => c[0].includes('accumulators')).length, 0);
+  await ctx.box.save();
+  const put = calls.find((c) => c[0] === '/devices/7/accumulators');
+  assert.deepEqual(JSON.parse(JSON.stringify(put[1])), { method: 'PUT', body: { deviceId: 7, totalDistance: 126000000 } }, 'the second press sends the numbers shown');
+  // A vehicle that has sent nothing yet says so and cannot be set
+  ctx.els.saAV.value = '8'; ctx.els.saAV.onchange.call(ctx.els.saAV);
+  assert.match(ctx.els.saACur.textContent, /لم يرسل أي موقع بعد/);
+});
+
+test('findings 132 and 133: positions download one day per request, for exactly the days chosen, and a failed day is named', async () => {
+  const calls = [];
+  let fail = null;
+  const ctx = saSandbox(calls, (p, o) => (fail && o.q.includes(fail) ? new Error('too large') : [{ fixTime: o.q.match(/from=([^&]+)/)[1], latitude: 24, longitude: 46, speed: 0, attributes: {} }]));
+  ctx.byId = { L1: { devId: 5, name: '391' } };
+  ctx.repDays = () => ({ days: ['2026-12-01', '2026-12-02', '2026-12-03'], from: Date.parse('2026-12-01T00:00:00Z'), to: Date.parse('2026-12-04T00:00:00Z') });
+  vm.createContext(ctx);
+  vm.runInContext(app.slice(app.indexOf('function saPosRows('), app.indexOf('var _saRep=rReports;')) + ';this.saPos=saPos;', ctx);
+  ctx.els.rU = { value: 'L1' }; ctx.els.rMsg = { style: {}, textContent: '' };
+  ctx.saPos('csv');
+  for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r));
+  const qs = calls.map((c) => decodeURIComponent(c[1].q));
+  assert.equal(qs.length, 3, 'one request per day');
+  assert.match(qs[0], /from=2026-12-01T00:00:00.000Z&to=2026-12-02T00:00:00.000Z/);
+  assert.match(qs[2], /from=2026-12-03T00:00:00.000Z&to=2026-12-04T00:00:00.000Z/, 'the last day ends where the range ends, with no extra day');
+  assert.equal(ctx.out.rows.length, 3, 'the days are joined into one file');
+  assert.match(ctx.out.h[0], /بتوقيت المتصفح/, 'finding 137: the time column says whose clock it is');
+  calls.length = 0; ctx.out = null;
+  fail = 'from=' + encodeURIComponent('2026-12-02T00:00:00.000Z');
+  ctx.saPos('csv');
+  for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r));
+  assert.equal(ctx.out, null, 'nothing half-downloaded is saved');
+  assert.match(ctx.els.rMsg.textContent, /2026-12-02/, 'the day that failed is named');
+});
+
+test('findings 135 to 137: driver links count every admin\'s links, wait for the device list, and the drivers screen says where drivers are kept', () => {
+  assert.match(app, /trJson\('\/drivers',\{q:'all=true&deviceId='\+id\}\)/, 'a link made by another admin is listed too');
+  assert.match(app, /d\.noEd=!ed;/, 'the list knows when it was read before the device list');
+  assert.match(app, /if\(D&&D\.noEd&&D\.drivers\.length&&!SA\.loading\)\{SA\.at=0;saLoad\(true\)\}/, 'and reads the links again once the device list is there');
+  assert.match(app, /D\.noEd\?T\('جارِ التحميل…','Loading…'\):T\('أسطول كبير، لا تُعرض'/, '"Large fleet" only for a large fleet');
+  assert.match(app, /السائقون المسجلون وأرقام بطاقاتهم في شاشة الأجهزة/, 'the empty drivers screen says where the registered drivers are');
+});
