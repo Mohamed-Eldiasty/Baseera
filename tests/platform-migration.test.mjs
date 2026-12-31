@@ -44,7 +44,7 @@ test('the SIM cards screen shows live SIM facts as recorded, sorts by renewal, a
   const sim = ctx.simRows();
   assert.equal(sim.every(r => r.op && r.ren), true, 'the simulation has sample operators and dates');
   const r0 = app.indexOf('function rSims('), r = app.slice(r0, app.indexOf('/* ---------- Overrides', r0));
-  assert.match(r, /S\.source==='live'\?T\('كما سُجّلت على كل جهاز في خادم التتبع','As recorded on each device on the tracking server'\):T\('بيانات محاكاة','Simulated data'\)/);
+  assert.match(r, /S\.source==='live'\?T\('كما سُجّلت في بيانات كل جهاز','As recorded in each device\\'s details'\):T\('بيانات محاكاة','Simulated data'\)/);
   assert.match(r, /csv\('sims'/, 'the list exports');
   assert.match(app, /phone:v\.sim&&v\.sim\.phone\|\|'',sim:v\.sim\|\|null,/, 'a signed-in account reads the same SIM facts');
   assert.equal((app.match(/\['sims','تجديد شرائح SIM','SIM renewals'\]/g) || []).length, 1, 'the screen is in the menu once, named apart from the registry\'s SIM tab');
@@ -425,7 +425,7 @@ test('equipment: each machine with the readings its device sent, and a work orde
   assert.match(e, /return units\.filter\(function\(u\)\{return u\.live&&u\.devId!=null&&cuvHas\(u\.devId\)&&eqHeavy\(u\)\}\)/, 'follows the customer picker');
   assert.match(e, /\(d\.hours==null\?'—':num\(d\.hours\)\)/, 'a reading not sent stays empty');
   assert.match(e, /d\.power<lv\?'sv-crit'/);
-  assert.match(e, /EQ\.lv=v>=5&&v<=30\?v:11\.5/, 'the company\'s low voltage limit, as the settings form shows it');
+  assert.match(e, /EQ\.lvSet=v>=5&&v<=30;EQ\.lv=EQ\.lvSet\?v:11\.5/, 'the company\'s low voltage limit, as the settings form shows it');
   assert.match(e, /mlWoForm\(\{deviceId:id,type:'CM',desc:T\('أكواد أعطال: ','Fault codes: '\)\+eqDtc\(u\.live\)\}/);
   assert.match(e, /var wo=S\.via==='session'|wo=S\.via==='session'/, 'work orders need an account signed in');
   assert.match(app, /function mlWoForm\(w,after\)/);

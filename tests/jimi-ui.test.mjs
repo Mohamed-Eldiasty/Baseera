@@ -113,7 +113,7 @@ test('rules: geofence enter, engine on and no connection', () => {
 test('rules: e-mail and device commands are shown but cannot be chosen, and the page says where rules run', () => {
   const block = app.slice(app.indexOf('/* ---------- Customer rules (Jimi item 2)'), app.indexOf('/* ---------- Overrides ---------- */'));
   assert.equal((block.match(/name="crAct" disabled/g) || []).length, 2);
-  assert.match(block, /مقفل في النسخة التجريبية/);
+  assert.match(block, /موقوف في المنصة/);
   assert.match(block, /طالما الصفحة مفتوحة/);
   assert.doesNotMatch(block, /api\(|fetch\(|sendCmd|command\(/, 'a rule never sends anything to a device or the server');
   assert.match(block, /BKEYS\.push\('dtp-crules'\)/, 'rules are in the backup file');

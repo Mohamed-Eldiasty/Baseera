@@ -521,6 +521,11 @@ export default async function handler(req, res) {
       range.to.toISOString()
     );
 
+    // One row per vehicle per day (the dashboard's last 7 days)
+    if (action === "summary" && q.get("daily") === "true") {
+      params.set("daily", "true");
+    }
+
     // Event type filter
     if (action === "events") {
       const eventType = q.get("eventType");
