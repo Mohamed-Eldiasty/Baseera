@@ -37,6 +37,33 @@ export function reliability(workOrders, period, basisH) {
   };
 }
 
+// Item 12: what a vehicle cost in the period, from the work orders opened in it.
+//   parts, tyres, labour, other  from the cost lines of work orders that have them
+//   unsplit                      the cost of work orders entered as one figure, with no lines
+//   missingCost                  work orders with no cost at all: counted, never taken as 0
+//   per100Km, perEngineHour      against the distance and engine hours in Traccar's report, only when there is enough of
+//                                either (over 100 km, over 1 hour) and no work order is missing its cost
+//   ofValue                      the cost as a share of the vehicle's current value, only when the company entered one
+// The figures inform a decision to repair or sell; the screen makes no decision.
+export const COST_KINDS = ['part', 'tyre', 'labour', 'other'];
+export function costOf(workOrders, period, util, value) {
+  const w = workOrders.filter(x => inPeriod(x.opened, period)), by = { part: 0, tyre: 0, labour: 0, other: 0 };
+  let unsplit = 0, missingCost = 0;
+  for (const x of w) {
+    if (Array.isArray(x.lines) && x.lines.length) for (const l of x.lines) by[COST_KINDS.includes(l.kind) ? l.kind : 'other'] += (+l.qty || 0) * (+l.unit || 0);
+    else if (known(x.cost)) unsplit += +x.cost;
+    else missingCost++;
+  }
+  const total = by.part + by.tyre + by.labour + by.other + unsplit, km = util?.distanceKm, h = util?.engineHours;
+  const v = known(value) && +value > 0 ? +value : null;
+  return {
+    workOrders: w.length, total: r2(total), parts: r2(by.part), tyres: r2(by.tyre), labour: r2(by.labour), other: r2(by.other), unsplit: r2(unsplit), missingCost,
+    per100Km: !missingCost && km > 100 ? r2(total / km * 100) : null,
+    perEngineHour: !missingCost && h > 1 ? r2(total / h) : null,
+    value: v, ofValue: v && !missingCost ? r1(total / v * 100) : null,
+  };
+}
+
 // Utilization and fuel from Traccar's summary report for the period.
 // Traccar gives engineHours in ms, distance in m, spentFuel in litres (from the fuel level falling, so a refuel makes it wrong).
 export function utilization(summary, basisH) {
