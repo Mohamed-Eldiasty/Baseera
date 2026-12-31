@@ -44,7 +44,7 @@ test('the SIM cards screen shows live SIM facts as recorded, sorts by renewal, a
   const sim = ctx.simRows();
   assert.equal(sim.every(r => r.op && r.ren), true, 'the simulation has sample operators and dates');
   const r0 = app.indexOf('function rSims('), r = app.slice(r0, app.indexOf('/* ---------- Overrides', r0));
-  assert.match(r, /S\.source==='live'\?T\('كما سُجّلت على كل جهاز في خادم التتبع','As recorded on each device on the tracking server'\):T\('بيانات محاكاة','Simulated data'\)/);
+  assert.match(r, /S\.source==='live'\?T\('كما سُجّلت في بيانات كل جهاز','As recorded in each device\\'s details'\):T\('بيانات محاكاة','Simulated data'\)/);
   assert.match(r, /csv\('sims'/, 'the list exports');
   assert.match(app, /phone:v\.sim&&v\.sim\.phone\|\|'',sim:v\.sim\|\|null,/, 'a signed-in account reads the same SIM facts');
   assert.equal((app.match(/\['sims','تجديد شرائح SIM','SIM renewals'\]/g) || []).length, 1, 'the screen is in the menu once, named apart from the registry\'s SIM tab');
