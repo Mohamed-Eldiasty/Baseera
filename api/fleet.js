@@ -21,7 +21,7 @@
  */
 
 import { sameSecret } from "./_lib.js";
-import { simFrom, signalsFrom, faultsFrom, connectionOf } from "./_tracking.js";
+import { simFrom, engineFrom, signalsFrom, faultsFrom, connectionOf } from "./_tracking.js";
 
 const REPORTS = {
   route: "route",
@@ -189,6 +189,8 @@ function normalizeDevice(device, position) {
     model: device.model || null,
     phone: device.phone || null,
     sim: simFrom(device),
+    // Which signal follows the key, as set on the device in Baseera (see engineFrom in api/_tracking.js)
+    engine: engineFrom(device),
 
     // GPS information
     lat: p.latitude ?? null,
@@ -571,6 +573,8 @@ export default async function handler(req, res) {
 
           return {
             time: position.fixTime ?? null,
+            // when the device sent the record (a record with no GPS fix carries an older fix time)
+            sent: position.deviceTime ?? null,
             lat: position.latitude ?? null,
             lon: position.longitude ?? null,
             course: position.course ?? null,
@@ -582,6 +586,9 @@ export default async function handler(req, res) {
 
             valid: position.valid ?? null,
             ignition: attributes.ignition ?? null,
+            // the key on input 1 and the external volts, for idle against stopped (Dec 31)
+            in1: [true, 1, "1", "true"].includes(attributes.in1) ? true : [false, 0, "0", "false"].includes(attributes.in1) ? false : null,
+            power: numberOrNull(attributes.power),
             io9: numberOrNull(attributes.io9) ?? (numberOrNull(attributes.adc1) === null ? null : Math.round(numberOrNull(attributes.adc1) * 1000))
           };
         });
