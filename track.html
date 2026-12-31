@@ -9,18 +9,21 @@
 <p id="msg" aria-live="polite"><span class="ar">جارٍ التحميل…</span><span class="en">Loading…</span></p>
 <div class="meta" id="meta" hidden><div><span class="ar">وقت هذا المكان:</span><span class="en">Time of this place:</span> <b id="fix">—</b></div><div><span class="ar">آخر اتصال من الجهاز:</span><span class="en">Last contact from the device:</span> <b id="upd">—</b></div><div><span class="ar">ينتهي الرابط:</span><span class="en">Link expires:</span> <b id="exp">—</b></div></div>
 <iframe id="map" title="Map" hidden referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin"></iframe>
+<p id="more" hidden><button class="btn" type="button"><span class="ar">توقف التحديث التلقائي بعد 30 دقيقة دون استخدام. اضغط للتحديث.</span><span class="en">Automatic refresh stopped after 30 minutes without use. Press to refresh.</span></button></p>
 <p id="ext" hidden><a id="osm" rel="noreferrer noopener" target="_blank"><span class="ar">فتح في الخريطة</span><span class="en">Open in the map</span></a></p>
 </section></main>
 <script>
 // A shared tracking link (api/_view-share.js). The key is in the #fragment, so it never reaches the server's request logs; it is
 // sent once a minute in a POST body. The page shows the place, the time of that place and the last contact only. A place older
 // than STALE minutes is called the last known place (review finding 112), however recent the device's last contact is.
+// After IDLE minutes with nobody touching the page it stops asking and shows a button, so a screen left open does not keep the
+// database awake for the whole life of the link (up to 3 days); coming back to the tab or pressing the button starts it again.
 (function(){
 var key=(location.hash.match(/[#&]t=([A-Za-z0-9_-]{43})/)||[])[1],ar=document.documentElement.lang!=='en';
 var $=function(id){return document.getElementById(id)},L=function(a,e){return '<span class="ar">'+a+'</span><span class="en">'+e+'</span>'};
 var when=function(t){if(!t)return '—';var d=new Date(t);return isNaN(d)?'—':d.toLocaleString(ar?'ar-SA':'en-GB',{dateStyle:'medium',timeStyle:'short'})};
-var at=null,timer=null,STALE=10;
-function stop(html){$('msg').innerHTML=html;$('meta').hidden=$('map').hidden=$('ext').hidden=true;if(timer)clearInterval(timer)}
+var at=null,timer=null,STALE=10,IDLE=30,seen=Date.now();
+function stop(html){$('msg').dataset.gone='1';$('more').hidden=true;$('msg').innerHTML=html;$('meta').hidden=$('map').hidden=$('ext').hidden=true;if(timer)clearInterval(timer);timer=null}
 function show(j){$('meta').hidden=false;$('upd').textContent=when(j.lastUpdate);$('fix').textContent=when(j.fixTime);$('exp').textContent=when(j.expiresAt);
  if(j.lat==null){$('msg').innerHTML=L('الجهاز لم يرسل موقعًا صالحًا بعد.','The device has not sent a valid position yet.');$('map').hidden=$('ext').hidden=true;return}
  var age=j.fixTime?(Date.now()-Date.parse(j.fixTime))/60000:Infinity;
@@ -29,10 +32,16 @@ function show(j){$('meta').hidden=false;$('upd').textContent=when(j.lastUpdate);
   $('map').src='https://www.openstreetmap.org/export/embed.html?bbox='+(j.lon-d)+','+(j.lat-d)+','+(j.lon+d)+','+(j.lat+d)+'&layer=mapnik&marker='+j.lat+','+j.lon;
   $('osm').href='https://www.openstreetmap.org/?mlat='+j.lat+'&mlon='+j.lon+'#map=16/'+j.lat+'/'+j.lon}
  $('map').hidden=$('ext').hidden=false}
+function idle(){clearInterval(timer);timer=null;$('more').hidden=false}
+function wake(){seen=Date.now();$('more').hidden=true;if(!timer){timer=setInterval(tick,60000)}load()}
+function tick(){if(Date.now()-seen>IDLE*60000)return idle();load()}
 function load(){if(document.hidden)return;fetch('/api/share',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({op:'view',t:key})})
- .then(function(r){return r.json().catch(function(){return {}}).then(function(j){if(r.status===404)return stop(L('الرابط غير صالح أو انتهت مدته أو أُلغي أو توقف.','This link is not valid, has expired, was revoked or was stopped.'));if(r.status===503){$('meta').hidden=$('map').hidden=$('ext').hidden=true;$('msg').innerHTML=L('لا يمكن قراءة مكان المركبة من هذا الرابط الآن. أخبر من أرسله لك.','The vehicle\'s place cannot be read from this link now. Tell whoever sent it to you.');return}if(!r.ok)throw new Error();show(j)})})
+ .then(function(r){return r.json().catch(function(){return {}}).then(function(j){if(r.status===429){$('msg').innerHTML=L('طلبات كثيرة من نفس الشبكة. سنحاول مرة أخرى بعد قليل.','Too many requests from the same network. We will try again shortly.');return}if(r.status===404)return stop(L('الرابط غير صالح أو انتهت مدته أو أُلغي أو توقف.','This link is not valid, has expired, was revoked or was stopped.'));if(r.status===503){$('meta').hidden=$('map').hidden=$('ext').hidden=true;$('msg').innerHTML=L('لا يمكن قراءة مكان المركبة من هذا الرابط الآن. أخبر من أرسله لك.','The vehicle\'s place cannot be read from this link now. Tell whoever sent it to you.');return}if(!r.ok)throw new Error();show(j)})})
  .catch(function(){$('msg').innerHTML=L('تعذّر التحديث الآن، سنحاول مرة أخرى.','Could not refresh now; trying again.')})}
 if(!key){stop(L('الرابط ناقص.','The link is incomplete.'));return}
-load();timer=setInterval(load,60000);document.addEventListener('visibilitychange',function(){if(!document.hidden)load()});
+load();timer=setInterval(tick,60000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&$('msg').dataset.gone!=='1')wake()});
+['pointerdown','keydown','scroll'].forEach(function(e){window.addEventListener(e,function(){seen=Date.now()},{passive:true})});
+$('more').addEventListener('click',wake);
 })();
 </script></body></html>
