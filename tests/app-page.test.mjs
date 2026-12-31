@@ -6,6 +6,9 @@ import { check } from '../scripts/check-syntax.mjs';
 
 const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const app = readFileSync(new URL('../app.html', import.meta.url), 'utf8');
+// The engine module (Dec 31) that liveState and st use to tell idling from stopped, with what it needs stubbed.
+const ENG_MOD = app.slice(app.indexOf('var ENG_SRCS='), app.indexOf('/* ---------- Sensors ---------- */'));
+const engStubs = ctx => Object.assign(ctx, { GEN: 1, ls: () => null, byId: ctx.byId || {}, cuvHas: () => true, setTimeout: () => 1 });
 
 test('the site loads the modern platform from app.html, not from a copy kept inside index.html', () => {
   assert.equal(index.includes('id="dtp-src"'), false);
@@ -26,7 +29,7 @@ function sensorTable(devices) {
   const units = devices.map(d => ({ name: d.name, live: d, last: Date.parse(d.lastUpdate || d.fixTime) || 0, fixAt: Date.parse(d.fixTime) || 0, lat: d.lat ?? null, lon: d.lon ?? null, speed: d.speedKmh || 0, ign: d.ignition, dead: d.status !== 'online' }));
   const ctx = { units, S: { via: devices.via }, R: { offline: { v: 30 } }, T: (a, b) => b, Date, JSON, Object, String, isFinite, Number,
     esc: s => String(s ?? '').replace(/[<>&"]/g, ''), num: (v, d) => v == null ? '—' : Number(v).toFixed(d || 0), fDT: t => t ? 'T' : '—', ago: () => 'ago', ic: () => '' };
-  vm.createContext(ctx); vm.runInContext(code + ';this.out=liveSensors();this.state=liveState;this.weight=liveWeight;this.calNum=calNum;this.calCheck=calCheck;this.calPrecision=calPrecision;', ctx);
+  engStubs(ctx); vm.createContext(ctx); vm.runInContext(code + '\n' + ENG_MOD + ';this.out=liveSensors();this.state=liveState;this.weight=liveWeight;this.calNum=calNum;this.calCheck=calCheck;this.calPrecision=calPrecision;', ctx);
   return ctx;
 }
 const fresh = new Date().toISOString();
@@ -48,16 +51,22 @@ test('live state tells no data, offline, no GPS fix, moving and stopped apart', 
   const u = d => ({ live: d, last: Date.parse(d.lastUpdate || d.fixTime) || 0, fixAt: Date.parse(d.fixTime) || 0, lat: d.lat ?? null, lon: d.lon ?? null });
   const old = new Date(Date.now() - 2 * 3600e3).toISOString();
   // Finding 40: a vehicle parked with a good last fix stays stopped, with the age of its last known position beside it.
-  assert.equal(state(u({ status: 'online', lastUpdate: fresh, fixTime: old, valid: true, lat: 24, lon: 46 })), 'stopped', 'connected now, last GPS fix two hours ago is a parked vehicle');
+  // Dec 31: a standing vehicle whose key signal is not known is Standing, never given a made-up Idle or Stopped.
+  const key = d => u({ ...d, engine: { source: 'ignition' } });
+  assert.equal(state(u({ status: 'online', lastUpdate: fresh, fixTime: old, valid: true, lat: 24, lon: 46 })), 'standing', 'connected now, last GPS fix two hours ago is a parked vehicle, engine not known');
+  assert.equal(state(key({ status: 'online', lastUpdate: fresh, fixTime: old, valid: true, lat: 24, lon: 46, ignition: false })), 'stopped', 'its key known off: Stopped');
   assert.equal(state(u({ status: 'online' })), 'nodata');
   assert.equal(state(u({ status: 'offline', fixTime: fresh, lat: 24, lon: 46 })), 'offline');
   assert.equal(state(u({ status: 'online', fixTime: new Date(Date.now() - 3600e3).toISOString(), lat: 24, lon: 46 })), 'offline', 'quiet for an hour');
-  assert.equal(state(u({ status: 'online', fixTime: fresh, valid: false, lat: 24, lon: 46 })), 'stopped', 'no fix now but a known position: stopped, marked No GPS fix (finding 40)');
-  assert.equal(state(u({ status: 'online', fixTime: fresh, valid: false, lat: 24, lon: 46, ignition: true })), 'nofix', 'no fix with ignition on may be moving, so the state is not known');
-  assert.equal(state(u({ status: 'online', fixTime: fresh, valid: false, lat: 24, lon: 46, speedKmh: 50 })), 'stopped', 'speed from a record with no fix is not movement');
+  assert.equal(state(key({ status: 'online', fixTime: fresh, valid: false, lat: 24, lon: 46, ignition: false })), 'stopped', 'no fix now but a known position: stopped, marked No GPS fix (finding 40)');
+  assert.equal(state(key({ status: 'online', fixTime: fresh, valid: false, lat: 24, lon: 46, ignition: true })), 'nofix', 'no fix with the key on may be moving, so the state is not known');
+  assert.equal(state(u({ status: 'online', fixTime: fresh, valid: false, lat: 24, lon: 46, ignition: true })), 'standing', 'an ignition reading not known to follow the key says nothing');
+  assert.equal(state(key({ status: 'online', fixTime: fresh, valid: false, lat: 24, lon: 46, speedKmh: 50, ignition: false })), 'stopped', 'speed from a record with no fix is not movement');
   assert.equal(state({ ...u({ status: 'online', fixTime: fresh, lat: 0, lon: 0 }), lat: null, lon: null }), 'nofix', 'no position known at all');
   assert.equal(state(u({ status: 'online', fixTime: fresh, valid: true, lat: 24, lon: 46, speedKmh: 40 })), 'moving');
-  assert.equal(state(u({ status: 'online', fixTime: fresh, valid: true, lat: 24, lon: 46, speedKmh: 0, ignition: true })), 'stopped', 'ignition on is not movement');
+  assert.equal(state(u({ status: 'online', fixTime: fresh, valid: true, lat: 24, lon: 46, speedKmh: 0, ignition: true })), 'standing', 'ignition on is not movement, nor a running engine');
+  assert.equal(state(key({ status: 'online', fixTime: fresh, valid: true, lat: 24, lon: 46, speedKmh: 0, ignition: true, power: 28.3 })), 'idle', 'the key on and the alternator charging: Idle');
+  assert.equal(state(key({ status: 'online', fixTime: fresh, valid: true, lat: 24, lon: 46, speedKmh: 0, ignition: true, power: 25.8 })), 'keyon', 'the key on below the running line: Key on, engine off');
 });
 
 test('live data: ignition is never guessed from speed, and fuel percent comes from fuelLevel', () => {
@@ -187,7 +196,7 @@ test('a signed-in account reads a route from api/vehicles, and the live screen d
   t.queue(t.reply(200, { points: [['2026-12-24T08:00:00Z', 24.7, 46.7, 40, 90, true]] }));
   const r = await t.ctx.vehRoute(7, Date.parse('2026-12-24T00:00:00Z'), Date.parse('2026-12-25T00:00:00Z'));
   assert.equal(t.calls.fetch[0], 'api/vehicles?id=7&from=2026-12-24T00%3A00%3A00.000Z&to=2026-12-25T00%3A00%3A00.000Z GET');
-  assert.deepEqual(JSON.parse(JSON.stringify(r)), [{ t: Date.parse('2026-12-24T08:00:00Z'), lat: 24.7, lon: 46.7, spd: 40, ign: true }], 'the same shape the replay reads from the staff route');
+  assert.deepEqual(JSON.parse(JSON.stringify(r)), [{ t: Date.parse('2026-12-24T08:00:00Z'), lat: 24.7, lon: 46.7, spd: 40, ign: true, in1: null, v: null }], 'the same shape the replay reads from the staff route');
   assert.match(app, /S\.via==='session'\?vehRoute\(u\.devId,/);
   assert.match(app, /window\.DTP=\{source:function\(\)\{return S\.source\},setSource:function\(s\)\{setSource\(s==='live'\?'live':'demo'\)\},/);
   const none = signInBlock({ owner: 'none' });
@@ -211,9 +220,9 @@ test('work saved in this browser belongs to the account reading it; the staff ke
 const fnOf = name => { const at = app.indexOf('function ' + name + '('); assert.ok(at > 0, name); return app.slice(at, app.indexOf('\n', at)); };
 
 test('a vehicle with no GPS fix keeps a place on the map, and a fix coming back in the same yard raises no geofence entry (review finding 39)', () => {
-  const ctx = { R: { offline: { v: 30 }, geo: { on: true } }, Date, Math, events: [], addEv: (u, k) => ctx.events.push(k) };
+  const ctx = engStubs({ R: { offline: { v: 30 }, geo: { on: true } }, Date, Math, events: [], addEv: (u, k) => ctx.events.push(k) });
   vm.createContext(ctx);
-  vm.runInContext(['rad', 'hav', 'inPoly', 'inGeo', 'gpsLost', 'liveState', 'st', 'geoCheck'].map(fnOf).join('\n') +
+  vm.runInContext(ENG_MOD + ['rad', 'hav', 'inPoly', 'inGeo', 'gpsLost', 'liveState', 'st', 'geoCheck'].map(fnOf).join('\n') +
     ';this.geoCheck=geoCheck;', ctx);
   const yard = { id: 'y', name: 'Yard', kind: 'c', lat: 24.7, lon: 46.7, r: 500, ain: true, aout: true };
   ctx.geos = [yard];
@@ -231,9 +240,9 @@ test('a vehicle with no GPS fix keeps a place on the map, and a fix coming back 
 });
 
 test('a page opened while the vehicle had no fix still sees it leave the yard, and no event comes from a position without a fix (review finding 58)', () => {
-  const ctx = { R: { offline: { v: 30 }, geo: { on: true } }, Date, Math, events: [], addEv: (u, k) => ctx.events.push(k) };
+  const ctx = engStubs({ R: { offline: { v: 30 }, geo: { on: true } }, Date, Math, events: [], addEv: (u, k) => ctx.events.push(k) });
   vm.createContext(ctx);
-  vm.runInContext(['rad', 'hav', 'inPoly', 'inGeo', 'gpsLost', 'liveState', 'st', 'geoCheck'].map(fnOf).join('\n') + ';this.geoCheck=geoCheck;', ctx);
+  vm.runInContext(ENG_MOD + ['rad', 'hav', 'inPoly', 'inGeo', 'gpsLost', 'liveState', 'st', 'geoCheck'].map(fnOf).join('\n') + ';this.geoCheck=geoCheck;', ctx);
   ctx.geos = [{ id: 'y', name: 'Yard', kind: 'c', lat: 24.7, lon: 46.7, r: 500, ain: true, aout: true }];
   const now = new Date().toISOString(), u = { last: Date.now(), speed: 0, ign: false, dead: false, inG: {}, lat: 24.7001, lon: 46.7001, posAt: 0,
     live: { status: 'online', fixTime: now, valid: false } };
@@ -247,15 +256,16 @@ test('a page opened while the vehicle had no fix still sees it leave the yard, a
 });
 
 test('No GPS fix is a mark beside the state with its own count and filter, not a state that hides the vehicle (review finding 40)', () => {
-  const ctx = { R: { offline: { v: 30 } }, Date, S: { q: '', group: 'all', filter: 'nofix' }, DN: () => '' };
+  const ctx = engStubs({ R: { offline: { v: 30 } }, Date, S: { q: '', group: 'all', filter: 'nofix' }, DN: () => '' });
   vm.createContext(ctx);
-  vm.runInContext(['gpsLost', 'liveState', 'st', 'cc', 'counts', 'filtered'].map(fnOf).join('\n') + ';this.counts=counts;this.filtered=filtered;', ctx);
+  vm.runInContext(ENG_MOD + ['gpsLost', 'liveState', 'st', 'cc', 'counts', 'filtered'].map(fnOf).join('\n') + ';this.counts=counts;this.filtered=filtered;', ctx);
   const now = new Date().toISOString(), mk = (name, live, extra) => ({ name, last: Date.now(), speed: 0, ign: false, dead: live.status === 'offline', lat: 24, lon: 46, live: { status: 'online', fixTime: now, lat: 24, lon: 46, ...live }, ...extra });
-  ctx.units = [mk('parked', { valid: false }), mk('fine', { valid: true }), mk('moving', { valid: true, speedKmh: 40 }, { speed: 40 }), mk('gone', { valid: false, status: 'offline' })];
+  const off = { ignition: false, engine: { source: 'ignition' } };
+  ctx.units = [mk('parked', { valid: false, ...off }), mk('fine', { valid: true, ...off }), mk('moving', { valid: true, speedKmh: 40 }, { speed: 40 }), mk('gone', { valid: false, status: 'offline' })];
   const c = ctx.counts();
-  assert.deepEqual({ ...c }, { moving: 1, idle: 0, stopped: 2, offline: 1, nofix: 1, nodata: 0, online: 3 }, 'the parked one stays stopped and is also counted under No GPS fix; an offline one is offline');
+  assert.deepEqual({ ...c }, { moving: 1, idle: 0, keyon: 0, standing: 0, stopped: 2, offline: 1, nofix: 1, nodata: 0, online: 3 }, 'the parked one stays stopped and is also counted under No GPS fix; an offline one is offline');
   assert.deepEqual(ctx.filtered().map(u => u.name), ['parked']);
-  assert.match(app, /\(S\.source==='live'\?\['moving','stopped','offline','nofix','nodata'\]:SL\(\)\)/, 'the filter chip shows in live mode');
+  assert.match(app, /\(S\.source==='live'\?\['moving','idle','keyon','stopped','standing','offline','nofix','nodata'\]:SL\(\)\)/, 'the filter chip shows in live mode');
 });
 
 test('simulated work orders and geofences never show in live mode, and only the exact samples are cleared from older browsers (review finding 52)', () => {
@@ -541,10 +551,10 @@ test('the calibration form reads Arabic digits and separators, and refuses what 
   assert.equal(calPrecision({ ...ok, loadedRaw: null }), '');
 });
 
-test('the Command Center shows the six live states, and ignition on is never called Idle or Moving (master prompt)', () => {
-  const ctx = { R: { offline: { v: 30 } }, Date, S: { source: 'live', q: '', group: 'all', filter: 'all' }, DN: () => '' };
+test('the Command Center shows the live states, and ignition on alone is never called Idle or Moving (master prompt, Dec 31)', () => {
+  const ctx = engStubs({ R: { offline: { v: 30 } }, Date, S: { source: 'live', q: '', group: 'all', filter: 'all' }, DN: () => '' });
   vm.createContext(ctx);
-  vm.runInContext(['gpsLost', 'liveState', 'st', 'cc', 'counts', 'SL', 'filtered'].map(fnOf).join('\n') + ';this.counts=counts;this.filtered=filtered;this.st=st;this.SL=SL;', ctx);
+  vm.runInContext(ENG_MOD + ['gpsLost', 'liveState', 'st', 'cc', 'counts', 'SL', 'filtered'].map(fnOf).join('\n') + ';this.counts=counts;this.filtered=filtered;this.st=st;this.SL=SL;', ctx);
   const now = new Date().toISOString(), old = new Date(Date.now() - 2 * 3600e3).toISOString();
   const mk = (name, live, extra) => { const u = { name, speed: 0, ign: false, lat: 24, lon: 46, live: { status: 'online', fixTime: now, lastUpdate: now, valid: true, lat: 24, lon: 46, ...live }, ...extra };
     u.last = Date.parse(u.live.lastUpdate || u.live.fixTime) || 0; return u; };
@@ -555,14 +565,17 @@ test('the Command Center shows the six live states, and ignition on is never cal
     mk('no position ever, ignition on', { valid: false, lat: null, lon: null, ignition: true }, { lat: null, lon: null }),
     mk('quiet for two hours', { lastUpdate: old, fixTime: old }),
     mk('never sent', { fixTime: null, lastUpdate: null }, { lat: null, lon: null }),
+    mk('engine running, key on input 1', { in1: true, power: 28.3, engine: { source: 'in1' } }),
+    mk('key off on input 1', { in1: false, ignition: true, power: 25.4, engine: { source: 'in1' } }),
   ];
   const c = ctx.counts();
-  assert.equal(JSON.stringify(c), JSON.stringify({ moving: 1, idle: 0, stopped: 3, offline: 1, nofix: 2, nodata: 1, online: 4 }));
-  assert.equal(ctx.st(ctx.units[1]), 'stopped', 'ignition on is not the engine running: Stopped, never Idle');
-  assert.equal(ctx.st(ctx.units[2]), 'stopped', 'speed from a record with no fix is not movement');
-  assert.equal(c.online, c.moving + c.stopped, 'every connected device is moving or stopped');
+  assert.equal(JSON.stringify(c), JSON.stringify({ moving: 1, idle: 1, keyon: 0, standing: 3, stopped: 1, offline: 1, nofix: 2, nodata: 1, online: 6 }));
+  assert.equal(ctx.st(ctx.units[1]), 'standing', 'ignition on is not the engine running: never Idle, and Standing while the key signal is not known');
+  assert.equal(ctx.st(ctx.units[2]), 'standing', 'speed from a record with no fix is not movement');
+  assert.equal(ctx.st(ctx.units[7]), 'stopped', 'the device says ignition on, input 1 says the key is off: Stopped');
+  assert.equal(c.online, c.moving + c.idle + c.keyon + c.stopped + c.standing, 'every connected device is in one state');
   assert.equal(c.online + c.offline + c.nodata, ctx.units.length, 'each device is in exactly one of Online, Offline and No data');
-  assert.equal(JSON.stringify([...ctx.SL()]), JSON.stringify(['moving', 'stopped', 'offline', 'nodata']), 'live mode has no Idle anywhere');
+  assert.equal(JSON.stringify([...ctx.SL()]), JSON.stringify(['moving', 'idle', 'keyon', 'stopped', 'standing', 'offline', 'nodata']), 'live mode tells idling, key on and stopped apart, and says when it cannot');
   ctx.S.filter = 'nodata'; assert.equal(JSON.stringify(ctx.filtered().map(u => u.name)), '["never sent"]');
   ctx.S.filter = 'offline'; assert.equal(JSON.stringify(ctx.filtered().map(u => u.name)), '["quiet for two hours"]');
   ctx.S.filter = 'nofix'; assert.equal(JSON.stringify(ctx.filtered().map(u => u.name)), '["speed without a fix","no position ever, ignition on"]');

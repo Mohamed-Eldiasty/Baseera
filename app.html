@@ -763,7 +763,10 @@ tbody tr:hover{background:rgba(var(--acc-rgb),.05)}
 tfoot td{font-weight:800;background:var(--card2)}
 .chip{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:20px;font-size:11.5px;font-weight:700;white-space:nowrap}
 .nav button.on{background:var(--acc);color:var(--on)}
-.st-nofix{background:rgba(217,119,6,.15);color:var(--warn)}.st-nodata{background:rgba(100,116,139,.15);color:var(--muted,#64748b)}.st-moving{background:rgba(22,163,74,.14);color:var(--mv)}.st-idle{background:rgba(245,158,11,.16);color:#b45309}.st-stopped{background:rgba(239,68,68,.14);color:var(--sp)}.st-offline{background:rgba(148,163,184,.2);color:var(--mut)}
+.st-nofix{background:rgba(217,119,6,.15);color:var(--warn)}.st-nodata{background:rgba(100,116,139,.15);color:var(--muted,#64748b)}.st-moving{background:rgba(22,163,74,.14);color:var(--mv)}.st-idle{background:rgba(245,158,11,.16);color:#b45309}.st-stopped{background:rgba(239,68,68,.14);color:var(--sp)}.st-offline{background:rgba(148,163,184,.2);color:var(--mut)}.st-keyon{background:rgba(14,165,233,.15);color:#0369a1}.st-standing{background:rgba(120,113,108,.16);color:#57534e}
+[data-theme="navy"] .st-keyon,[data-theme="green"] .st-keyon,[data-theme="ocean"] .st-keyon{color:#7dd3fc}[data-theme="navy"] .st-standing,[data-theme="green"] .st-standing,[data-theme="ocean"] .st-standing{color:#d6d3d1}
+.ebar{display:flex;height:18px;border-radius:6px;overflow:hidden;background:var(--bg2);direction:ltr}.ebar i{display:block;height:100%;min-width:1px}
+.ebx{display:flex;justify-content:space-between;direction:ltr;font-size:10.5px;color:var(--mut);margin-top:2px}
 [data-theme="navy"] .st-idle,[data-theme="green"] .st-idle,[data-theme="ocean"] .st-idle{color:#fbbf24}
 .sv-crit{background:rgba(220,38,38,.14);color:var(--crit)}.sv-warn{background:rgba(217,119,6,.15);color:var(--warn)}.sv-info{background:rgba(37,99,235,.13);color:var(--info)}
 [data-theme="navy"] .sv-info,[data-theme="green"] .sv-info,[data-theme="ocean"] .sv-info{color:#93c5fd}
@@ -824,7 +827,7 @@ html[dir="rtl"] .it.sel{box-shadow:inset -3px 0 0 var(--acc)}
 .legend span{display:inline-flex;align-items:center;gap:5px}
 .mk{position:relative;width:30px;height:30px}
 .mk i{position:absolute;inset:0;border-radius:50%;display:grid;place-items:center;color:#fff;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35)}
-.mk.moving i{background:var(--mv)}.mk.idle i{background:var(--id)}.mk.stopped i{background:var(--sp)}.mk.offline i{background:var(--of)}
+.mk.moving i{background:var(--mv)}.mk.idle i{background:var(--id)}.mk.stopped i{background:var(--sp)}.mk.offline i{background:var(--of)}.mk.keyon i{background:#0ea5e9}.mk.standing i{background:#78716c}.mk.nofix i{background:#7c3aed}
 .mk.sel i{box-shadow:0 0 0 5px rgba(var(--acc-rgb),.45),0 2px 8px rgba(0,0,0,.35)}
 .mk i svg{width:15px;height:15px;fill:#fff;stroke:none}
 .mk b{position:absolute;top:31px;left:50%;transform:translateX(-50%);background:var(--card);color:var(--tx);font:700 10.5px/1.5 Inter,sans-serif;padding:0 6px;border-radius:6px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.25)}
@@ -1250,12 +1253,13 @@ var plans=arr(ls(MK('dtp-plans'))),wos=arr(ls(WOK()))||[],svcLog=arr(ls(MK('dtp-
 function TN(u){var t=TYPES[u.type]||TYPES.device;return T(t.ar,t.en)}
 function DN(u){if(u.driverName)return u.driverName;return u.drv>=0&&DRIVERS[u.drv]?T(DRIVERS[u.drv][0],DRIVERS[u.drv][1]):'—'}
 function GN(g){var x=GROUPS[g];return x?T(x[0],x[1]):g}
-/* A live device's state comes from liveState(): moving only on a valid fix, and never Idle, because ignition on does not show
-   that the engine is running (the Command Center states). A device that never sent anything is offline here and No data in
-   the counts, the filter and the dashboard (cc). The simulation keeps Idle. */
-function st(u){if(u.live){var l=liveState(u);return l==='moving'||l==='offline'?l:l==='nodata'?'offline':'stopped'}if(u.dead||Date.now()-u.last>R.offline.v*60000)return 'offline';if(u.speed>3)return 'moving';return u.ign?'idle':'stopped'}
+/* A live device's state comes from liveState(): moving only on a valid fix; a standing one by its engine (engNow): Idle only
+   when the key is on by the signal that carries this vehicle's key and the supply voltage shows the engine running, never
+   from an ignition reading alone (Dec 31). A device that never sent anything is offline here and No data in the counts,
+   the filter and the dashboard (cc). The simulation keeps its own Idle. */
+function st(u){if(u.live){var l=liveState(u);return l==='nodata'?'offline':l==='nofix'?engNow(u):l}if(u.dead||Date.now()-u.last>R.offline.v*60000)return 'offline';if(u.speed>3)return 'moving';return u.ign?'idle':'stopped'}
 function cc(u){return u.live&&liveState(u)==='nodata'?'nodata':st(u)}
-var STN={moving:['يتحرك','Moving'],idle:['خامل','Idle'],stopped:['متوقف','Stopped'],offline:['غير متصل','Offline'],nofix:['بدون إشارة GPS','No GPS fix'],nodata:['لا توجد بيانات','No data']};
+var STN={moving:['يتحرك','Moving'],idle:['خامل','Idle'],keyon:['مفتاح مُدار دون تشغيل','Key on, engine off'],standing:['واقف، المحرك غير معروف','Standing, engine not known'],stopped:['متوقف','Stopped'],offline:['غير متصل','Offline'],nofix:['بدون إشارة GPS','No GPS fix'],nodata:['لا توجد بيانات','No data']};
 /* One vehicle's state as the map, the panel and the sensor screen show it. A live device that never sent anything says so,
    and so does one with no position known at all (review findings 37, 40). A vehicle that lost its GPS fix but has a last known
    position keeps its state (a parked one stays Stopped) and gets the "No GPS fix" mark from gpsLost(), with its own count and filter. */
@@ -1474,15 +1478,15 @@ function fromVehicle(v){
   fuelLevel:nOr(a.fuelLevel),fuelLitres:nOr(a.fuel),rssi:nOr(a.rssi),driver:null,
   odometerKm:nOr(a.odometer)!=null?Math.round(a.odometer/1000):nOr(a.totalDistance)!=null?Math.round(a.totalDistance/1000):null,
   hours:nOr(a.hours)!=null?Math.round(a.hours/3600000):null,attributes:a,weight:v.weight||null,
-  signals:p.signals||null,faults:Array.isArray(p.faults)?p.faults:null,connection:v.connection||null};
+  signals:p.signals||null,faults:Array.isArray(p.faults)?p.faults:null,connection:v.connection||null,engine:v.engine||null};
  [1,2,3].forEach(function(i){d['in'+i]=typeof ins['in'+i]==='boolean'?ins['in'+i]:null;d['out'+i]=typeof outs['out'+i]==='boolean'?outs['out'+i]:null});
  return d}
 // A signed-in account reads a route from api/vehicles, which checks the company (review finding 50). Points are
 // [time, lat, lon, speedKmh, course, ignition], only fixes the device marked valid; returned in the replay's own shape.
 function vehRoute(id,from,to){var g=GEN;return fetch(VEH+'?id='+encodeURIComponent(id)+'&from='+encodeURIComponent(new Date(from).toISOString())+'&to='+encodeURIComponent(new Date(to).toISOString()),{credentials:'same-origin',cache:'no-store'}).then(function(r){
  return r.json().catch(function(){return {}}).then(function(j){if(g!==GEN)throw new Error(T('تغير الحساب','The account changed'));if(r.status===401)throw new Error(T('انتهت جلسة الدخول. سجّل الدخول مرة أخرى من الإعدادات','Your session has ended. Sign in again in Settings'));if(!r.ok)throw new Error(j.error?String(j.error):T('تعذر تحميل المسار','Could not load the route')+' ('+r.status+')');
-  var a=(j.points||[]).map(function(x){return {t:Date.parse(x[0]),lat:x[1],lon:x[2],spd:x[3]||0,ign:x[5]}});if(j.thinned)a.thin={total:j.total,count:j.count};return a})})}
-function liveDone(list){mergeLive(list);S.conn='ok';S.connMsg='';S.lastSync=Date.now();gtrSync();geoCheck();refreshAll()}
+  var a=(j.points||[]).map(function(x){return {t:Date.parse(x[0]),lat:x[1],lon:x[2],spd:x[3]||0,ign:x[5],in1:x[6]===1?true:x[6]===0?false:null,v:x[7]==null?null:x[7]}});if(j.thinned)a.thin={total:j.total,count:j.count};return a})})}
+function liveDone(list){mergeLive(list);engAuto();S.conn='ok';S.connMsg='';S.lastSync=Date.now();gtrSync();geoCheck();refreshAll()}
 function liveRefresh(){
  if(S.source!=='live')return Promise.resolve();
  var fail=function(e){S.conn='err';S.connMsg=(e&&e.message)||'Error';badgeSrc()};
@@ -1639,9 +1643,9 @@ function spark(arr,w,h){if(!arr||arr.length<2)return '';var mx=Math.max.apply(nu
 function kpi(icon,v,l,col){return '<div class="kpi"><span class="ki" style="'+(col?'background:'+col+'22;color:'+col:'')+'">'+ic(icon)+'</span><div><div class="v">'+v+'</div><div class="l">'+l+'</div></div></div>'}
 
 /* ---------- Dashboard ---------- */
-function counts(){var c={moving:0,idle:0,stopped:0,offline:0,nofix:0,nodata:0,online:0};units.forEach(function(u){var s=cc(u);c[s]++;if(s!=='offline'&&s!=='nodata'){c.online++;if(gpsLost(u)||u.lat==null)c.nofix++}});return c}
-// The states each mode shows: the simulation has Idle; live devices are never called idle (see st).
-function SL(){return S.source==='live'?['moving','stopped','offline','nodata']:['moving','idle','stopped','offline']}
+function counts(){var c={moving:0,idle:0,keyon:0,standing:0,stopped:0,offline:0,nofix:0,nodata:0,online:0};units.forEach(function(u){var s=cc(u);c[s]++;if(s!=='offline'&&s!=='nodata'){c.online++;if(gpsLost(u)||u.lat==null)c.nofix++}});return c}
+// The states each mode shows. Live: Idle only when the engine is known to run (engNow); Key on and Standing are their own states.
+function SL(){return S.source==='live'?['moving','idle','keyon','stopped','standing','offline','nodata']:['moving','idle','stopped','offline']}
 function rDash(){
  var c=counts(),tot=units.length,dist=0,eng=0,fuelL=0,on=0,hasD=false;
  units.forEach(function(u){if(u.distToday!=null){dist+=u.distToday;hasD=true}if(u.engToday!=null)eng+=u.engToday;var t=TYPES[u.type]||TYPES.device;if(u.distToday!=null)fuelL+=u.distToday*t.cons/100+(t.hv?(u.engToday||0)*t.cons*.6:0);if(st(u)!=='offline')on++});
@@ -1707,31 +1711,32 @@ function updMarkers(){var m=maps.live;if(!m)return;var vis=filtered();var visSet
  if(S.follow&&S.sel&&byId[S.sel]&&byId[S.sel].lat!=null)m.panTo([byId[S.sel].lat,byId[S.sel].lon],{animate:true});
 }
 function filtered(){var q=S.q.trim().toLowerCase();return units.filter(function(u){if(S.filter==='nofix'?!(cc(u)!=='offline'&&cc(u)!=='nodata'&&(gpsLost(u)||u.lat==null)):S.filter!=='all'&&cc(u)!==S.filter)return false;if(S.group!=='all'&&u.group!==S.group)return false;if(q&&(u.name+' '+(u.plate||'')+' '+(u.imei||'')+' '+DN(u)).toLowerCase().indexOf(q)<0)return false;return true})}
-function sortUnits(a){var k=S.sort;return a.sort(function(x,y){if(k==='speed')return (y.speed||0)-(x.speed||0);if(k==='status'){var o={moving:0,idle:1,stopped:2,offline:3,nodata:4};return o[cc(x)]-o[cc(y)]}if(k==='update')return (y.last||0)-(x.last||0);return x.name.localeCompare(y.name)})}
+function sortUnits(a){var k=S.sort;return a.sort(function(x,y){if(k==='speed')return (y.speed||0)-(x.speed||0);if(k==='status'){var o={moving:0,idle:1,keyon:2,standing:3,stopped:4,offline:5,nodata:6};return o[cc(x)]-o[cc(y)]}if(k==='update')return (y.last||0)-(x.last||0);return x.name.localeCompare(y.name)})}
 function rListHead(){
  var c=counts();$('#uq').placeholder=T('بحث بالاسم، اللوحة، IMEI أو السائق','Search name, plate, IMEI or driver');
- $('#ufil').innerHTML=[['all',T('الكل','All'),units.length]].concat((S.source==='live'?['moving','stopped','offline','nofix','nodata']:SL()).map(function(s){return [s,stName(s),c[s]]})).map(function(f){return '<button type="button" class="fchip'+(S.filter===f[0]?' on':'')+'" data-f="'+f[0]+'">'+(f[0]!=='all'?'<i class="dotS" style="background:'+({moving:'var(--mv)',idle:'var(--id)',stopped:'var(--sp)',offline:'var(--of)'}[f[0]]||SC[f[0]])+'"></i>':'')+f[1]+' <b>'+f[2]+'</b></button>'}).join('');
+ $('#ufil').innerHTML=[['all',T('الكل','All'),units.length]].concat((S.source==='live'?['moving','idle','keyon','stopped','standing','offline','nofix','nodata']:SL()).map(function(s){return [s,stName(s),c[s]]})).map(function(f){return '<button type="button" class="fchip'+(S.filter===f[0]?' on':'')+'" data-f="'+f[0]+'">'+(f[0]!=='all'?'<i class="dotS" style="background:'+({moving:'var(--mv)',idle:'var(--id)',stopped:'var(--sp)',offline:'var(--of)'}[f[0]]||SC[f[0]])+'"></i>':'')+f[1]+' <b>'+f[2]+'</b></button>'}).join('');
  var gs={};units.forEach(function(u){gs[u.group]=1});var gsel=$('#ug');gsel.innerHTML='<option value="all">'+T('كل المجموعات','All groups')+'</option>'+Object.keys(gs).map(function(g){return '<option value="'+g+'"'+(S.group===g?' selected':'')+'>'+esc(GN(g))+'</option>'}).join('');
  $('#usort').innerHTML=[['name',T('ترتيب: الاسم','Sort: name')],['status',T('ترتيب: الحالة','Sort: status')],['speed',T('ترتيب: السرعة','Sort: speed')],['update',T('ترتيب: آخر تحديث','Sort: last update')]].map(function(o){return '<option value="'+o[0]+'"'+(S.sort===o[0]?' selected':'')+'>'+o[1]+'</option>'}).join('');
 }
 function rList(){
  rListHead();var list=sortUnits(filtered());
- $('#uitems').innerHTML=list.length?list.map(function(u){var s=stOf(u);return '<div class="it'+(S.sel===u.id?' sel':'')+'" data-u="'+u.id+'" tabindex="0" role="button"><i class="dotS" style="background:var(--'+({moving:'mv',idle:'id',stopped:'sp',offline:'of'}[s]||'of')+')"></i><div class="m"><div class="n">'+esc(u.name)+' <span class="small muted" style="font-weight:600">'+esc(TN(u))+'</span>'+gpsMark(u)+'</div><div class="s">'+(gpsLost(u)&&u.lat!=null?T('آخر موقع معروف: ','Last known: '):'')+esc(u.address||near(u.lat,u.lon))+'</div><div class="s">'+esc(DN(u))+' · '+ago(u.last)+'</div></div><div class="sp">'+num(u.speed)+'<small>'+T('كم/س','km/h')+'</small></div></div>'}).join(''):'<div class="empty">'+T('لا توجد نتائج','No results')+'</div>';
+ $('#uitems').innerHTML=list.length?list.map(function(u){var s=stOf(u);return '<div class="it'+(S.sel===u.id?' sel':'')+'" data-u="'+u.id+'" tabindex="0" role="button"><i class="dotS" style="background:'+(SC[s]||'var(--of)')+'"></i><div class="m"><div class="n">'+esc(u.name)+' <span class="small muted" style="font-weight:600">'+esc(TN(u))+'</span>'+gpsMark(u)+'</div><div class="s">'+(gpsLost(u)&&u.lat!=null?T('آخر موقع معروف: ','Last known: '):'')+esc(u.address||near(u.lat,u.lon))+'</div><div class="s">'+esc(DN(u))+' · '+ago(u.last)+engSinceTxt(u)+'</div></div><div class="sp">'+num(u.speed)+'<small>'+T('كم/س','km/h')+'</small></div></div>'}).join(''):'<div class="empty">'+T('لا توجد نتائج','No results')+'</div>';
 }
 function select(id,center){S.sel=id;var u=byId[id];if(S.view!=='map')go('map');rList();rDrawer();updMarkers();if(u&&u.lat!=null&&maps.live&&center!==false)maps.live.setView([u.lat,u.lon],Math.max(maps.live.getZoom(),13))}
 function rDrawer(){var d=$('#drawer');var u=byId[S.sel];d.parentNode.classList.toggle('dopen',!!u);if(!u){d.classList.remove('on');d.innerHTML='';return}d.classList.add('on');var s=stOf(u),ty=TYPES[u.type]||TYPES.device,isDemo=S.source==='demo';
- var kv=[[T('السرعة','Speed'),num(u.speed)+T(' كم/س',' km/h')],[T('الإشعال','Ignition'),u.ign==null?'—':(u.ign?T('مفعّل','On'):T('مطفأ','Off'))],
+ var kv=[[T('السرعة','Speed'),num(u.speed)+T(' كم/س',' km/h')]].concat(isDemo?[[T('الإشعال','Ignition'),u.ign==null?'—':(u.ign?T('مفعّل','On'):T('مطفأ','Off'))]]:[[T('المحرك','Engine'),engText(u),1],[T('قراءة الإشعال من الجهاز','Ignition reading'),yn(u.ign,T('مفعّل','On'),T('مطفأ','Off'))],[T('الدخل الرقمي 1 (in1)','Digital input 1 (in1)'),yn(u.live&&u.live.in1,T('مفعّل','On'),T('مطفأ','Off'))]]).concat([
   [T('الوقود','Fuel'),u.fuel==null?'—':num(u.fuel)+'%'+(isDemo?' · '+num(u.fuel/100*u.cap)+T(' لتر',' L'):'')],[T('جهد التغذية الخارجية','External power'),u.volt==null?'—':num(u.volt,1)+' V'],
   [ty.hv?T('ساعات المحرك','Engine hours'):T('العداد','Odometer'),ty.hv?num(u.hours)+T(' س',' h'):(u.odo==null?'—':num(u.odo)+T(' كم',' km'))],[T('المسافة اليوم','Today'),isDemo?(u.distToday==null?'—':num(u.distToday,1)+T(' كم',' km')):(function(){hdLoad(hdAgain);var td=hdToday(),x=td&&td.U[u.devId];return x?num(x.km,1)+T(' كم',' km'):'—'})()],
   [T('السائق','Driver'),esc(DN(u))],[T('المجموعة','Group'),esc(GN(u.group))],
   [T('الأقمار / الإشارة','Sats / GSM'),(u.sat==null?'—':u.sat)+' / '+(u.gsm==null?'—':u.gsm+'/5')],[T('الجهاز','Device'),esc(u.model||'—')],
   [gpsLost(u)?T('آخر موقع معروف','Last known location'):T('الموقع','Location'),esc(u.address||near(u.lat,u.lon))+posAge(u),1],[T('الإحداثيات','Coordinates'),u.lat==null?'—':u.lat.toFixed(5)+', '+u.lon.toFixed(5),1],
-  [T('آخر تحديث','Last update'),fDT(u.last)+' ('+ago(u.last)+')',1],['IMEI',esc(u.imei||'—'),1]];
+  [T('آخر تحديث','Last update'),fDT(u.last)+' ('+ago(u.last)+')',1],['IMEI',esc(u.imei||'—'),1]]);
  var inside=geos.filter(function(g){return inGeo(g,u.lat,u.lon)}).map(function(g){return esc(g.name)});
  d.innerHTML='<div class="dh"><div style="flex:1;min-width:0"><div class="row" style="gap:8px"><b style="font-size:17px">'+esc(u.name)+'</b>'+stChip(s)+gpsMark(u)+(u.state&&u.state!=='active'?stateChip(u):'')+(u.cut?'<span class="chip sv-crit">'+ic('lock','width:12px;height:12px')+T('المحرك موقوف','Immobilized')+'</span>':'')+'</div><div class="small muted">'+esc(TN(u))+' · '+esc(u.plate||'')+'</div></div><button class="ib" type="button" id="dClose" aria-label="Close">'+ic('x')+'</button></div>'+
  '<div class="db"><div class="kv">'+kv.map(function(k){return '<div'+(k[2]?' class="w"':'')+'><small>'+k[0]+'</small><b>'+k[1]+'</b></div>'}).join('')+'</div>'+
  (inside.length?'<div class="small" style="margin-top:10px">'+ic('geo','width:14px;height:14px;vertical-align:-2px')+' '+T('داخل: ','Inside: ')+inside.join('، ')+'</div>':'')+
  (u.sp&&u.sp.length>2?'<div style="margin-top:10px"><div class="small muted">'+T('السرعة (آخر التحديثات)','Speed (recent updates)')+'</div>'+spark(u.sp,300,46)+'</div>':'')+
+ (isDemo?'':engDay(u))+
  '<div class="acts"><button class="btn sm" type="button" id="dFollow">'+ic('target')+(S.follow?T('إيقاف التتبع','Unfollow'):T('تتبع على الخريطة','Follow'))+'</button><button class="btn sm" type="button" id="dReplay">'+ic('replay')+T('إعادة المسار','Replay')+'</button>'+
  '<button class="btn sm" type="button" id="dCopy">'+ic('copy')+T('نسخ رابط الموقع','Copy location')+'</button><button class="btn sm" type="button" id="dRep">'+ic('reports')+T('تقرير اليوم','Today report')+'</button>'+
  '<button class="btn sm d" type="button" id="dCut"'+(isDemo?'':' disabled title="'+esc(T('الأوامر عن بعد تتطلب صلاحيات خادم آمنة','Remote commands require secure server authorization'))+'"')+'>'+ic(u.cut?'unlock':'lock')+(u.cut?T('إعادة تشغيل المحرك','Restore engine'):T('إيقاف المحرك','Immobilize'))+'</button><button class="btn sm" type="button" id="dPing"'+(isDemo?'':' disabled')+'>'+ic('pin')+T('طلب الموقع','Request position')+'</button></div>'+
@@ -1779,7 +1784,7 @@ function rpBuild(){var m=maps.replay;if(!m)return;m.invalidateSize();rp.layer.cl
  var cur=[],over=false,segs=[];P.forEach(function(p){var o=p.spd>lim;if(o!==over&&cur.length){cur.push([p.lat,p.lon]);segs.push({o:over,c:cur});cur=[]}over=o;cur.push([p.lat,p.lon])});if(cur.length)segs.push({o:over,c:cur});
  segs.forEach(function(s){L.polyline(s.c,{color:s.o?'#dc2626':'var(--acc)',weight:s.o?5:4,opacity:.85}).addTo(rp.layer)});
  var dist=0,mx=0,stops=[],ov=[],stS=null,ovF=false,mov=0,idl=0;
- for(var i=0;i<P.length;i++){var p=P[i];if(i){var dd=hav(P[i-1].lat,P[i-1].lon,p.lat,p.lon);if(dd<5)dist+=dd;var dtm=(p.t-P[i-1].t)/60000;if(P[i-1].spd>3)mov+=dtm;else if(P[i-1].ign)idl+=dtm}mx=Math.max(mx,p.spd);
+ for(var i=0;i<P.length;i++){var p=P[i];if(i){var dd=hav(P[i-1].lat,P[i-1].lon,p.lat,p.lon);if(dd<5)dist+=dd;var dtm=(p.t-P[i-1].t)/60000;if(P[i-1].spd>3)mov+=dtm;else if(engPt(u,P[i-1])==='idle')idl+=dtm}mx=Math.max(mx,p.spd);
   if(p.spd<=3){if(stS===null)stS=i}else{if(stS!==null&&(P[i].t-P[stS].t)>=5*60000)stops.push([stS,i]);stS=null}
   if(p.spd>lim){if(!ovF){ov.push(i);ovF=true}}else if(p.spd<lim-5)ovF=false}
  stops.forEach(function(s,k){var a=P[s[0]];L.marker([a.lat,a.lon],{icon:L.divIcon({className:'',html:'<div class="pmk">'+(k+1)+'</div>',iconSize:[22,22],iconAnchor:[11,11]})}).bindTooltip(T('توقف ','Stop ')+(k+1)+': '+fT(a.t)+' · '+dur((P[s[1]].t-a.t)/60000)).addTo(rp.layer)});
@@ -1792,8 +1797,8 @@ function rpBuild(){var m=maps.replay;if(!m)return;m.invalidateSize();rp.layer.cl
   '<h3 style="font-size:14px;margin:12px 0 6px">'+T('تجاوزات السرعة','Overspeed')+' ('+ov.length+')</h3><div class="list">'+(ov.length?ov.map(function(i){var a=P[i];return '<div class="li" data-rpi="'+i+'"><span class="pmk o" style="flex:none">!</span><div class="m"><b>'+a.spd+T(' كم/س',' km/h')+'</b><div class="small muted">'+fT(a.t)+' · '+T('الحد ','limit ')+lim+'</div></div></div>'}).join(''):'<div class="small muted">'+T('لا توجد تجاوزات','None')+'</div>')+'</div>';
  rpDraw();}
 function rpDraw(){var P=rp.pts;if(!P.length)return;var p=P[rp.i];if(!rp.mk)rp.mk=L.marker([p.lat,p.lon],{zIndexOffset:2000,icon:L.divIcon({className:'',html:'',iconSize:[30,30]})}).addTo(rp.layer);var c=rp.i<P.length-1?bearing([p.lat,p.lon],[P[rp.i+1].lat,P[rp.i+1].lon]):0;
- rp.mk.setLatLng([p.lat,p.lon]).setIcon(L.divIcon({className:'',html:'<div class="mk '+(p.spd>3?'moving':p.ign?'idle':'stopped')+' sel"><i style="transform:rotate('+(p.spd>3?Math.round(c):0)+'deg)">'+(p.spd>3?ARROW:DOT)+'</i></div>',iconSize:[30,30],iconAnchor:[15,15]}));
- $('#rpRange').value=rp.i;$('#rpInfo').textContent=fDT(p.t)+' · '+p.spd+T(' كم/س',' km/h')+' · '+(p.ign?T('المحرك يعمل','Ign on'):T('المحرك متوقف','Ign off'));
+ rp.mk.setLatLng([p.lat,p.lon]).setIcon(L.divIcon({className:'',html:'<div class="mk '+engPt(rp.unit,p)+' sel"><i style="transform:rotate('+(p.spd>3?Math.round(c):0)+'deg)">'+(p.spd>3?ARROW:DOT)+'</i></div>',iconSize:[30,30],iconAnchor:[15,15]}));
+ $('#rpRange').value=rp.i;$('#rpInfo').textContent=fDT(p.t)+' · '+p.spd+T(' كم/س',' km/h')+' · '+(rp.unit&&rp.unit.live?stName(engPt(rp.unit,p)):(p.ign?T('المحرك يعمل','Ign on'):T('المحرك متوقف','Ign off')));
  if(rp.timer&&maps.replay&&!maps.replay.getBounds().pad(-.15).contains([p.lat,p.lon]))maps.replay.panTo([p.lat,p.lon])}
 function rpPlay(){if(!rp.pts.length)return;if(rp.i>=rp.pts.length-1)rp.i=0;rp.timer=setInterval(function(){rp.i=Math.min(rp.pts.length-1,rp.i+(+$('#rpSpd').value||1));rpDraw();if(rp.i>=rp.pts.length-1)rpStop()},120);rpBtn()}
 function rpStop(){if(rp.timer){clearInterval(rp.timer);rp.timer=null}rpBtn()}
@@ -1821,7 +1826,7 @@ function rpFetch(u,from,to){if(S.source==='demo'){var out=[];for(var t=from;t<to
   return rpKeyDay(u.devId,s0,e).then(function(P){out.push.apply(out,P);if(P.cut&&out.cut==null)out.cut=P.cut;if(P.thin)out.thin={total:(out.thin?out.thin.total:0)+P.thin.total,count:(out.thin?out.thin.count:0)+P.thin.count};return next()})};
  return next()}
 var RP_KEYMAX=20000;
-function rpKeyDay(devId,from,to){return api({action:'route',deviceId:devId,from:new Date(from).toISOString(),to:new Date(to).toISOString()}).then(function(j){var a=j.points||[],P=a.map(function(x){return {t:Date.parse(x.time),lat:x.lat,lon:x.lon,spd:x.speedKmh||0,ign:x.ignition}});
+function rpKeyDay(devId,from,to){return api({action:'route',deviceId:devId,from:new Date(from).toISOString(),to:new Date(to).toISOString()}).then(function(j){var a=j.points||[],P=a.map(function(x){return {t:Date.parse(x.time),lat:x.lat,lon:x.lon,spd:x.speedKmh||0,ign:x.ignition,in1:typeof x.in1==='boolean'?x.in1:null,v:x.power==null?null:x.power}});
  P.cut=null;P.thin=j.thinned?{total:j.total,count:j.count}:null;if(j.thinned===undefined&&a.length>=RP_KEYMAX){var last=P.reduce(function(m,x){return isFinite(x.t)&&x.t>m?x.t:m},0);P.cut=last||from}return P})}
 // the note shown when a route came back cut short at the staff key's limit
 function rpCutMsg(cut){return cut?' · '+T('المسار ناقص: الجهاز أرسل أكثر من ','The route is incomplete: the device sent more than ')+num(RP_KEYMAX)+T(' نقطة في يوم، فتوقف العرض عند ',' points in a day, so it stops at ')+fDT(cut)+T('. الدخول بحساب يعرضه كاملاً.','. Signing in with an account shows all of it.'):''}
@@ -2531,10 +2536,139 @@ function rInsp(){if(S.source==='live'&&!mlBrowserOnly()){rInspLive();return}
  $('#iCsv').onclick=function(){csv('inspections',[T('الوقت','Time'),T('الأصل','Asset'),T('الفاحص','Inspector'),T('النتيجة','Result'),T('البنود غير السليمة','Failed items'),T('ملاحظات','Notes')],INSP.map(function(x){return [fDT(x.t),x.name,x.by,x.fails.length?T('غير سليم','Failed'):T('سليم','Passed'),x.fails.map(function(i){return T(CHECK[i][0],CHECK[i][1])}).join(' / '),x.note]}))};
 }
 
+/* ---------- Engine state: idle against stopped (Dec 31) ----------
+   A standing vehicle is Idle only when its engine runs: the key is on by the signal that carries this vehicle's key and
+   the external supply voltage is at or above the running line (the alternator charges only with the engine running).
+   The key on with the voltage below the line is Key on, engine off, never counted as idling. The key off is Stopped.
+   When it is not known which signal carries the key, or a reading is missing, the vehicle is Standing: engine state not known.
+   Which signal carries the key: what a person set on the device in Baseera (device edit, engineSource), otherwise a check of
+   the vehicle's own records of today and yesterday (engCheck), kept a week in this browser. On many devices the ignition
+   reading is on all day and night (a parked truck at 3 AM), so it is never taken on trust. */
+var ENG_SRCS=['in1','ignition','none'],ENG_KEEP={found:7*864e5,none:2*864e5,few:6*36e5},ENG_SER=10*60000,ENG_AUTO=150;
+var ENG={gen:-1,ver:0,chk:null,ser:{},al:{},q:[],qs:{},busy:0,t:null};
+function engReset(){if(ENG.gen!==GEN)ENG={gen:GEN,ver:ENG.ver+1,chk:null,ser:{},al:{},q:[],qs:{},busy:0,t:null}}
+function engCfg(u){var e=u&&u.live&&u.live.engine;return e&&typeof e==='object'?e:{}}
+function engChks(){engReset();if(!ENG.chk){var c=ls('dtp-engchk');ENG.chk=c&&typeof c==='object'&&!Array.isArray(c)?c:{}}return ENG.chk}
+function engChk(u){var k=engChks()[u.devId];if(!k||typeof k!=='object'||!k.at)return null;return Date.now()-k.at<ENG_KEEP[k.src?'found':k.why==='few'?'few':'none']?k:null}
+// {src:'in1'|'ignition'|null, set:true when a person set it on the device}; null while the vehicle's records are not checked yet.
+function engSrc(u){var c=engCfg(u);if(ENG_SRCS.indexOf(c.source)>=0)return {src:c.source==='none'?null:c.source,set:true};var k=engChk(u);return k?{src:k.src||null,set:false,k:k}:null}
+/* The voltage at or above which the engine counts as running: the one set on the device, otherwise by the vehicle's system.
+   24 V: 27 V (on the test trucks moving reads about 28.2 to 28.5 V and standing with the key off 25 to 26.1 V; about 42 hours
+   of records from one site). 12 V: 13.2 V, inferred from how a 12 V alternator charges, not yet measured on these vehicles.
+   The system comes from the highest voltage in the vehicle's checked records; with none, a reading of 18 V or more means
+   24 V and one under 15 V means 12 V. A reading between 15 and 18 V with no known system says nothing. */
+function engLine(u,v){var c=engCfg(u);if(c.onV)return c.onV;var k=engChk(u),sys=k&&k.sys;if(sys===24)return 27;if(sys===12)return 13.2;if(v==null)return null;return v>=18?27:v<15?13.2:null}
+function engState(key,v,line){if(key===false)return 'stopped';if(key!==true||v==null||line==null)return 'standing';return v>=line?'idle':'keyon'}
+function engKeyOf(src,ign,in1){return src==='in1'?(typeof in1==='boolean'?in1:null):src==='ignition'?(typeof ign==='boolean'?ign:null):null}
+function engKeyNow(u){var d=u.live||{},s=engSrc(u);return s?engKeyOf(s.src,d.ignition,d.in1):null}
+function engNow(u){var d=u.live||{},s=engSrc(u);if(!s||!s.src)return 'standing';return engState(engKeyOf(s.src,d.ignition,d.in1),d.power,engLine(u,d.power))}
+/* One record's state, from a replay point {spd, ign, in1, v} or a series point {kmh, valid, ign, in1, v}. A record with no GPS
+   fix while the key is on is No GPS fix, as on the map. The simulation keeps its own idea of idle (ignition on and standing). */
+function engPt(u,p){var sp=p.spd!=null?p.spd:p.kmh;if(p.valid!==false&&sp>3)return 'moving';if(!u||!u.live)return p.ign?'idle':'stopped';
+ var s=engSrc(u);if(!s||!s.src)return 'standing';var k=engKeyOf(s.src,p.ign,p.in1);if(p.valid===false&&k===true)return 'nofix';return engState(k,p.v,engLine(u,p.v))}
+/* Which signal follows the key, from the vehicle's own records: at least 20 records moving faster than 10 km/h with the
+   signal known, the signal off in at most 2% of them (a few records around a change), and off in at least one standing
+   record. Input 1 is tried first, then the ignition reading. Too little movement, or neither signal passing, leaves it not
+   known. ignOn marks an ignition reading that is on in every record (at least 50), parked hours included. */
+function engCheck(P){var o={at:Date.now(),src:null,sys:null,n:0,why:'',ignOn:false},mx=0,ig=0,ia=0;
+ P.forEach(function(p){if(p.v!=null&&p.v>mx)mx=p.v;if(typeof p.ign==='boolean'){ia++;if(p.ign)ig++}});o.sys=mx>=20?24:mx>=9?12:null;o.ignOn=ia>=50&&ig===ia;
+ var mv=P.filter(function(p){return p.valid&&p.kmh>10});o.n=mv.length;if(mv.length<20){o.why='few';return o}
+ [['in1','in1'],['ignition','ign']].some(function(x){var k=x[1],kn=mv.filter(function(p){return typeof p[k]==='boolean'});if(kn.length<20)return false;
+  if(kn.filter(function(p){return p[k]===false}).length>kn.length*.02)return false;
+  if(!P.some(function(p){return !(p.valid&&p.kmh>3)&&p[k]===false}))return false;o.src=x[0];return true});
+ if(!o.src)o.why='none';return o}
+// Engine hours that the tracking server works out from the ignition reading are left out where that reading does not follow
+// the key: the device is set to in1 or no key signal, or its records show the reading on all the time or not following the key.
+function engHrsBad(id){var u=byId['L'+id];if(!u||!u.live)return false;var c=engCfg(u);if(ENG_SRCS.indexOf(c.source)>=0)return c.source!=='ignition';var k=engChk(u);return !!k&&(k.src?k.src!=='ignition':k.why==='none'||!!k.ignOn)}
+// Today and yesterday, every record, fix or not: {t, kmh, valid, ign, in1, v}, oldest first.
+function engFetch(u){var to=Date.now(),from=dayStart(ymd(to-864e5)),g=GEN,F=new Date(from).toISOString(),Tt=new Date(to).toISOString(),b=function(x){return x===1||x===true?true:x===0||x===false?false:null};
+ var pr=S.via==='session'?fetch(VEH+'?id='+encodeURIComponent(u.devId)+'&engine=1&from='+encodeURIComponent(F)+'&to='+encodeURIComponent(Tt),{credentials:'same-origin',cache:'no-store'}).then(function(r){
+   return r.json().catch(function(){return {}}).then(function(j){if(g!==GEN)throw new Error(T('تغير الحساب','The account changed'));if(r.status===401)throw new Error(T('انتهت جلسة الدخول. سجّل الدخول مرة أخرى من الإعدادات','Your session has ended. Sign in again in Settings'));
+    if(!r.ok)throw new Error(j.error?String(j.error):T('تعذر تحميل سجلات المركبة','Could not load the vehicle\'s records')+' ('+r.status+')');
+    return (j.points||[]).map(function(x){return {t:Date.parse(x[0]),kmh:+x[1]||0,valid:x[2]===1,ign:b(x[3]),in1:b(x[4]),v:x[5]==null?null:+x[5]}})})})
+  :api({action:'route',deviceId:u.devId,from:F,to:Tt}).then(function(j){return (j.points||[]).map(function(x){return {t:Date.parse(x.sent||x.time),kmh:+x.speedKmh||0,valid:x.valid!==false&&x.lat!=null,ign:b(x.ignition),in1:b(x.in1),v:x.power==null?null:+x.power}})});
+ return pr.then(function(P){return P.filter(function(p){return isFinite(p.t)}).sort(function(a,b){return a.t-b.t})})}
+// Records are read for one vehicle at a time, two at once: the selected vehicle first, then the rest (engAuto).
+function engWant(u,prio){engReset();if(!u||u.devId==null||S.source!=='live')return;var id=u.devId,z=ENG.ser[id];if(z&&(z.loading||Date.now()-z.at<ENG_SER))return;
+ if(ENG.qs[id]){if(prio&&ENG.q[0]!==id){ENG.q.splice(ENG.q.indexOf(id),1);ENG.q.unshift(id)}return}ENG.qs[id]=1;if(prio)ENG.q.unshift(id);else ENG.q.push(id);engRun()}
+function engRun(){while(ENG.busy<2&&ENG.q.length){var id=ENG.q.shift();delete ENG.qs[id];var u=byId['L'+id];if(u)engOne(u)}}
+function engOne(u){var g=GEN,E=ENG,id=u.devId,z=E.ser[id]||(E.ser[id]={});z.loading=true;E.busy++;
+ engFetch(u).then(function(P){if(g!==GEN)return;z.P=P;z.err=null;var k=engCheck(P),old=engChks()[id];
+   engChks()[id]={src:k.src,sys:k.sys,n:k.n,why:k.why,ignOn:k.ignOn,at:k.at};ls('dtp-engchk',ENG.chk);if(!old||old.src!==k.src||old.sys!==k.sys||old.ignOn!==k.ignOn)ENG.ver++},
+  function(e){if(g!==GEN)return;z.err=e.message}).then(function(){z.at=Date.now();z.loading=false;E.busy--;if(g!==GEN)return;engAgain();engRun()})}
+/* After each live refresh: check each vehicle that is not checked yet (once a week, or sooner when it had not moved enough),
+   and keep today's records of the connected vehicles up to date for the time in their state, on fleets of up to ENG_AUTO
+   vehicles. A bigger fleet reads today's records only for the vehicle that is open. */
+function engAuto(){if(S.source!=='live')return;engReset();var Lv=units.filter(function(u){return u.live&&u.devId!=null&&cuvHas(u.devId)}),big=Lv.length>ENG_AUTO;
+ if(S.sel&&byId[S.sel]&&byId[S.sel].live)engWant(byId[S.sel],true);
+ Lv.forEach(function(u){if(!engCfg(u).source&&!engChk(u))engWant(u,false);else if(!big){var l=liveState(u);if(l!=='offline'&&l!=='nodata')engWant(u,false)}})}
+function engAgain(){if(ENG.t)return;ENG.t=setTimeout(function(){ENG.t=null;if(S.source==='live')refreshAll()},500)}
+/* The day as stretches of one state between from and to. A record's state lasts until the next record: at most 15 minutes
+   after a record moving or with the key on, and 70 minutes after one with the engine off or not known (a parked device may
+   send once an hour). Past that, and after the last record of a device that is not connected now, the time is No data. */
+function engSegs(u,P,from,to){var out=[],add=function(a,b,s){a=Math.max(a,from);b=Math.min(b,to);if(b<=a)return;var l=out[out.length-1];if(l&&l.s===s&&Math.abs(a-l.b)<1000)l.b=b;else out.push({a:a,b:b,s:s})},l0=liveState(u),on=l0!=='offline'&&l0!=='nodata';
+ if(!P.length){add(from,to,'nodata');return out}if(P[0].t>from)add(from,P[0].t,'nodata');
+ for(var i=0;i<P.length;i++){var p=P[i],s=engPt(u,p),last=i+1===P.length,e=last?to:P[i+1].t,cap=last&&on?Infinity:p.t+(s==='stopped'||s==='standing'?70:15)*60000;
+  add(p.t,Math.min(e,cap),s);if(cap<e)add(cap,e,'nodata')}
+ return out}
+// Since when the vehicle has been in the state it shows now: from today's records, or from its last record when it is not connected.
+function engSince(u){var l=stOf(u);if(l==='offline'||l==='nodata')return u.last?{t:u.last,s:'offline'}:null;var z=ENG.ser[u.devId];if(!z||!z.P||!z.P.length||Date.now()-z.at>30*60000)return null;
+ var cur=st(u),sg=engSegs(u,z.P,z.P[0].t,Date.now()),x=sg[sg.length-1];if(!x||x.s!==cur)return null;return {t:x.a,s:cur,open:x.a<=z.P[0].t}}
+var ENG_SHORT={moving:['يتحرك','moving'],idle:['خامل','idling'],keyon:['المفتاح مُدار','key on'],stopped:['متوقف','stopped'],standing:['واقف','standing'],nofix:['بدون GPS','no GPS'],offline:['منقطع','offline']};
+function engSinceTxt(u){if(!u.live)return '';var x=engSince(u);if(!x)return '';var n=ENG_SHORT[x.s]||ENG_SHORT.standing;
+ return ' · <b style="font-weight:600">'+T(n[0]+' منذ ',n[1]+' for ')+(x.open?T('أكثر من ','over '):'')+dur((Date.now()-x.t)/60000)+'</b>'}
+var ENG_SRCN={in1:['الدخل الرقمي 1 (in1)','digital input 1 (in1)'],ignition:['قراءة الإشعال من الجهاز','the device\'s ignition reading']};
+function engText(u){var s=engSrc(u),d=u.live||{},v=d.power;engWant(u,true);
+ if(!s)return T('جارٍ التحقق من إشارة المفتاح في سجلات المركبة…','Checking which signal carries the key in the vehicle\'s records…');
+ if(!s.src)return T('حالة المحرك غير معروفة: ','Engine state not known: ')+(s.set?T('الجهاز مضبوط على أنه بلا إشارة للمفتاح.','the device is set as having no key signal.')
+  :s.k.why==='few'?T('لم تتحرك المركبة بما يكفي اليوم وأمس للتحقق من إشارة المفتاح.','the vehicle has not moved enough today and yesterday to check its key signal.')
+  :T('لا الدخل 1 ولا قراءة الإشعال يتبعان المفتاح في سجلات اليوم وأمس.','neither input 1 nor the ignition reading follows the key in today\'s and yesterday\'s records.'));
+ var k=engKeyOf(s.src,d.ignition,d.in1),ln=engLine(u,v),now=liveState(u)==='moving'?'moving':engState(k,v,ln),n=ENG_SRCN[s.src];
+ return '<span class="chip st-'+now+'">'+stName(now)+'</span> '+T('المفتاح ','Key ')+yn(k,T('مُدار','on'),T('مغلق','off'))+T(' حسب ',' by ')+T(n[0],n[1])+(s.set?T(' (من إعداد الجهاز)',' (set on the device)'):T(' (من فحص سجلات المركبة)',' (from a check of its records)'))+
+  ' · '+T('الجهد ','supply ')+(v==null?'—':num(v,1)+' V')+(ln?T(' مقابل حد التشغيل ',' against the running line ')+num(ln,1)+' V':T('، حد التشغيل غير معروف',', running line not known'))}
+// Today in the vehicle card: a bar from midnight, coloured by state, its totals, and today's alerts in time order.
+var ENG_ORDER=['moving','idle','keyon','stopped','standing','nofix','nodata'],ENG_AL_SKIP={deviceMoving:1,deviceStopped:1,deviceOnline:1,deviceUnknown:1,commandResult:1};
+function engAl(u){var id=u.devId,a=ENG.al[id],g=GEN;if(a&&(a.loading||Date.now()-a.at<5*60000))return;a=ENG.al[id]={loading:true,at:Date.now(),rows:a&&a.rows||null,err:null};
+ var to=new Date(),from=new Date(dayStart(ymd(to)));
+ repGet('events',{deviceId:String(id),from:from.toISOString(),to:to.toISOString()}).then(function(r){if(g!==GEN)return;a.rows=Array.isArray(r)?r:[];a.err=null},function(e){if(g!==GEN)return;a.err=e.message}).then(function(){if(g!==GEN)return;a.loading=false;a.at=Date.now();engAgain()})}
+function engDay(u){engReset();engWant(u,true);engAl(u);var z=ENG.ser[u.devId]||{},from=dayStart(ymd(Date.now())),to=Date.now(),s=engSrc(u),
+ h='<div style="margin-top:12px"><div class="row" style="justify-content:space-between"><b style="font-size:13px">'+T('اليوم حسب الحالة','Today by state')+'</b>'+(z.P?'<span class="small muted">'+T('حتى ','as of ')+fT(z.at)+'</span>':'')+'</div>';
+ if(!z.P)h+=z.err?'<div class="small muted">'+esc(z.err)+'</div>':'<div class="small muted">'+T('جارٍ تحميل سجلات اليوم…','Loading today\'s records…')+'</div>';
+ else{var sg=engSegs(u,z.P,from,to),tot={},day=864e5;sg.forEach(function(x){tot[x.s]=(tot[x.s]||0)+(x.b-x.a)});
+  h+='<div class="ebar" role="img" aria-label="'+esc(T('شريط اليوم حسب الحالة','Today by state'))+'">'+sg.map(function(x){return '<i style="width:'+((x.b-x.a)/day*100).toFixed(3)+'%;background:'+SC[x.s]+'" title="'+esc(stName(x.s)+' · '+fT(x.a)+' – '+fT(x.b))+'"></i>'}).join('')+'</div>'+
+   '<div class="ebx"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>'+
+   '<div class="small" style="display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px">'+ENG_ORDER.filter(function(k){return tot[k]||k==='moving'||k==='idle'||k==='stopped'}).map(function(k){return '<span class="row" style="gap:5px;flex-wrap:nowrap"><i class="dotS" style="background:'+SC[k]+'"></i>'+stName(k)+' <b>'+dur((tot[k]||0)/60000)+'</b></span>'}).join('')+'</div>'+
+   (!s||!s.src?'<div class="small muted" style="margin-top:4px">'+T('الخمول والتوقف لا يُفرَّق بينهما لهذه المركبة حتى تُعرف إشارة مفتاحها، فوقت وقوفها يظهر «واقف».','Idling and stopped are not told apart for this vehicle until its key signal is known, so its standing time shows as Standing.')+'</div>':'')}
+ var a=ENG.al[u.devId]||{},src=s&&s.src,rows=(a.rows||[]).filter(function(e){return !ENG_AL_SKIP[e.type]&&!((e.type==='ignitionOn'||e.type==='ignitionOff')&&src!=='ignition')}).sort(function(x,y){return String(x.eventTime).localeCompare(String(y.eventTime))});
+ h+='<div style="margin-top:10px"><b style="font-size:13px">'+T('تنبيهات اليوم','Today\'s alerts')+(a.rows?' ('+rows.length+')':'')+'</b>';
+ if(!a.rows)h+='<div class="small muted">'+(a.err?esc(a.err):T('جارٍ التحميل…','Loading…'))+'</div>';
+ else h+=rows.length?'<div class="list">'+rows.slice(0,30).map(function(e){return '<div class="li"><span class="small muted" style="flex:none;min-width:44px">'+fT(Date.parse(e.eventTime)||0)+'</span><div class="m small">'+esc(atText(e))+'</div></div>'}).join('')+(rows.length>30?'<div class="small muted">'+T('و','and ')+num(rows.length-30)+T(' غيرها',' more')+'</div>':'')+'</div>'
+  :'<div class="small muted">'+T('لا توجد تنبيهات اليوم','No alerts today')+'</div>';
+ return h+'</div></div>'}
+// Engine hours today that Baseera works out itself, for vehicles whose key is on input 1: the time moving or idling in today's records.
+function engOwnToday(TD){var r={h:0,n:0,out:0},from=dayStart(ymd(Date.now())),to=Date.now();
+ units.forEach(function(u){if(!u.live||u.devId==null||!cuvHas(u.devId))return;var x=TD&&TD.U[u.devId];if(x&&x.en)return;var s=engSrc(u),z=ENG.ser[u.devId];
+  if(s&&s.src==='in1'&&z&&z.P&&to-z.at<30*60000){var ms=0;engSegs(u,z.P,from,to).forEach(function(g){if(g.s==='moving'||g.s==='idle')ms+=g.b-g.a});r.h+=ms/36e5;r.n++}else if(engHrsBad(u.devId))r.out++});return r}
+/* Vehicles in each site (geofence) by their last known position, and how long the devices that are not connected have been out. */
+function dSites(){var L0=units.filter(function(u){return u.live?cuvHas(u.devId):true}),it=geos.map(function(g){return {l:g.name,v:L0.filter(function(u){return u.lat!=null&&inGeo(g,u.lat,u.lon)}).length}}).filter(function(x){return x.v>0}).sort(function(a,b){return b.v-a.v});
+ var inAny=L0.filter(function(u){return u.lat!=null&&geos.some(function(g){return inGeo(g,u.lat,u.lon)})}).length,noPos=L0.filter(function(u){return u.lat==null}).length;
+ return '<div class="card"><h3>'+T('المركبات حسب الموقع','Vehicles by site')+'<small>'+T('حسب آخر موقع معروف','By last known position')+'</small><button class="btn sm" type="button" data-go="geo">'+T('السياج الجغرافي','Geofences')+'</button></h3>'+
+  (geos.length?(it.length?hbars(it.slice(0,10),''):'<div class="empty">'+T('لا توجد مركبات داخل المناطق الآن','No vehicles inside a geofence now')+'</div>')+
+   '<div class="small muted" style="margin-top:6px">'+T('خارج كل المناطق: ','Outside every geofence: ')+num(L0.length-inAny-noPos)+(noPos?T(' · بلا موقع معروف: ',' · No known position: ')+num(noPos):'')+(it.length>10?T(' · تظهر أكبر 10 مناطق',' · The 10 biggest are shown'):'')+'</div>'
+  :'<div class="empty">'+T('لا توجد مناطق بعد. أضف مواقعك من شاشة «السياج الجغرافي».','No geofences yet. Add your sites from the Geofences screen.')+'</div>')+'</div>'}
+function dOut(){var now=Date.now(),L0=units.filter(function(u){return u.live&&cuvHas(u.devId)}),B=[[T('أقل من ساعة','Under 1 hour'),36e5],[T('من ساعة إلى يوم','1 hour to 1 day'),864e5],[T('من يوم إلى 7 أيام','1 to 7 days'),7*864e5],[T('أكثر من 7 أيام','Over 7 days'),Infinity]],c=[0,0,0,0],nd=0,off=[];
+ L0.forEach(function(u){var l=liveState(u);if(l==='nodata'){nd++;return}if(l!=='offline')return;var a=now-(u.last||0);off.push({u:u,a:a});for(var i=0;i<B.length;i++)if(a<B[i][1]){c[i]++;break}});
+ off.sort(function(x,y){return y.a-x.a});
+ return '<div class="card"><h3>'+T('مدة انقطاع الأجهزة','How long devices have been out')+'<small>'+num(off.length+nd)+'</small><button class="btn sm" type="button" data-go="devices">'+T('الأجهزة','Devices')+'</button></h3>'+
+  (off.length||nd?hbars(B.map(function(b,i){return {l:b[0],v:c[i],c:SC.offline}}).concat(nd?[{l:T('لم ترسل أي بيانات','Never sent anything'),v:nd,c:SC.nodata}]:[]),'')+
+   (off.length?'<div class="list" style="margin-top:8px">'+off.slice(0,5).map(function(x){return '<div class="li" data-sel="'+x.u.id+'"><div class="m"><b>'+esc(x.u.name)+'</b><div class="small muted">'+T('آخر اتصال ','Last seen ')+fDT(x.u.last)+'</div></div><span class="chip st-offline">'+dur(x.a/60000)+'</span></div>'}).join('')+'</div>':'')
+  :'<div class="empty">'+T('كل الأجهزة متصلة الآن','Every device is connected now')+'</div>')+'</div>'}
 /* ---------- Sensors ---------- */
 /* Live device readings, exactly as the device sent them through Traccar. A missing reading shows as a dash, never a number. */
-function liveState(u){var d=u.live||{};if(!d.fixTime&&!d.lastUpdate)return 'nodata';if(d.status!=='online'||Date.now()-u.last>R.offline.v*60000)return 'offline';if(u.lat==null||(gpsLost(u)&&d.ignition===true))return 'nofix';return !gpsLost(u)&&(d.speedKmh||0)>3?'moving':'stopped'}
-var LSN={moving:['يتحرك','Moving','st-moving'],stopped:['متوقف','Stopped','st-stopped'],offline:['غير متصل','Offline','st-offline'],nofix:['بدون إشارة GPS','No GPS fix','sv-warn'],nodata:['لا توجد بيانات','No data','st-offline']};
+/* A live vehicle's state. Standing vehicles are told apart by their engine (engNow): Idle, Key on, Stopped, or Standing
+   when the engine state is not known (Dec 31). No GPS fix: no position at all, or a lost fix while the key is on. */
+function liveState(u){var d=u.live||{};if(!d.fixTime&&!d.lastUpdate)return 'nodata';if(d.status!=='online'||Date.now()-u.last>R.offline.v*60000)return 'offline';if(u.lat==null||(gpsLost(u)&&engKeyNow(u)===true))return 'nofix';return !gpsLost(u)&&(d.speedKmh||0)>3?'moving':engNow(u)}
+var LSN={moving:['يتحرك','Moving','st-moving'],idle:['خامل (المحرك يعمل)','Idle (engine running)','st-idle'],keyon:['المفتاح مُدار والمحرك لا يعمل','Key on, engine off','st-keyon'],standing:['واقف (حالة المحرك غير معروفة)','Standing (engine state not known)','st-standing'],stopped:['متوقف','Stopped','st-stopped'],offline:['غير متصل','Offline','st-offline'],nofix:['بدون إشارة GPS','No GPS fix','sv-warn'],nodata:['لا توجد بيانات','No data','st-offline']};
 function yn(v,a,b){return v==null?'—':(v?a:b)}
 function rawList(a){var k=Object.keys(a||{}).sort();return k.length?'<details><summary>'+T('كل القراءات الخام','All raw readings')+' ('+k.length+')</summary><div class="small" style="direction:ltr;text-align:left;max-width:420px;white-space:normal">'+k.map(function(x){var v=a[x];return '<code>'+esc(x)+'</code>: '+esc(typeof v==='object'?JSON.stringify(v):v)}).join(' · ')+'</div></details>':'—'}
 /* Weight only from a calibration a person saved (api/_calibration.js). Anything else shows "Calibration Required"; never a guess from io9. */
@@ -2982,7 +3116,7 @@ window.addEventListener('hashchange',function(){var v=location.hash.slice(1);if(
 IC.analytics='<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>';
 IC.leaf='<path d="M5 19c8 0 14-6 14-14-8 0-14 6-14 14z"/><path d="M5 19 13 11"/>';
 IC.heat='<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="6" opacity=".6"/><circle cx="12" cy="12" r="9" opacity=".3"/>';
-var SC={moving:'#16a34a',idle:'#f59e0b',stopped:'#ef4444',offline:'#94a3b8',nofix:'#7c3aed',nodata:'#475569'};
+var SC={moving:'#16a34a',idle:'#f59e0b',keyon:'#0ea5e9',standing:'#78716c',stopped:'#ef4444',offline:'#94a3b8',nofix:'#7c3aed',nodata:'#475569'};
 var PAL=['var(--acc)','#16a34a','#f59e0b','#ef4444','#8b5cf6','#06b6d4','#ec4899','#84cc16','#f97316','#64748b'];
 var WD=[['الأحد','Sun'],['الإثنين','Mon'],['الثلاثاء','Tue'],['الأربعاء','Wed'],['الخميس','Thu'],['الجمعة','Fri'],['السبت','Sat']];
 function niceMax(v){if(!(v>0))return 1;var p=Math.pow(10,Math.floor(Math.log(v)/Math.LN10)),n=v/p;n=n<=1?1:n<=2?2:n<=2.5?2.5:n<=5?5:10;return n*p}
@@ -3167,6 +3301,7 @@ function dLive(){var el=$('#dRest');if(!el)return;var ses=S.via==='session';dshL
    (MTL.err?'<div class="small muted">'+esc(MTL.err)+'</div>':'')+(TK.err?'<div class="small muted">'+esc(TK.err)+'</div>':'')}
  dshWait(DSH.loading||ses&&(MTL.loading||TK.loading));
  el.innerHTML='<div class="grid g2" id="dLive">'+
+  dSites()+dOut()+
   '<div class="card"><h3>'+T('آخر التنبيهات (24 ساعة)','Latest alerts (24 hours)')+'<small>'+T('من خادم التتبع','From the tracking server')+'</small><button class="btn sm" type="button" data-go="alerts">'+T('عرض الكل','View all')+'</button></h3><div class="list">'+evH+'</div></div>'+
   '<div class="card"><h3>'+T('صحة الأجهزة','Device health')+'<small>'+num(hl.length)+'</small><button class="btn sm" type="button" data-go="devices">'+T('الأجهزة','Devices')+'</button></h3><div class="list">'+hlH+'</div></div>'+
   '<div class="card"><h3>'+T('تجديد شرائح SIM خلال 30 يوم','SIM renewals in the next 30 days')+'<button class="btn sm" type="button" data-go="sims">'+T('الشرائح','SIM cards')+'</button></h3><div class="list">'+smH+'</div></div>'+
@@ -3191,17 +3326,17 @@ function dTop(){var c=counts(),tot=units.length,dist=0,eng=0,fuelL=0,hasD=false,
  var util=tot?Math.min(100,eng/(tot*S.shiftH)*100):0,ua=unack(),fl=faults().length;
  // Live: today's row of the daily summary per vehicle. Distance as the server worked it out; engine hours and utilisation only
  // from vehicles whose device sent an hours reading; fuel only as the devices reported it, never estimated from distance.
- var TD=null,nE=0,LV={d:'—',e:'—',u:'—',f:'—',c:'—'};
+ var TD=null,nE=0,OWN={h:0,n:0,out:0},LV={d:'—',e:'—',u:'—',f:'—',c:'—'};
  if(!demo){hdLoad(hdAgain);TD=hdToday();
   if(TD){Object.keys(TD.U).forEach(function(k){if(TD.U[k].en)nE++});LV.d=num(TD.T.km)+T(' كم',' km');
-   if(TD.eng){LV.e=num(TD.T.eng,1)+T(' س',' h');LV.u=num(Math.min(100,TD.T.eng/(nE*S.shiftH)*100))+'%'}
+   OWN=engOwnToday(TD);var eh=TD.T.eng+OWN.h,en=nE+OWN.n;if(en){LV.e=num(eh,1)+T(' س',' h');LV.u=num(Math.min(100,eh/(en*S.shiftH)*100))+'%'}
    if(TD.fuel){LV.f=num(TD.T.fuel)+T(' لتر',' L');LV.c=num(TD.T.fuel*S.fuelPrice)+T(' ر.س',' SAR')}}}
  $('#dTop').innerHTML='<div class="kpis">'+kpi('assets',tot,T('إجمالي الأصول','Total assets'))+(demo?kpi('route',c.moving,T('يتحرك','Moving'),'#16a34a')+kpi('clock',c.idle,T('خامل','Idle'),'#f59e0b')+kpi('power',c.stopped,T('متوقف','Stopped'),'#ef4444')+kpi('off',c.offline,T('غير متصل','Offline'),'#94a3b8')
   /* Live: the six Command Center states. Online counts the devices connected now (moving, stopped or with no GPS fix); No GPS fix
      counts those of them whose latest record has no valid position; No data counts devices that never sent anything. */
-  :kpi('sens',c.online,T('متصل','Online'),'#0B3D2E')+kpi('route',c.moving,stName('moving'),SC.moving)+kpi('power',c.stopped,stName('stopped'),SC.stopped)+kpi('off',c.offline,stName('offline'),SC.offline)+kpi('pin',c.nofix,stName('nofix'),SC.nofix)+kpi('x',c.nodata,stName('nodata'),SC.nodata))+kpi('alerts',ua,T('تنبيهات غير مقروءة','Unread alerts'),'#dc2626')+'</div>'+
+  :kpi('sens',c.online,T('متصل','Online'),'#0B3D2E')+kpi('route',c.moving,stName('moving'),SC.moving)+kpi('clock',c.idle,stName('idle'),SC.idle)+(c.keyon?kpi('power',c.keyon,stName('keyon'),SC.keyon):'')+kpi('power',c.stopped,stName('stopped'),SC.stopped)+(c.standing?kpi('pin',c.standing,stName('standing'),SC.standing):'')+kpi('off',c.offline,stName('offline'),SC.offline)+kpi('pin',c.nofix,stName('nofix'),SC.nofix)+kpi('x',c.nodata,stName('nodata'),SC.nodata))+kpi('alerts',ua,T('تنبيهات غير مقروءة','Unread alerts'),'#dc2626')+'</div>'+
   '<div class="kpis">'+kpi('route',demo?(hasD?num(dist)+T(' كم',' km'):'—'):LV.d,T('المسافة اليوم','Distance today'))+kpi('clock',demo?num(eng,1)+T(' س',' h'):LV.e,T('ساعات التشغيل اليوم','Engine hours today'))+kpi('speed',demo?num(util)+'%':LV.u,T('نسبة الاستغلال','Utilization'))+kpi('fuel',demo?num(fuelL)+T(' لتر',' L'):LV.f,demo?T('الوقود المستهلك (تقديري)','Fuel used (est.)'):T('الوقود المستهلك','Fuel used'))+kpi('money',demo?num(fuelL*S.fuelPrice)+T(' ر.س',' SAR'):LV.c,T('تكلفة الوقود اليوم','Fuel cost today'),'#8b5cf6')+kpi('equip',fl,T('أعطال معدات نشطة','Active equipment faults'),fl?'#dc2626':null)+'</div>'+
-  (demo?'':'<div class="small muted" style="margin:-6px 0 12px">'+(TD?T('اليوم حتى الآن، من الملخص اليومي لخادم التتبع. ','Today so far, from the tracking server\'s daily summary. ')+(TD.eng?T('ساعات التشغيل ونسبة الاستغلال من ','Engine hours and utilisation come from ')+num(nE)+T(' مركبات أرسلت قراءة الساعات، مقابل وردية ',' vehicles that sent an hours reading, against a shift of ')+S.shiftH+T(' س. ',' h. ')+T(IGN_NOTE[0],IGN_NOTE[1]):T('ساعات التشغيل ونسبة الاستغلال تظهر فقط إذا أرسل الجهاز قراءة الساعات. ','Engine hours and utilisation show only when a device sends an hours reading. '))+(TD.fuel?'':T(' الوقود يظهر فقط إذا أرسل الجهاز قراءة الوقود.',' Fuel shows only when a device sends a fuel reading.')):(HD.gen===GEN&&HD.err?T('تعذّر تحميل أرقام اليوم: ','Could not load today\'s figures: ')+esc(HD.err):T('جارٍ تحميل أرقام اليوم…','Loading today\'s figures…')))+'</div>')}
+  (demo?'':'<div class="small muted" style="margin:-6px 0 12px">'+(TD?T('اليوم حتى الآن، من الملخص اليومي لخادم التتبع. ','Today so far, from the tracking server\'s daily summary. ')+(nE||OWN.n?T('ساعات التشغيل ونسبة الاستغلال من ','Engine hours and utilisation come from ')+(nE?num(nE)+T(' مركبات أرسلت قراءة الساعات',' vehicles that sent an hours reading'):'')+(nE&&OWN.n?T(' و',' and '):'')+(OWN.n?num(OWN.n)+T(' مركبات تحسب بصيرة ساعاتها من مفتاحها على الدخل 1 وجهد التغذية',' vehicles whose hours Baseera works out from their key on input 1 and the supply voltage'):'')+T('، مقابل وردية ',', against a shift of ')+S.shiftH+T(' س. ',' h. ')+(nE?T(IGN_NOTE[0],IGN_NOTE[1]):''):T('ساعات التشغيل ونسبة الاستغلال تظهر فقط إذا أرسل الجهاز قراءة الساعات. ','Engine hours and utilisation show only when a device sends an hours reading. '))+(OWN.out?' '+num(OWN.out)+T(' مركبات لم تُحسب ساعاتها: قراءة الإشعال فيها لا تتبع المفتاح، ولم تُقرأ سجلاتها اليوم بعد أو لا يُعرف مفتاحها.',' vehicles are left out of the hours: their ignition reading does not follow the key, and their records for today are not read yet or their key signal is not known.'):'')+(TD.fuel?'':T(' الوقود يظهر فقط إذا أرسل الجهاز قراءة الوقود.',' Fuel shows only when a device sends a fuel reading.')):(HD.gen===GEN&&HD.err?T('تعذّر تحميل أرقام اليوم: ','Could not load today\'s figures: ')+esc(HD.err):T('جارٍ تحميل أرقام اليوم…','Loading today\'s figures…')))+'</div>')}
 function dWeek(){var el=$('#dWeek');if(!el)return;if(S.source!=='demo'){dWeekLive(el);return}
  var A=agg(7,'all'),lb=A.days.map(function(ds){return T(WD[new Date(dayStart(ds)).getDay()][0],WD[new Date(dayStart(ds)).getDay()][1])});
  el.innerHTML='<h3>'+T('آخر 7 أيام','Last 7 days')+'<button class="btn sm" type="button" data-go="analytics">'+ic('analytics')+T('التحليلات','Analytics')+'</button></h3>'+barChart({labels:lb,series:[{name:T('المسافة (كم)','Distance (km)'),data:A.D.map(function(d){return Math.round(d.km)}),color:'var(--acc)'}],h:190,w:400,unit:T('كم','km')})+
@@ -3694,7 +3829,7 @@ function hdLoad(cb){var g=GEN,us=hdUnits();if(HD.gen===g&&(HD.loading||(Date.now
 function hdAgg(off,n){var end=new Date();end.setHours(24,0,0,0);var days=[],D=[],U={},idx={};
  for(var i=n-1;i>=0;i--){var k=ymd(end.getTime()-(off+i+1)*864e5+43200000);idx[k]=days.length;days.push(k);D.push({km:0,eng:0,en:0,fuel:0,fu:0})}
  (HD.rows||[]).forEach(function(r){var t=Date.parse(r&&r.startTime);if(!t)return;var j=idx[ymd(t)];if(j==null)return;
-  var km=(+r.distance||0)/1000,hk=hoursKnown(r),h=hk?(+r.engineHours||0)/3600000:0,f=+r.spentFuel>0?+r.spentFuel:0;D[j].km+=km;D[j].fuel+=f;if(f)D[j].fu++;if(hk){D[j].eng+=h;D[j].en++}
+  var km=(+r.distance||0)/1000,hk=hoursKnown(r)&&!(typeof engHrsBad==='function'&&engHrsBad(r.deviceId)),h=hk?(+r.engineHours||0)/3600000:0,f=+r.spentFuel>0?+r.spentFuel:0;D[j].km+=km;D[j].fuel+=f;if(f)D[j].fu++;if(hk){D[j].eng+=h;D[j].en++}
   var x=U[r.deviceId]=U[r.deviceId]||{km:0,eng:0,en:0,fuel:0};x.km+=km;x.fuel+=f;if(hk){x.eng+=h;x.en++}});
  var Tt={km:0,eng:0,fuel:0};D.forEach(function(d){Tt.km+=d.km;Tt.eng+=d.eng;Tt.fuel+=d.fuel});return {days:days,D:D,U:U,T:Tt,fuel:D.some(function(d){return d.fu>0}),eng:D.some(function(d){return d.en>0})}}
 // The tracking server sends engine hours 0 when the device sent no hours reading: known only with a reading (as the reports)
@@ -3711,7 +3846,7 @@ function repDaily(ids,from,to,days){var n=Math.max(1,Math.floor(3000/Math.max(1,
  return next()}
 // Today from the daily summary (live): distance per vehicle, engine hours only where the device sent an hours reading, fuel only
 // where it sent a fuel reading. null until the summary has loaded.
-function hdToday(){if(!HD.rows||HD.gen!==GEN)return null;var d=ymd(Date.now());if(!HD.td||HD.tdDay!==d){HD.td=hdAgg(0,1);HD.tdDay=d}return HD.td}
+function hdToday(){if(!HD.rows||HD.gen!==GEN)return null;var d=ymd(Date.now()),v=typeof ENG==='object'?ENG.ver:0;if(!HD.td||HD.tdDay!==d||HD.tdV!==v){HD.td=hdAgg(0,1);HD.tdDay=d;HD.tdV=v}return HD.td}
 function hdWeeks(us){var A=hdAgg(1,7),P=hdAgg(8,7),c={a:0,p:0,af:0,pf:0,ak:0,pk:0,n:0,nf:0};us.forEach(function(u){var a=A.U[u.devId],p=P.U[u.devId];
   if(!a||!p||a.km<1||p.km<1)return;c.n++;c.a+=a.km;c.p+=p.km;if(a.fuel>0&&p.fuel>0){c.nf++;c.af+=a.fuel;c.pf+=p.fuel;c.ak+=a.km;c.pk+=p.km}});return c}
 function hdAgain(){if(S.view==='dash'){dWeek();dTop()}else if(S.view==='insights')rInsights();else if(S.view==='map'&&S.sel)rDrawer();else if(S.view==='equip')rEquip()}
@@ -3840,9 +3975,9 @@ updMarkers=function(){var m=maps.live;if(!m)return;
  if(!CL.layer)CL.layer=L.layerGroup().addTo(m);CL.layer.clearLayers();var z=m.getZoom(),cell=z>=13?0:80,grid={};
  filtered().forEach(function(u){if(u.lat==null)return;var p=m.latLngToContainerPoint([u.lat,u.lon]),k=cell?Math.floor(p.x/cell)+'_'+Math.floor(p.y/cell):u.id;(grid[k]=grid[k]||[]).push(u)});
  Object.keys(grid).forEach(function(k){var g=grid[k];if(g.length===1){var u=g[0],s=st(u);var mm=L.marker([u.lat,u.lon],{icon:mkIcon(u,s),title:u.name}).addTo(CL.layer);mm.on('click',function(){select(u.id,false)});return}
-  var la=0,lo=0,c={moving:0,idle:0,stopped:0,offline:0};g.forEach(function(u){la+=u.lat;lo+=u.lon;c[st(u)]++});la/=g.length;lo/=g.length;var dom=Object.keys(c).sort(function(a,b){return c[b]-c[a]})[0],sz=Math.min(54,30+g.length*2);
+  var la=0,lo=0,c={moving:0,idle:0,keyon:0,standing:0,stopped:0,offline:0};g.forEach(function(u){la+=u.lat;lo+=u.lon;c[st(u)]++});la/=g.length;lo/=g.length;var dom=Object.keys(c).sort(function(a,b){return c[b]-c[a]})[0],sz=Math.min(54,30+g.length*2);
   var cm=L.marker([la,lo],{icon:L.divIcon({className:'',html:'<div class="clu" style="width:'+sz+'px;height:'+sz+'px;background:'+SC[dom]+'">'+g.length+'</div>',iconSize:[sz,sz],iconAnchor:[sz/2,sz/2]})}).addTo(CL.layer);
-  cm.bindTooltip(g.length+T(' مركبة · يتحرك ',' units · moving ')+c.moving+T(' · متوقف ',' · stopped ')+(c.stopped+c.idle));cm.on('click',function(){m.fitBounds(g.map(function(u){return [u.lat,u.lon]}),{padding:[40,40],maxZoom:15})})})};
+  cm.bindTooltip(g.length+T(' مركبة · يتحرك ',' units · moving ')+c.moving+(c.idle?T(' · خامل ',' · idle ')+c.idle:'')+T(' · متوقف ',' · stopped ')+c.stopped+(c.keyon+c.standing?T(' · واقف دون تشغيل مؤكد ',' · standing, engine not confirmed ')+(c.keyon+c.standing):''));cm.on('click',function(){m.fitBounds(g.map(function(u){return [u.lat,u.lon]}),{padding:[40,40],maxZoom:15})})})};
 var _initLive=initLiveMap;
 initLiveMap=function(){var first=!maps.live;_initLive();if(first&&maps.live){addMapTools();maps.live.on('click',measureClick);maps.live.on('zoomend',function(){if(CL.on)updMarkers()})}};
 
@@ -3909,7 +4044,10 @@ function dvForm(d,ed){d=d||{};var a=d.attributes||{},names={};ed.users.forEach(f
   f('dvCo',T('السائق / المشغّل','Driver or operator'),d.contact)+f('dvP',T('رقم الشريحة (SIM)','SIM number'),d.phone,' dir="ltr"')+
   '<label class="f">'+T('مشغّل الشبكة','Network operator')+'<select id="dvO">'+coOpts(DVOPS.map(function(o){return [o,o||'—']}),a.simOperator||'')+'</select></label>'+
   f('dvIc','ICCID',a.simIccid,' dir="ltr" maxlength="30"')+f('dvR',T('تاريخ تجديد الشريحة','SIM renewal date'),a.simRenewal,' type="date"')+
-  f('dvD',T('تاريخ التركيب','Install date'),a.installDate,' type="date"')+f('dvIn',T('الفني المركِّب','Installer'),a.installer)+'</div>'}
+  f('dvD',T('تاريخ التركيب','Install date'),a.installDate,' type="date"')+f('dvIn',T('الفني المركِّب','Installer'),a.installer)+
+  '<label class="f">'+T('إشارة مفتاح التشغيل','Key signal')+'<select id="dvEs">'+coOpts([['',T('تحقق تلقائي من سجلات المركبة','Checked from the vehicle\'s records')],['in1',T('الدخل الرقمي 1 (in1) موصول بالمفتاح','Digital input 1 (in1) wired to the key')],['ignition',T('قراءة الإشعال من الجهاز تتبع المفتاح','The device\'s ignition reading follows the key')],['none',T('لا توجد إشارة للمفتاح','No key signal')]],ENG_SRCS.indexOf(a.engineSource)>=0?a.engineSource:'')+'</select></label>'+
+  f('dvEv',T('جهد تشغيل المحرك (فولت)','Engine-running voltage (V)'),a.engineOnV,' type="number" step="0.1" min="6" max="39" dir="ltr" placeholder="'+T('تلقائي: 27 لنظام 24 فولت، 13.2 لنظام 12 فولت','Automatic: 27 on 24 V, 13.2 on 12 V')+'"')+'</div>'+
+  '<div class="small muted" style="margin-top:6px">'+T('المحرك يُعد يعمل حين يكون المفتاح مُدارًا وجهد التغذية عند هذا الحد أو فوقه (الدينامو يشحن). اترك الإشارة على التحقق التلقائي ما لم يُعرف توصيل المركبة.','The engine counts as running when the key is on and the supply voltage is at or above this line (the alternator charges). Leave the signal on the automatic check unless the vehicle\'s wiring is known.')+'</div>'}
 function dvFromForm(old,ed){var name=$('#dvN').value.trim(),imei=$('#dvI').value.trim(),ic=$('#dvIc').value.trim(),cat=$('#dvC').value;
  if(!name)throw new Error(T('اسم الوحدة مطلوب','The unit name is required'));if(!/^\d{10,20}$/.test(imei))throw new Error(T('IMEI من 10 إلى 20 رقم','The IMEI has 10 to 20 digits'));
  if(Object.keys(ed.raw).some(function(k){return ed.raw[k].uniqueId===imei&&ed.raw[k].id!==old.id}))throw new Error(T('IMEI مسجل مسبقًا','This IMEI is already registered'));
@@ -3917,6 +4055,8 @@ function dvFromForm(old,ed){var name=$('#dvN').value.trim(),imei=$('#dvI').value
  var c=DVCATS.find(function(x){return x[0]===cat}),o={},a={};Object.keys(old).forEach(function(k){o[k]=old[k]});Object.keys(old.attributes||{}).forEach(function(k){a[k]=old.attributes[k]});
  o.name=name;o.uniqueId=imei;o.model=$('#dvM').value.trim();o.category=cat;o.contact=$('#dvCo').value.trim();o.phone=$('#dvP').value.trim();o.disabled=!!old.disabled;
  a.customer=$('#dvCu').value.trim();a.simOperator=$('#dvO').value;a.simIccid=ic.replace(/[\s-]/g,'');a.simRenewal=$('#dvR').value;a.installDate=$('#dvD').value;a.installer=$('#dvIn').value.trim();a.assetType=c?c[1]:'';
+ var es=$('#dvEs')?$('#dvEs').value:'',ev=$('#dvEv')?$('#dvEv').value.trim():'';if(ENG_SRCS.indexOf(es)>=0)a.engineSource=es;else delete a.engineSource;
+ if(ev){var evn=+ev;if(!isFinite(evn)||evn<6||evn>39)throw new Error(T('جهد تشغيل المحرك بين 6 و39 فولت','The engine-running voltage is between 6 and 39 V'));a.engineOnV=Math.round(evn*10)/10}else delete a.engineOnV;
  o.attributes=a;return o}
 // The customer field decides which account sees the vehicle: link it to the account with that name, unlink it from the old one.
 // Review finding 74. The new customer is linked first: the server refuses a device that the registry gives to another company,
@@ -4594,10 +4734,13 @@ function crMet(r,u,now,x){var off=st(u)==='offline';
    // The count starts again when the vehicle was not connected, or when two checks are more than 5 minutes apart (the
    // computer slept, the page was in the background): the time in between was not seen, so it is not counted as standing.
    var gap=x.seen&&now-x.seen>5*60000;x.seen=now;if(off||gap)x.idleAt=0;
-   if(off)return false;if(!u.live&&u.idleFor!=null)return u.idleFor>=r.v*60;if(u.ign==null)return null;
-   if(u.ign&&u.speed<=3){if(!x.idleAt)x.idleAt=now}else x.idleAt=0;return !!x.idleAt&&now-x.idleAt>=r.v*60000;
+   if(off)return false;if(!u.live&&u.idleFor!=null)return u.idleFor>=r.v*60;
+   // Live: idling only when the engine is known to run (engNow). A key that is only turned, or an engine state that is not
+   // known, is not idling: the count stops, and an unknown state answers "not known" rather than a guess.
+   var ix=u.live?st(u):(u.ign==null?null:u.ign&&u.speed<=3?'idle':'no');if(ix==null||ix==='standing'){x.idleAt=0;return null}
+   if(ix==='idle'){if(!x.idleAt)x.idleAt=now}else x.idleAt=0;return !!x.idleAt&&now-x.idleAt>=r.v*60000;
   case 'offline':return off&&now-(u.last||0)>=r.v*60000;
-  case 'ign':if(off||u.ign==null)return null;return u.ign===true;
+  case 'ign':if(off)return null;var kn=u.live?engKeyNow(u):u.ign;if(kn==null)return null;return kn===true;
   case 'geoIn':case 'geoOut':var g=crGeo(r.g);if(!g||off||u.lat==null||gpsLost(u))return null;var i=inGeo(g,u.lat,u.lon);return r.k==='geoIn'?i:!i;
   case 'fuel':if(u.fuel==null)return null;return u.fuel<r.v}
  return null}

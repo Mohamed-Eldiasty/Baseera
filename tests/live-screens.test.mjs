@@ -232,7 +232,7 @@ function dashCtx(rows) {
     SC: {}, stName: s => s, TYPES: { device: { cons: 30 } }, esc: String });
   ctx.S.view = 'dash'; ctx.S.shiftH = 10;
   vm.runInContext(fnBlock('dTop'), ctx);
-  ctx.hdLoad = () => {}; ctx.hdAgain = () => {};
+  ctx.hdLoad = () => {}; ctx.hdAgain = () => {}; ctx.engOwnToday = () => ({ h: 0, n: 0, out: 0 });
   if (rows) Object.assign(ctx.HD, { rows, gen: 1, at: Date.now(), n: 2, loading: false });
   return { ctx, html };
 }

@@ -160,6 +160,18 @@ export function simFrom(device) {
 }
 
 // One vehicle: device facts + its latest position. Same shape for every source.
+// Which signal tells this vehicle's key, as a person set it on the device in Baseera (device edit): engineSource is
+// 'in1' (digital input 1 wired to the key), 'ignition' (the device's own ignition reading follows the key) or 'none'
+// (neither does; the engine state is not known). engineOnV is the external voltage at or above which the engine is
+// taken as running (the alternator charges). Nothing here is guessed: unset stays null, and the page then checks the
+// vehicle's own records before it shows idle or stopped.
+const ENGINE_SOURCES = ['in1', 'ignition', 'none'];
+export function engineFrom(device) {
+  const a = device?.attributes || {};
+  const src = typeof a.engineSource === 'string' && ENGINE_SOURCES.includes(a.engineSource) ? a.engineSource : null;
+  const v = num(a.engineOnV);
+  return { source: src, onV: v !== undefined && v > 5 && v < 40 ? round(v, 2) : null };
+}
 export function vehicleFrom(device, position, now = Date.now(), extra = attributeMap()) {
   return {
     id: device.id,
@@ -170,6 +182,7 @@ export function vehicleFrom(device, position, now = Date.now(), extra = attribut
     category: device.category || null,
     customer: device.attributes?.customer || null,
     sim: simFrom(device),
+    engine: engineFrom(device),
     connection: connectionOf(device, now),
     lastUpdate: device.lastUpdate || null,
     position: positionFrom(position, extra),
@@ -220,11 +233,27 @@ export function eventFrom(b, extra = attributeMap()) {
 
 // A route small enough to send: valid fixes only, as [time, lat, lon, km/h, course, ignition], thinned evenly to `max`
 // with the first and last fix kept. About 65 bytes a point, against about 600 to 1,100 for a full position.
-export const TRACK_FIELDS = ['time', 'latitude', 'longitude', 'speedKmh', 'course', 'ignition'];
+// A point also carries [in1, external volts] when the device sent either (in1 as 1 or 0), so a replay can tell idling
+// from a key that is only turned (Dec 31); a device that sends neither keeps the six fields.
+export const TRACK_FIELDS = ['time', 'latitude', 'longitude', 'speedKmh', 'course', 'ignition', 'in1', 'power'];
+const bit = v => (v === true ? 1 : v === false ? 0 : null);
+const engTail = p => { const i = bit(p.io?.inputs?.in1), v = p.io?.externalPowerV ?? null; return i === null && v === null ? [] : [i, v]; };
 export function compactTrack(positions, max) {
   const list = positions.filter(p => p?.valid);
   const step = Math.max(1, Math.ceil(list.length / max));
   const kept = list.filter((p, i) => i % step === 0 || i === list.length - 1);
   return { fields: TRACK_FIELDS, total: list.length, count: kept.length, thinned: step > 1, every: step,
-    points: kept.map(p => [p.time, p.latitude, p.longitude, p.speedKmh, p.course, p.ignition]) };
+    points: kept.map(p => [p.time, p.latitude, p.longitude, p.speedKmh, p.course, p.ignition, ...engTail(p)]) };
+}
+
+// Every record in a window, GPS fix or not, as [time the device sent it, km/h, valid (1/0), ignition (1/0), in1 (1/0),
+// external volts], for the engine state over a day and for checking which signal follows a vehicle's key. Null where
+// the record had no such reading. Thinned like a route when there are more than `max`.
+export const ENGINE_FIELDS = ['time', 'speedKmh', 'valid', 'ignition', 'in1', 'power'];
+export function engineSeries(positions, max) {
+  const list = positions.filter(Boolean);
+  const step = Math.max(1, Math.ceil(list.length / max));
+  const kept = list.filter((p, i) => i % step === 0 || i === list.length - 1);
+  return { fields: ENGINE_FIELDS, total: list.length, count: kept.length, thinned: step > 1, every: step,
+    points: kept.map(p => [p.sentAt || p.time, p.speedKmh, p.valid ? 1 : 0, bit(p.ignition), bit(p.io?.inputs?.in1), p.io?.externalPowerV ?? null]) };
 }

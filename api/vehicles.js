@@ -5,6 +5,8 @@
 //                                         [time, lat, lon, km/h, course, ignition], thinned evenly to MAX_POINTS, first and last kept.
 //                                         (review finding 2: full positions for a busy week were over Vercel's 4.5 MB limit)
 //   GET ?id=7&from=ISO&to=ISO&detail=1    full positions with engine readings, at most MAX_DETAIL (the first ones; `truncated` says so)
+//   GET ?id=7&from=ISO&to=ISO&engine=1    every record, fix or not, as [time, km/h, valid, ignition, in1, volts]: the
+//                                         engine state over the day and the check of which signal follows the key
 //   GET ?events=1&from=ISO&to=ISO[&id=7][&type=alarm]   stored events (needs the store and migration 003)
 // Every vehicle carries `weight` (api/_calibration.js): calibration_required until a person calibrates its sensor,
 // `unavailable` when the business store cannot be read. A weight is never worked out any other way.
@@ -12,7 +14,7 @@
 import { base, sessionHeaders } from './_lib.js';
 import { storeReady, transaction } from './_store.js';
 import { Bad, fail, traccarRead as tc } from './_auth.js';
-import { vehicleFrom, positionFrom, summaryOf, attributeMap, compactTrack } from './_tracking.js';
+import { vehicleFrom, positionFrom, summaryOf, attributeMap, compactTrack, engineSeries } from './_tracking.js';
 import { blockedBy } from './_roles.js';
 import { currentFor, weightFrom, readingOf } from './_calibration.js';
 
@@ -77,6 +79,7 @@ export default async function handler(req, res) {
       if (q.from || q.to) {
         const w = span(q, HISTORY_DAYS);
         const raw = await tc(req, `/positions?deviceId=${id}&from=${encodeURIComponent(w.from)}&to=${encodeURIComponent(w.to)}`);
+        if (q.engine) return res.status(200).json({ id, ...w, ...engineSeries((Array.isArray(raw) ? raw : []).map(p => positionFrom(p, extra)), MAX_POINTS) });
         if (q.detail) {
           const all = Array.isArray(raw) ? raw : [], points = all.slice(0, MAX_DETAIL).map(p => positionFrom(p, extra));
           return res.status(200).json({ id, ...w, count: points.length, total: all.length, truncated: all.length > MAX_DETAIL, points });
