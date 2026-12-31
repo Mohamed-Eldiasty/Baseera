@@ -15,7 +15,7 @@ import { DAY_MS, GAP_OFF_MAX, GAP_OFF_MIN, GAP_ON_MIN, cleanTargets, gapsOf, spl
 const EDITORS = ['tenant_admin', 'fleet_manager'], BATCH = 25, MAX_DEVICES = 500, MAX_BACK = 31, RIYADH = 3 * 3600000;
 const keyOf = tenant => 'hoursTargets:' + tenant;
 
-async function who(req) {
+export async function who(req) {
   const me = await traccarRead(req, '/session');
   if (!me?.id) throw new Bad('Unauthorized', 401);
   let co = null;

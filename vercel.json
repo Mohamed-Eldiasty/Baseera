@@ -62,6 +62,10 @@
       "destination": "/api/views?view=trips"
     },
     {
+      "source": "/api/fuel",
+      "destination": "/api/views?view=fuel"
+    },
+    {
       "source": "/api/keys",
       "destination": "/api/views?view=keys"
     },
