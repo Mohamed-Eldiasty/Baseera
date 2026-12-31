@@ -32,9 +32,10 @@ test('solution cards that are a demo or missing carry a Preview or Coming soon t
   const byEn = en => SOL.find(s => s.en === en);
   const want = {
     'Vehicle Cameras': 's', 'Integrations & API': 'p', 'Security & Immobilization': 's',
-    'Trips & Dispatch (JMS)': 'p', 'Tonnage Utilization': 'p', 'Cold Chain': 'p', 'Compliance & Wasl': 'p',
-    'Smart Insights': 'p', 'Total Cost of Ownership': 'p', 'Driver App': 'p', 'Rental Management': 'p',
-    'Billing & Subscriptions': 'p', 'Preventive Maintenance': 'p', 'Digital Inspections': 'p', 'Sensors': 'p',
+    'Trips & Dispatch (JMS)': 'p', 'Tonnage Utilization': 'p', 'Cold Chain': 'p', 'Compliance & Wasl': undefined,
+    'Smart Insights': 'p', 'Total Cost of Ownership': 'p', 'Driver App': 'p', 'Rental Management': 'p', 'Sensors': 'p',
+    // these four run on the company's own data in live mode (maintenance, inspections, documents, simplified invoices)
+    'Billing & Subscriptions': undefined, 'Preventive Maintenance': undefined, 'Digital Inspections': undefined,
     'Live Vehicle Tracking': undefined, 'Geofencing': undefined, 'Reports & Analytics': undefined,
   };
   for (const [en, st] of Object.entries(want)) assert.equal(byEn(en)?.st, st, en);
@@ -43,6 +44,9 @@ test('solution cards that are a demo or missing carry a Preview or Coming soon t
   assert.equal(feat('Trips & Dispatch (JMS)', 'Customer tracking link')[2], 's');
   assert.equal(feat('Reports & Analytics', 'Scheduled email reports')[2], 's');
   assert.equal(feat('Fuel Monitoring', 'Drain alerts')[2], 'p');
+  assert.equal(feat('Compliance & Wasl', 'Wasl link')[2], 's', 'the Wasl link itself waits for the authority');
+  assert.ok(!feat('Digital Inspections', 'Automatic work orders'), 'a person opens the work order from the failed items');
+  assert.ok(!feat('Billing & Subscriptions', 'MRR & ARR'), 'the billing screen shows no MRR or ARR');
   // review finding 118: the integrations card's three extras are not built yet
   for (const f of ['Event webhooks', 'Power BI', 'WhatsApp & SMS']) assert.equal(feat('Integrations & API', f)[2], 's', f);
   assert.match(index, /function stg\(s\)\{return s\?'<span class="stg '\+s\+'">'\+\(s==="s"\?b\("قريبًا","Coming soon"\):b\("معاينة","Preview"\)\)/);
@@ -53,7 +57,8 @@ test('the Why-us table lists each capability with its status today and makes no 
   assert.ok(CMP.length >= 12);
   for (const r of CMP) assert.ok(['l', 'p', 's'].includes(r[2]), r[1]);
   const live = CMP.filter(r => r[2] === 'l').map(r => r[1]);
-  assert.deepEqual(live, ['Live tracking & trip replay', 'Geofencing with enter/exit alerts', 'Reports with Excel & CSV export', 'Full Arabic interface & local support']);
+  assert.deepEqual(live, ['Live tracking & trip replay', 'Geofencing with enter/exit alerts', 'Reports with Excel & CSV export', 'Full Arabic interface & local support',
+    'Preventive maintenance, work orders & inspections', 'Operating card & document tracking']);
   assert.doesNotMatch(index, /Traditional tracking|منصات التتبع التقليدية|محدود \/ غير متوفر/);
   assert.doesNotMatch(index, /لتغطي ما لا تغطيه/);
 });
@@ -69,6 +74,16 @@ test('FAQ and assistant answer the ERP question with "not yet", and engine data 
   assert.doesNotMatch(bot, /المنصة جاهزة للتكامل/);
   assert.doesNotMatch(bot, /صيانة تنبؤية تقدّر/);
   assert.doesNotMatch(bot, /المساعد الذكي|smart assistant/);
+});
+
+test('maintenance, inspections, document tracking and billing are no longer called a preview with sample data', () => {
+  for (const [name, src] of [['index.html', index], ['assistant.js', bot], ['pricing.html', pricing], ['devices.html', read('devices.html')]]) {
+    assert.doesNotMatch(src, /(الصيانة|أوامر العمل|الفحص الرقمي|الامتثال|الفوترة)[^.\n'"]{0,40}(كمعاينة|\(معاينة\))/, name);
+    assert.doesNotMatch(src, /ببيانات تجريبية حتى الإطلاق|on sample data until launch/, name);
+    assert.doesNotMatch(src, /[Tt]he the /, name);
+  }
+  const prev = index.slice(index.indexOf('<span class="ar">معاينة الآن</span>'), index.indexOf('<span class="ar">بعد الاعتماد</span>'));
+  for (const word of ['الصيانة', 'الفحص', 'الامتثال', 'الفوترة', 'maintenance', 'inspections', 'compliance', 'billing']) assert.ok(!prev.includes(word), word);
 });
 
 test('the roadmap says what is available now and no longer lists demo modules there', () => {
@@ -177,5 +192,5 @@ test('home page sentences about demo features carry Preview or Coming soon (81, 
   for (const old of ['لحظة بلحظة."', 'تنبيه فوري عند التسريب', 'with instant leak alerts', 'Alerts when doors open outside allowed zones', 'حسابات منفصلة لكل عميل', 'Per-customer accounts'])
     assert.ok(!index.includes(old), old);
   assert.match(index, /وحساب لكل شركة يضيف فريق بصيرة مستخدميه وصلاحياتهم/);
-  assert.match(read('devices.html'), /صيانة وقائية حسب ساعات التشغيل \(معاينة\)/);
+  assert.match(read('devices.html'), /صيانة وقائية حسب ساعات التشغيل<\/span>/);
 });
