@@ -19,6 +19,7 @@ function ctxFor(extra = {}) {
     { id: 'L2', devId: 2, name: 'Truck B1', last: Date.now() - 2 * DAY, live: { attributes: {} }, volt: 10.9 }];
   const ctx = { units, GEN: 1, S: { source: 'live', via: 'session', view: 'insights', fuelPrice: 2.33 }, EQ: { lv: 11.5 }, MTL: { gen: 1, wo: [] },
     DOCS: [], docState: () => 'ok', docDate: () => null, cuvHas: () => true, eqDtc: () => '', eqHeavy: () => false,
+    engHrsBadIn: id => (extra.badHours || []).includes(id), engHrsNote: fx => 'Engine hours for ' + Object.keys(fx).join(',') + ': not known (' + Object.values(fx).map(f => f.why).join(',') + ').',
     T: (a, b) => b, num: (v, d) => (+v).toFixed(d || 0), fk: v => String(Math.round(v)), ymd, Date, Math, Object, Array, String, isFinite, ...extra };
   vm.createContext(ctx);
   vm.runInContext(between('var HD={', 'function hdAgain(') + '\n' + between('function insightsLive(', 'function rInsightsLive('), ctx);
@@ -295,6 +296,24 @@ test('running cost adds engine hours up day by day, and says when some days had 
     assert.match(h, /<kpi Fuel cost=46\.60 SAR>/, '20 L × 2.33, a 0 reading is no reading');
     ctx.TCL.key = ''; ctx.TCL.days = 365; asked.length = 0; ctx.rTcoLive();
     assert.equal(asked[0].daily, undefined, '365 days: one row per vehicle');
+  });
+});
+
+test('running cost leaves out the engine hours of a vehicle whose ignition reading does not follow the key, and says why', () => {
+  const html = {}, el = id => ({ set innerHTML(v) { html[id] = v; }, get innerHTML() { return html[id]; }, onchange: null, onclick: null });
+  const els = {}, $ = sel => els[sel] || (els[sel] = el(sel));
+  let resolve; const rep = new Promise(r => { resolve = r; });
+  const ctx = ctxFor({ $, repGet: () => rep, mlLoad() {}, kpi: (i, v, l) => '<kpi ' + l + '=' + v + '>', sar: v => (+v).toFixed(2) + ' SAR', ic: () => '', esc: String, csv() {},
+    rTco() { ctx.rTcoLive(); }, MTL: { gen: 1, wo: [] }, badHours: [1] });
+  ctx.S.view = 'tco';
+  vm.runInContext(between('var TCL={', '\n/* ---------- Smart insights & predictive maintenance'), ctx);
+  ctx.rTcoLive();
+  resolve([{ deviceId: 1, distance: 100000, engineHours: 23.9 * 3600000, startHours: 1, endHours: 9e7 }, { deviceId: 2, distance: 50000, engineHours: 3 * 3600000, startHours: 1, endHours: 9e7 }]);
+  return rep.then(() => new Promise(r => setImmediate(r))).then(() => {
+    const h = html['#v-tco'];
+    assert.match(h, /Truck A1<\/b><\/td><td>100\.0<\/td><td>—<\/td>/, 'the 23.9 h from the wrong ignition reading are not shown');
+    assert.match(h, /Truck B1<\/b><\/td><td>50\.0<\/td><td>3\.0<\/td>/);
+    assert.match(h, /Engine hours for 1: not known \(long\)/);
   });
 });
 

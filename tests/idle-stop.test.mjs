@@ -130,14 +130,16 @@ test('the vehicle card shows the engine row, the totals and today\'s alerts in t
 
 test('engine hours from the server are left out where the ignition reading does not carry the key; Baseera adds its own', () => {
   const U = [unit(1, {}), unit(2, {}), unit(3, {}), unit(4, {})], { ctx } = engCtx(U);
-  ctx.ENG.gen = 1; ctx.ENG.chk = { 1: { src: 'in1', at: Date.now() }, 2: { src: 'ignition', at: Date.now() }, 3: { src: null, why: 'few', ignOn: true, at: Date.now() } };
+  ctx.ENG.gen = 1; ctx.ENG.chk = { 1: { v: 2, src: 'in1', ign: 'bad', at: Date.now() }, 2: { v: 2, src: 'ignition', ign: 'ok', at: Date.now() }, 3: { v: 2, src: null, why: 'few', ignOn: true, ign: 'bad', at: Date.now() } };
   assert.deepEqual([1, 2, 3, 4].map(ctx.engHrsBad), [true, false, true, false], 'not checked yet: the server figure stays, with its note');
-  U[1].live.engine = { source: 'in1' }; assert.equal(ctx.engHrsBad(2), true, 'set on the device');
+  U[1].live.engine = { source: 'in1' }; assert.equal(ctx.engHrsBad(2), false, 'a device set to take the key from input 1 says nothing by itself about the ignition reading');
+  U[3].live.engine = { source: 'none' }; assert.equal(ctx.engHrsBad(4), true, 'a device set as having no key signal');
+  U[3].live.engine = {}; ctx.ENG.chk[4] = { src: 'in1', at: Date.now() }; assert.equal(ctx.engHrsBad(4), false, 'a check made before the ignition reading was judged says nothing');
   const now = Date.now(), pt = (m, kmh, in1, v) => ({ t: now - m * MIN, kmh, valid: true, in1, v });
   ctx.ENG.ser[1] = { at: now, P: [pt(40, 40, true, 28), pt(30, 40, true, 28), pt(20, 0, true, 28), pt(15, 0, true, 28), pt(10, 0, false, 25)] };
   const o = ctx.engOwnToday({ U: {} });
   if (new Date(now - 40 * MIN).getDate() === new Date(now).getDate()) assert.ok(Math.abs(o.h - 30 / 60) < 1e-3, 'moving 20 min and idling 10 min, not the 10 minutes stopped');
-  assert.equal(o.n, 1); assert.equal(o.out, 2, 'vehicles 2 (in1 set, no records read) and 3 are left out and counted');
+  assert.equal(o.n, 1); assert.equal(o.out, 1, 'vehicle 3 is left out and counted');
   // the daily summary drops those hours
   const hd = { rows: [{ deviceId: 1, startTime: new Date().toISOString(), distance: 1000, engineHours: 5 * H }, { deviceId: 4, startTime: new Date().toISOString(), distance: 0, engineHours: 2 * H }] };
   vm.runInContext('var HD=' + JSON.stringify(hd) + ';' + fnOf('hoursKnown') + '\n' + between('function hdAgg(', '\n// The tracking server sends'), ctx);
@@ -202,4 +204,51 @@ test('the dashboard counts vehicles per site and how long devices have been out'
   assert.match(o, /Under 1 hour=1;1 hour to 1 day=0;1 to 7 days=1;Over 7 days=0;Never sent anything=1/);
   assert.ok(o.indexOf('Truck 5') < o.indexOf('Truck 4'), 'the longest out first');
   ctx.geos.length = 0; assert.match(ctx.dSites(), /No geofences yet/);
+});
+
+// Dec 31 (review of 8ddfbea): the ignition reading is judged by itself, apart from which signal carries the key.
+test('the ignition reading is judged by itself: right on a vehicle with input 1 wired, wrong until the server fix and right after it, or still wrong', () => {
+  const U = [unit(1, {}), unit(2, {}), unit(3, {})], { ctx, store } = engCtx(U);
+  ctx.ENG.gen = 1; ctx.ENG.chk = {};
+  // 467-30: input 1 carries the key and the device's ignition reading follows it too
+  const healthy = day391().map(p => ({ ...p, ign: p.in1 }));
+  const a = ctx.engCheck(healthy);
+  assert.equal(a.src, 'in1', 'input 1 is still chosen as the key');
+  assert.equal(a.ign, 'ok', 'and the ignition reading is right, so the server hours stand');
+  // 391-30: wrong until the server takes ignition from input 1, then 12 parked records that agree
+  const fixAt = Date.now() - 2 * H;
+  const fixed = day391({ start: Date.now() - 32 * H }).concat(Array.from({ length: 12 }, (_, i) => ({ t: fixAt + i * 5 * MIN, kmh: 0, valid: true, ign: false, in1: false, v: 25.2 })));
+  const b = ctx.engCheck(fixed);
+  assert.equal(b.ign, 'ok'); assert.ok(b.ignFrom > 0 && b.ignFrom < fixAt, 'right only from the time after the last wrong record');
+  // 406-30 before the fix: still wrong
+  const t0 = Date.now() - 30 * H, c = ctx.engCheck(day391({ start: t0 }));
+  assert.equal(c.ign, 'bad'); assert.ok(c.ignBadTo > 0);
+  // a few records around a change that differ do not make a healthy reading wrong
+  const d = ctx.engCheck(healthy.map((p, i) => (i === 5 ? { ...p, ign: !p.in1 } : p)));
+  assert.equal(d.ign, 'ok');
+
+  const k = x => ({ v: 2, src: x.src, sys: x.sys, n: x.n, why: x.why, ignOn: x.ignOn, ign: x.ign, ignFrom: x.ignFrom, ignBadTo: x.ignBadTo, at: x.at });
+  ctx.ENG.chk = { 1: k(a), 2: k(b), 3: k(c) };
+  assert.deepEqual([1, 2, 3].map(ctx.engHrsBad), [false, false, true]);
+  const yesterday = Date.now() - 30 * H, sinceFix = b.ignFrom + MIN;
+  assert.equal(ctx.engHrsBadIn(1, yesterday), false, '467: the server hours stand for any period');
+  assert.equal(ctx.engHrsBadIn(1, null), false, '467: its hours counter is not marked wrong');
+  assert.equal(ctx.engHrsBadIn(2, yesterday), true, '391: a period that starts before the fix is still worked out from the records');
+  assert.equal(ctx.engHrsBadIn(2, sinceFix), false, '391: a period that starts after the fix uses the server hours');
+  assert.equal(ctx.engHrsBadIn(2, null), true, '391: its total hours counter stays marked wrong for good');
+  assert.equal(store['dtp-engbad'][2].ok, b.ignFrom);
+  assert.equal(ctx.engHrsBadIn(3, sinceFix), true, '406 before its fix: wrong for every period');
+  // the server's ignition events follow the same judgement
+  assert.equal(ctx.engIgnAt(U[0], Date.now()), true, '467: its ignition events count');
+  assert.equal(ctx.engIgnAt(U[1], yesterday), false, '391: an event from before the fix is left out');
+  assert.equal(ctx.engIgnAt(U[1], sinceFix), true, '391: an event after the fix counts');
+  assert.equal(ctx.engIgnAt(U[2], Date.now()), false, '406 before its fix: left out');
+  // the same vehicle seen wrong first, then right after the fix: ok is the time after its last wrong record, not the check time
+  const later = ctx.engCheck(day391({ start: t0 }).concat(Array.from({ length: 12 }, (_, i) => ({ t: fixAt + i * 5 * MIN, kmh: 0, valid: true, ign: false, in1: false, v: 25.2 }))));
+  assert.equal(later.ign, 'ok'); assert.equal(later.ignBadTo, c.ignBadTo, 'the same wrong records, seen again');
+  ctx.ENG.chk[3] = k(later);
+  assert.equal(ctx.engHrsBadIn(3, later.ignFrom + MIN), false);
+  assert.equal(store['dtp-engbad'][3].ok, later.ignFrom);
+  assert.equal(ctx.engHrsBadIn(3, c.ignBadTo - H), true);
+  assert.equal(ctx.engHrsBadIn(3, null), true);
 });

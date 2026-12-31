@@ -16,7 +16,7 @@ const PRICES=window.BASEERA_PRICES||null;
 const PLANS=[
  {id:'basic',name:'أساسي',tag:'تتبع',f:['خريطة لحظية وسجل مسارات','تنبيهات السرعة والمناطق','تعمل على الجوال من المتصفح']},
  {id:'pro',name:'احترافي',tag:'للشركات',hl:1,f:['كل مميزات الأساسي','تقارير الاستغلال وسلوك السائق','تنبيهات واتساب (قريبًا)','ملخص شهري بالبريد (قريبًا)']},
- {id:'heavy',name:'معدات ثقيلة',tag:'CAN + صيانة',f:['كل مميزات الاحترافي','ساعات المحرك، والوقود وأكواد الأعطال حين يرسلها الجهاز','صيانة وقائية وأوامر عمل (معاينة)','مؤشرات الإتاحة MTBF / MTTR (معاينة)']}];
+ {id:'heavy',name:'معدات ثقيلة',tag:'CAN + صيانة',f:['كل مميزات الاحترافي','ساعات المحرك، والوقود وأكواد الأعطال حين يرسلها الجهاز','صيانة وقائية وأوامر عمل','مؤشرات الإتاحة MTBF / MTTR']}];
 const priceOf=p=>PRICES&&+PRICES[p.id]>0?+PRICES[p.id]:null;
 document.getElementById('plans').innerHTML=PLANS.map(p=>`<div class="c ${p.hl?'hl':''}">${p.hl?'<span class="badge">مقترحة</span>':''}<h3>${p.name}</h3><div class="price">${priceOf(p)!=null?priceOf(p)+' <small>ر.س / جهاز / شهر</small>':'حسب الطلب'}</div><ul>${p.f.map(x=>`<li>${x}</li>`).join('')}</ul><a class="btn" href="/support.html#demo">اطلب عرض سعر</a></div>`).join('');
 </script>
