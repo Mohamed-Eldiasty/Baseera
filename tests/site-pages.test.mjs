@@ -71,7 +71,7 @@ test('no Egyptian dialect in the product text', () => {
 });
 
 test('robots.txt keeps the API out of search engines, and still only 12 functions', () => {
-  assert.match(read('robots.txt'), /^User-agent: \*\nDisallow: \/api\/\n$/);
+  assert.match(read('robots.txt'), /^User-agent: \*\nDisallow: \/api\/\nDisallow: \/track\.html\n$/);
   const fns = readdirSync(new URL('../api/', import.meta.url)).filter(f => f.endsWith('.js') && !f.startsWith('_'));
   assert.ok(fns.length <= 12, 'Vercel free plan: ' + fns.length);
 });

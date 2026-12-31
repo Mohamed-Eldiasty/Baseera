@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { problemOf, currentFor, weightFrom, readingOf, deviceProblem } from '../api/_calibration.js';
-import { startTraccar, startBaseera, freshDatabase, POSITIONS } from './helpers.mjs';
+import { startTraccar, startBaseera, freshDatabase, POSITIONS, registerDevice1 } from './helpers.mjs';
 
 const CAL = { id: 'CAL-1', deviceId: 1, sensor: 'io9', date: '2026-12-20', emptyRaw: 1000, loadedRaw: 3000, knownLoadKg: 20000, tareKg: 15000, maxPayloadKg: 25000 };
 
@@ -106,6 +106,7 @@ async function suite(t, env) {
     coB = (await json(admin, '/api/tenants', { op: 'save', tenant: { name: 'Co B' } })).id;
     for (const [userId, tenantId, role] of [[2, coA, 'tenant_admin'], [5, coA, 'dispatcher'], [3, coB, 'tenant_admin']])
       await json(admin, '/api/tenants', { op: 'member', userId, tenantId, role });
+    await registerDevice1(json, admin, coA);   // finding 87: only a registered vehicle can be calibrated
     assert.deepEqual(await weightOf(a, 1), { status: 'calibration_required' });
     const one = await json(a, '/api/vehicles?id=1');
     assert.deepEqual(one.weight, { status: 'calibration_required' });
@@ -116,6 +117,11 @@ async function suite(t, env) {
     assert.equal(bad.status, 400); assert.match(bad.json.error, /same/);
     assert.equal((await put(disp, { c: 'calibrations', r: CAL })).status, 403);
     assert.equal((await put(b, { c: 'calibrations', r: { ...CAL, id: 'CAL-B' } })).status, 403, 'not B\'s vehicle');
+    // Review finding 87: a vehicle that is not registered to a company cannot be calibrated, by its user or by staff
+    for (const who of [b, admin]) {
+      const r = await put(who, { c: 'calibrations', r: { ...CAL, id: 'CAL-B2', deviceId: 2 } });
+      assert.equal(r.status, 409); assert.match(r.json.error, /سجل الأجهزة/);
+    }
   });
 
   await t.test('a saved calibration gives the weight from the live reading, and the history stays', async () => {
@@ -163,6 +169,16 @@ async function suite(t, env) {
     assert.deepEqual(await weightOf(b, 2), { status: 'calibration_required' });
     const page = await json(b, '/api/store?c=calibrations');
     assert.deepEqual(page.records, []);
+  });
+
+  await t.test('a calibration with no company on it is never used for the live weight', async () => {
+    // Since review fix 84 (#54) a calibration can't be saved for a vehicle with no company, so none can be made this way now;
+    // the live weight still never uses one.
+    const r = await put(admin, { c: 'calibrations', r: { ...CAL, id: 'CAL-0', deviceId: 2 } });
+    assert.equal(r.status, 409, JSON.stringify(r.json));
+    assert.deepEqual(await weightOf(b, 2), { status: 'calibration_required' }, 'the company that sees the vehicle');
+    assert.deepEqual(await weightOf(admin, 2), { status: 'calibration_required' }, 'the administrator too');
+    assert.equal((await weightOf(a, 1)).calibrationId, 'CAL-2', 'a company\'s own calibration still works');
   });
 }
 

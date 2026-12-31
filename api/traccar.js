@@ -4,6 +4,8 @@ import { createHash } from 'node:crypto';
 import { base, sessionHeaders } from './_lib.js';
 import { storeReady, transaction } from './_store.js';
 import { roleOf, canChangeTraccar, blockedBy } from './_roles.js';
+import { SEES } from './_view-drivers.js';
+import { DRIVER_ATTRIBUTES } from './_tracking.js';
 
 const ALLOWED = ['/session', '/server', '/devices', '/positions', '/reports', '/events', '/geofences',
   '/notifications', '/maintenance', '/users', '/permissions', '/groups', '/drivers', '/commands',
@@ -37,6 +39,25 @@ async function whoIs(B, req) {
   catch { return null; }
 }
 
+// Traccar's permission fields (Permission.java: the owner and the owned object of a link)
+// Review finding 117: a trip, a position or an event can carry the driver's card number (driverUniqueId) and, when the
+// driver is set up in Traccar itself, the driver's name. Only the roles that see drivers on the drivers screen (SEES in
+// api/_view-drivers.js, the one list for both) get them from here; for any other role they are taken out of the answer.
+const DRIVER_PATHS = ['/reports', '/positions', '/events'];
+// finding 120: also the raw elements a card number arrives in (the one list, api/_tracking.js)
+const DRIVER_KEYS = DRIVER_ATTRIBUTES;
+const carriesDrivers = p => DRIVER_PATHS.some(a => p === a || p.startsWith(a + '/'));
+function dropDrivers(v) {
+  if (Array.isArray(v)) return v.map(dropDrivers);
+  if (!v || typeof v !== 'object') return v;
+  const out = {};
+  for (const [k, x] of Object.entries(v)) if (!DRIVER_KEYS.includes(k)) out[k] = k === 'attributes' || Array.isArray(x) ? dropDrivers(x) : x;
+  return out;
+}
+
+const LINK_FIELDS = ['userId', 'deviceId', 'groupId', 'geofenceId', 'notificationId', 'calendarId', 'attributeId', 'driverId',
+  'managedUserId', 'commandId', 'maintenanceId', 'orderId', 'reportId'];
+
 export default async function handler(req, res) {
   const B = base();
   if (!B) return res.status(503).json({ error: 'The tracking server is not configured' });
@@ -53,16 +74,23 @@ export default async function handler(req, res) {
   }
   // A suspended company reads nothing through here either (positions, reports, events), as in the other routes.
   // If the store cannot be reached the read goes through: suspension is a business hold, and Traccar still limits what each user sees.
-  if (['GET', 'HEAD'].includes(req.method) && p !== '/session' && p !== '/server' && storeReady()) {
+  let hideDrivers = false;
+  if (['GET', 'HEAD'].includes(req.method) && p !== '/session' && p !== '/server' && (storeReady() || carriesDrivers(p) || p.startsWith('/drivers'))) {
     const me = await whoIs(B, req);
     if (me === null) return res.status(502).json({ error: 'Tracking server unreachable' });
     if (!me) return res.status(401).json({ error: 'Unauthorized' });
     if (!me.administrator) {
-      let co = null;
-      try { co = await transaction(me.id, t => t.membership(me.id)); }
-      catch (e) { console.error('suspension not checked:', e.message); }
-      const why = blockedBy(co);
-      if (why) return res.status(403).json({ error: why });
+      let co = null, known = !storeReady();
+      if (storeReady()) {
+        try { co = await transaction(me.id, t => t.membership(me.id)); known = true; }
+        catch (e) { console.error('suspension not checked:', e.message); }
+        const why = blockedBy(co);
+        if (why) return res.status(403).json({ error: why });
+      }
+      // finding 117: when the role cannot be read, drivers stay hidden
+      hideDrivers = !known || !SEES.includes(roleOf(me, co));
+      if (hideDrivers && (p === '/drivers' || p.startsWith('/drivers/')))
+        return res.status(403).json({ error: 'أسماء السائقين ودرجاتهم يراها مدير حساب الشركة ومدير الأسطول ومنسق التشغيل فقط' });
     }
   }
   // Baseera runs the accounts and vehicles; customers can only change their own areas, alerts and maintenance plans.
@@ -84,6 +112,14 @@ export default async function handler(req, res) {
         && (!link || list.every(x => x && typeof x === 'object' && !('userId' in x) && !('managedUserId' in x)));
       if (!allowed) return res.status(403).json({ error: 'غير مصرّح — تواصل مع إدارة بصيرة' });
     }
+  }
+  // Review finding 96: Traccar (6.13 on) takes a link's field names in any case, so "UserId" would pass the guards below.
+  // A link may carry only Traccar's own field names, exactly as spelt.
+  if ((p === '/permissions' || p.startsWith('/permissions/')) && req.method !== 'GET') {
+    const body = typeof req.body === 'string' ? parse(req.body) : req.body;
+    const list = Array.isArray(body) ? body : [body];
+    if (list.some(x => x && typeof x === 'object' && Object.keys(x).some(k => !LINK_FIELDS.includes(k))))
+      return res.status(400).json({ error: 'حقل غير معروف في طلب الربط' });
   }
   // Review finding 74: staff may not link a device that the registry gives to a company to someone outside that company.
   // The registry move archives the old record and starts a new one; a plain link would show the new customer the old trips.
@@ -143,6 +179,13 @@ export default async function handler(req, res) {
     if (r.status !== 401 && r.status !== 404) console.error('traccar', req.method, p, r.status, why);
     res.setHeader('Cache-Control', 'no-store');
     return res.status(denied ? 403 : r.status).json({ error: r.status === 401 ? 'Unauthorized' : denied ? 'غير مصرّح' : dup ? 'القيمة مسجّلة مسبقًا (البريد أو IMEI)' : 'رفض خادم التتبع الطلب (' + r.status + ')' });
+  }
+  if (hideDrivers && carriesDrivers(p)) { // finding 117
+    res.setHeader('Cache-Control', 'no-store');
+    if (!/json/i.test(r.headers.get('content-type') || '')) return res.status(403).json({ error: 'غير مصرّح' });
+    const text = await r.text();
+    let data; try { data = JSON.parse(text); } catch { return res.status(502).json({ error: 'Invalid tracking server response' }); }
+    return res.status(r.status).json(dropDrivers(data));
   }
   res.status(r.status);
   const ct = r.headers.get('content-type'); if (ct) res.setHeader('Content-Type', ct);

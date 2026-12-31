@@ -188,6 +188,12 @@ async function pgTransaction(actor, fn) {
       return (await c.query(`SELECT source, source_event_id AS "sourceId", device_id::int AS "deviceId", type, event_time AS time, latitude, longitude, speed_kmh AS "speedKmh", data
         FROM tracking_events WHERE ${w.join(' AND ')} ORDER BY event_time DESC LIMIT $${p.length}`, p)).rows.map(x => ({ ...x, time: x.time.toISOString() }));
     },
+    /* Which kinds of event each device has sent in a span: {deviceId, type, alarm}, once each (review finding 103) */
+    async eventKinds(q) {
+      const w = ['event_time >= $1', 'event_time < $2', 'device_id = ANY($3::bigint[])'], p = [q.from, q.to, q.devices];
+      if ('within' in q) { p.push(q.within); w.push('(tenant_id = $' + p.length + ' OR (tenant_id IS NULL AND NOT EXISTS (SELECT 1 FROM devices d WHERE d.traccar_id = tracking_events.device_id)))'); }
+      return (await c.query(`SELECT DISTINCT device_id::int AS "deviceId", type, data->>'alarm' AS alarm FROM tracking_events WHERE ${w.join(' AND ')}`, p)).rows;
+    },
     /* ---- registry: where = {column: value or null}; every insert and update is audited except history rows ---- */
     async rows(table, where = {}) {
       checkTable(table); const w = [], p = [];
@@ -285,6 +291,11 @@ function fileTransaction(actor, fn) {
         if (db.events.length > FILE_EVENTS) db.events.splice(0, db.events.length - FILE_EVENTS); return true; },
       events: async q => (db.events || []).filter(x => x.time >= q.from && x.time < q.to && (!q.devices || q.devices.includes(x.deviceId)) && (!q.type || x.type === q.type)
         && (!('within' in q) || (x.tenantId == null ? !Object.values(reg('devices')).some(d => d.traccarId === x.deviceId) : x.tenantId === q.within))).reverse().slice(0, q.limit).map(({ tenantId, ...x }) => x),
+      eventKinds: async q => { const seen = new Map();
+        for (const x of db.events || []) if (x.time >= q.from && x.time < q.to && q.devices.includes(x.deviceId)
+          && (!('within' in q) || (x.tenantId == null ? !Object.values(reg('devices')).some(d => d.traccarId === x.deviceId) : x.tenantId === q.within))) {
+          const k = { deviceId: x.deviceId, type: x.type, alarm: x.data?.alarm ?? null }; seen.set(JSON.stringify(k), k); }
+        return [...seen.values()]; },
       // Registry: same rules as the database, including unique IMEI, ICCID, SIM per device and Traccar link.
       rows: async (table, where = {}) => { checkTable(table); const k = columns(table, where);
         const list = Object.values(reg(table)).filter(r => k.every(x => (r[x] ?? null) === where[x])).map(r => ({ ...r }));
