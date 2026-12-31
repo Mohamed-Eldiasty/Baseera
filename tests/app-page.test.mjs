@@ -620,3 +620,44 @@ test('the phone menu opens the six sections from a button and closes after a pic
   assert.match(js, /var _mnGo=go;go=function\(v\)\{mnOpen\(false\)/, 'a pick closes the menu');
   assert.match(js, /innerWidth>860/, 'a wider window closes it');
 });
+
+test('the tracking server admin card keeps groups, drivers, distance and hours on the tracking server, for administrators only', () => {
+  const at = app.indexOf('/* ---------- Tracking-server admin from Baseera'), js = app.slice(at, app.indexOf('var baseRender=render;', at));
+  assert.ok(at > 0, 'the block is there');
+  assert.match(js, /function saLoad\(full\)\{if\(!dvEdOn\(\)\)return null;/, 'only a signed-in system administrator loads it');
+  assert.match(js, /function saCard\(\)\{[^]*?if\(!v\|\|!ed\|\|!dvEdOn\(\)\)return;/, 'only a signed-in system administrator sees it');
+  for (const p of ["trJson('/groups',{method:'POST'", "trJson('/groups/'+g.id,{method:'PUT'", "trJson('/groups/'+g.id,{method:'DELETE'}",
+    "trJson('/drivers',{method:'POST'", "trJson('/drivers/'+r.id,{method:'PUT'", "trJson('/drivers/'+r.id,{method:'DELETE'}",
+    "trJson('/permissions',{method:on?'POST':'DELETE',body:{deviceId:id,driverId:r.id}})", "trJson('/devices/'+id+'/accumulators',{method:'PUT',body:body})"])
+    assert.ok(js.includes(p), p);
+  assert.doesNotMatch(js, /api\/store|fetch\(/, 'nothing here needs the company database');
+  assert.match(js, /if\(!d\.positionId\)return Promise\.reject/, 'distance and hours wait for the first position, as the server refuses them before it');
+  assert.match(js, /body\.totalDistance=Math\.round\(kn\*1000\)/, 'km to metres');
+  assert.match(js, /body\.hours=Math\.round\(hn\*3600000\)/, 'hours to milliseconds');
+  assert.match(js, /\/\^\[A-Za-z0-9_-\]\{1,64\}\$\/\.test\(u\)/, 'a driver card number is plain letters and digits');
+  assert.match(js, /x\.uniqueId===u&&\(!r\|\|x\.id!==r\.id\)/, 'two drivers never share a card number');
+  assert.match(js, /ids\.length>60\)return d/, 'driver links are read one vehicle at a time only for a small fleet');
+});
+
+test('the setup text can use a server address kept in this browser, and the company settings win', () => {
+  const js = app.slice(app.indexOf('function saHost('), app.indexOf('function saDevOpts('));
+  assert.match(js, /\(ed\.settings&&ed\.settings\.gpsHost\)\)return;/, 'an address in the company settings is never replaced');
+  assert.match(js, /ls\('dtp-gpshost'\)/);
+  assert.match(app, /function saHostOk\(h\)\{return \/\^\[A-Za-z0-9\]\(\[A-Za-z0-9\.-\]\{0,251\}\[A-Za-z0-9\]\)\?\$\/\.test\(h\)\}/, 'a host name or IP, nothing that could break the setparam line');
+  assert.match(app, /!\/\^\[A-Za-z0-9\._-\]\{1,64\}\$\/\.test\(ap\)/, 'the APN cannot carry ; or : into the setparam line');
+});
+
+test('reports download every position of one vehicle from the tracking server, with readings left empty when the device sent none', () => {
+  const js = app.slice(app.indexOf('function saPosRows('), app.indexOf('var _saRep=rReports;'));
+  assert.match(js, /if\(!u\|\|!u\.devId\)\{m\.textContent=T\('اختر مركبة واحدة/, 'one vehicle at a time');
+  assert.match(js, /r=repDays\(\)/, 'the same 31-day limit as the reports');
+  assert.match(js, /trJson\('\/reports\/route'/, 'JSON, so it works when Excel reports are off on the tracking server');
+  assert.match(js, /v=function\(x\)\{return x==null\|\|x===''\?'':x\}/, 'a missing reading stays empty, never 0');
+  assert.match(js, /p\.speed\*1\.852/, 'knots to km/h');
+  assert.match(app, /var _saRep=rReports;rReports=function\(\)\{[^]*?S\.source==='live'&&S\.via==='session'/, 'the buttons show only when signed in on live data');
+});
+
+test('the device form offers the tracking server groups and saves the pick', () => {
+  assert.match(app, /var _saForm=dvForm;dvForm=function\(d,ed\)\{[^]*?<select id="dvG"><option value="0">/);
+  assert.match(app, /var _saFrom=dvFromForm;dvFromForm=function\(old,ed\)\{var o=_saFrom\.apply\(this,arguments\),g=\$\('#dvG'\);if\(g\)o\.groupId=\+g\.value\|\|0;return o\}/);
+});

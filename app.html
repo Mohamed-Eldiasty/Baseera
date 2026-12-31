@@ -2076,7 +2076,7 @@ function drvStats(){var by={};units.forEach(function(u){if(u.drv>=0&&DRIVERS[u.d
  events.forEach(function(e){if(Date.now()-e.t>86400000)return;var u=byId[e.unit];if(!u||!(u.drv in by))return;var x=by[u.drv];if(e.type==='overspeed')x.ov++;else if(e.type==='harsh')x.ha++;else if(e.type==='idle')x.id++});
  return Object.keys(by).map(function(k){var x=by[k],r=rng(hash('drv'+k))(),dist=x.u.distToday||0,pen=x.ov*6+x.ha*4+x.id*2,base=88+Math.round(r*10);var sc=Math.max(35,Math.min(100,base-pen+Math.min(4,Math.round(dist/150))));
   return {name:T(DRIVERS[k][0],DRIVERS[k][1]),unit:x.u.name,uid:x.u.id,score:sc,ov:x.ov,ha:x.ha,id:x.id,dist:dist,hrs:x.u.engToday||0,st:st(x.u)}}).sort(function(a,b){return b.score-a.score})}
-function rDrivers(){var d=drvStats();if(!d.length){$('#v-drivers').innerHTML='<div class="card"><div class="empty">'+T('لا توجد بيانات سائقين بعد. يُعرف السائق من بطاقته التي يقرؤها جهاز المركبة (iButton)، وتسجيل السائقين وبطاقاتهم في بصيرة يأتي مع شاشة السائقين.','No driver data yet. A driver is known by the card the vehicle\'s device reads (iButton); registering drivers and their cards in Baseera comes with the drivers screen.')+'</div></div>';return}
+function rDrivers(){var d=drvStats();if(!d.length){$('#v-drivers').innerHTML='<div class="card"><div class="empty">'+T('لا توجد بيانات سائقين. في الوضع المباشر سجّل السائقين وأرقام بطاقاتهم من شاشة الأجهزة، إدارة خادم التتبع.','No driver data. In live mode, add drivers and their card numbers on the Devices screen, under Tracking server admin.')+'</div></div>';return}
  var avg=Math.round(d.reduce(function(a,x){return a+x.score},0)/d.length);
  var h='<div class="kpis">'+kpi('drivers',d.length,T('السائقون','Drivers'))+kpi('check',avg,T('متوسط التقييم','Avg. score'),scoreCol(avg))+kpi('speed',d.reduce(function(a,x){return a+x.ov},0),T('تجاوزات السرعة اليوم','Overspeed today'),'#dc2626')+kpi('alerts',d.reduce(function(a,x){return a+x.ha},0),T('قيادة عنيفة اليوم','Harsh events today'),'#d97706')+'</div>';
  h+='<div class="card"><h3>'+T('تقييم السائقين (اليوم)','Driver scorecard (today)')+'<small>'+T('التقييم = 100 − خصومات المخالفات','Score = 100 − violation penalties')+'</small></h3><div class="tw"><table><thead><tr><th>#</th><th>'+T('السائق','Driver')+'</th><th>'+T('المركبة','Vehicle')+'</th><th>'+T('الحالة','Status')+'</th><th>'+T('التقييم','Score')+'</th><th>'+T('المسافة','Distance')+'</th><th>'+T('ساعات القيادة','Hours')+'</th><th>'+T('تجاوز السرعة','Overspeed')+'</th><th>'+T('قيادة عنيفة','Harsh')+'</th><th>'+T('خمول','Idle')+'</th><th></th></tr></thead><tbody>'+
@@ -4861,6 +4861,120 @@ function liveSampleNote(){var on=S.source==='live'&&SAMPLE_IN_LIVE[S.view]&&!(S.
  if(!n){n=document.createElement('div');n.id='liveSample';n.setAttribute('role','status');n.style.cssText='background:#fff3cd;color:#5c4400;border:2px solid #C9A227;border-radius:10px;padding:10px 14px;margin:12px;font-weight:700'}
  n.textContent=T('تنبيه: هذه الشاشة قد تعرض سجلات تجريبية محفوظة في المتصفح، وليست بيانات تشغيل حقيقية من خادم التتبع.','Notice: this screen may show sample records kept in this browser. They are not real operational data from the tracking server.');
  if(n.nextSibling!==v)v.parentNode.insertBefore(n,v)}
+/* ---------- Tracking-server admin from Baseera (needs no company database) ----------
+   Groups, drivers, the distance counter and engine hours are kept on the tracking server itself, and are changed
+   through /api/traccar as the signed-in system administrator, as the device screens already do. The server address
+   for the setup text is kept in this browser when the company settings on the server are not set up. */
+var SA={};
+function saLoad(full){if(!dvEdOn())return null;if(SA.gen===GEN&&(SA.loading||(!full&&SA.data)||Date.now()-SA.at<60000))return SA;
+ var g=GEN,me=SA={gen:g,at:Date.now(),loading:true,data:SA.gen===g?SA.data:null};
+ Promise.all([trJson('/groups',{q:'all=true'}),trJson('/drivers',{q:'all=true'})]).then(function(x){var d={groups:x[0]||[],drivers:x[1]||[],links:null};
+   // Which vehicles each driver is linked to: one request per vehicle, so only for a small fleet
+   var ed=SRV.devedit&&SRV.devedit.data,ids=ed?Object.keys(ed.raw):[];if(!d.drivers.length||!ids.length||ids.length>60)return d;
+   var links={};return cuEach(ids,function(id){return trJson('/drivers',{q:'deviceId='+id}).then(function(l){(l||[]).forEach(function(r){(links[r.id]=links[r.id]||[]).push(+id)})})}).then(function(){d.links=links;return d})})
+  .then(function(d){if(g!==GEN||SA!==me)return;me.loading=false;me.data=d;if(S.view==='devices')rDevices(false)},
+   function(e){if(g!==GEN||SA!==me)return;me.loading=false;me.err=e.message;if(S.view==='devices')rDevices(false)});
+ return me}
+function saDone(){SA.at=0;SA.data=null;SRV.devedit=null;rDevices(true)}
+function saHostOk(h){return /^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/.test(h)}
+// The company settings on the server win; the address kept in this browser fills in only when they have none.
+function saHost(ed){var l=ls('dtp-gpshost');if(!ed||!l||!l.host||(ed.settings&&ed.settings.gpsHost))return;
+ ed.settings=Object.assign({},ed.settings||{},{gpsHost:l.host,apn:ed.settings&&ed.settings.apn||l.apn||'',localHost:true})}
+function saDevOpts(ed,sel){return Object.keys(ed.raw).map(function(k){return ed.raw[k]}).sort(function(a,b){return String(a.name).localeCompare(String(b.name))})
+ .map(function(d){return '<option value="'+d.id+'"'+(String(sel)===String(d.id)?' selected':'')+'>'+esc(d.name)+' · '+esc(d.uniqueId||'')+'</option>'}).join('')}
+function saCard(){var v=$('#v-devices'),ed=SRV.devedit&&SRV.devedit.data;if(!v||!ed||!dvEdOn())return;
+ var sa=saLoad(false),D=sa&&sa.data,c=$('#saCard');if(!c){c=document.createElement('div');c.className='card';c.id='saCard';v.appendChild(c)}
+ var raw=ed.raw,cnt={};Object.keys(raw).forEach(function(k){var gi=raw[k].groupId||0;cnt[gi]=(cnt[gi]||0)+1});
+ var h='<h3>'+T('إدارة خادم التتبع','Tracking server admin')+'<small>'+T('تُحفظ على خادم التتبع مباشرة، ولا تحتاج قاعدة بيانات الشركات','Kept on the tracking server itself; needs no company database')+'</small></h3>';
+ if(sa&&sa.err)h+='<div class="note">'+esc(sa.err)+'</div>';else if(!D)h+='<div class="note">'+T('جارِ التحميل…','Loading…')+'</div>';
+ else{
+  h+='<h4>'+T('المجموعات','Groups')+' <button class="btn sm" type="button" id="saGAdd">+ '+T('مجموعة','Group')+'</button></h4>';
+  h+=D.groups.length?'<div class="tw"><table id="saGT"><thead><tr><th>'+T('المجموعة','Group')+'</th><th>'+T('الأجهزة','Devices')+'</th><th></th></tr></thead><tbody>'+D.groups.map(function(g){
+    return '<tr><td><b>'+esc(g.name)+'</b></td><td>'+num(cnt[g.id]||0)+'</td><td><button class="btn sm" type="button" data-sagr="'+g.id+'">'+T('إعادة تسمية','Rename')+'</button> <button class="btn sm d" type="button" data-sagx="'+g.id+'">'+T('حذف','Delete')+'</button></td></tr>'}).join('')+'</tbody></table></div>'
+   :'<p class="small muted">'+T('لا توجد مجموعات. اختر مجموعة كل جهاز من زر تعديل بعد إنشائها.','No groups yet. Pick each device\'s group from Edit once a group exists.')+'</p>';
+  h+='<h4 style="margin-top:14px">'+T('السائقون','Drivers')+' <button class="btn sm" type="button" id="saDAdd">+ '+T('سائق','Driver')+'</button></h4>';
+  h+=D.drivers.length?'<div class="tw"><table id="saDT"><thead><tr><th>'+T('السائق','Driver')+'</th><th>'+T('رقم البطاقة (Driver ID)','Card number (Driver ID)')+'</th><th>'+T('المركبات المربوطة','Linked vehicles')+'</th><th></th></tr></thead><tbody>'+D.drivers.map(function(r){
+    var l=D.links?(D.links[r.id]||[]).map(function(id){return raw[id]?esc(raw[id].name):''}).filter(Boolean).join('، ')||'—':'<span class="muted">'+T('أسطول كبير، لا تُعرض','Large fleet, not listed')+'</span>';
+    return '<tr><td><b>'+esc(r.name)+'</b></td><td class="mono" dir="ltr">'+esc(r.uniqueId)+'</td><td>'+l+'</td><td><button class="btn sm" type="button" data-sade="'+r.id+'">'+T('تعديل','Edit')+'</button> <button class="btn sm" type="button" data-sadl="'+r.id+'">'+T('ربط بمركبة','Link a vehicle')+'</button> <button class="btn sm" type="button" data-sadu="'+r.id+'">'+T('فك الربط','Unlink')+'</button> <button class="btn sm d" type="button" data-sadx="'+r.id+'">'+T('حذف','Delete')+'</button></td></tr>'}).join('')+'</tbody></table></div>'
+   :'<p class="small muted">'+T('لا يوجد سائقون. رقم البطاقة هو ما يقرأه الجهاز من بطاقة السائق أو مفتاح iButton.','No drivers yet. The card number is what the device reads from the driver card or iButton key.')+'</p>';
+  var l=ls('dtp-gpshost'),srv=ed.settings&&ed.settings.gpsHost&&!ed.settings.localHost;
+  h+='<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn sm" type="button" id="saAcc">'+T('ضبط المسافة الكلية وساعات المحرك','Set total distance and engine hours')+'</button><button class="btn sm" type="button" id="saHostB">'+T('عنوان الخادم لرسائل الإعداد','Server address for the setup text')+'</button><span class="small muted">'+
+   (srv?T('العنوان من إعدادات الشركة: ','Address from the company settings: ')+'<span dir="ltr">'+esc(ed.settings.gpsHost)+'</span>':l&&l.host?T('العنوان المحفوظ في هذا المتصفح: ','Address kept in this browser: ')+'<span dir="ltr">'+esc(l.host)+'</span>':T('لم يُسجَّل عنوان بعد','No address set yet'))+'</span></div>';
+ }
+ c.innerHTML=h;if(D)saWire(D,ed)}
+function saWire(D,ed){
+ var gOf=function(id){return D.groups.find(function(g){return String(g.id)===String(id)})},dOf=function(id){return D.drivers.find(function(r){return String(r.id)===String(id)})};
+ var gName=function(g){return '<div class="fgrid"><label class="f">'+T('اسم المجموعة *','Group name *')+'<input type="text" id="saGN" maxlength="120" value="'+esc(g&&g.name||'')+'"></label></div>'};
+ var gRead=function(){var n=$('#saGN').value.trim();if(!n)throw new Error(T('اسم المجموعة مطلوب','The group name is required'));
+  return n};
+ $('#saGAdd').onclick=function(){coBox(T('مجموعة جديدة','New group'),gName(null),function(){try{var n=gRead()}catch(e){return Promise.reject(e)}
+  if(D.groups.some(function(x){return x.name===n}))return Promise.reject(new Error(T('توجد مجموعة بهذا الاسم','A group with this name exists')));
+  return trJson('/groups',{method:'POST',body:{name:n,groupId:0,attributes:{}}})},saDone)};
+ $$('[data-sagr]').forEach(function(b){b.onclick=function(){var g=gOf(b.dataset.sagr);if(!g)return;coBox(T('إعادة تسمية ','Rename ')+esc(g.name),gName(g),function(){try{var n=gRead()}catch(e){return Promise.reject(e)}
+  if(D.groups.some(function(x){return x.name===n&&x.id!==g.id}))return Promise.reject(new Error(T('توجد مجموعة بهذا الاسم','A group with this name exists')));
+  return trJson('/groups/'+g.id,{method:'PUT',body:Object.assign({},g,{name:n})})},saDone)}});
+ $$('[data-sagx]').forEach(function(b){b.onclick=function(){var g=gOf(b.dataset.sagx);if(!g)return;
+  coBox(T('حذف ','Delete ')+esc(g.name),'<p>'+T('تُحذف المجموعة من خادم التتبع، وتبقى أجهزتها بلا مجموعة.','The group is deleted from the tracking server; its devices stay, with no group.')+'</p>',function(){return trJson('/groups/'+g.id,{method:'DELETE'})},saDone);
+  var o=$('#mO');if(o){o.textContent=T('حذف','Delete');o.className='btn d'}}});
+ var dForm=function(r){return '<div class="fgrid"><label class="f">'+T('اسم السائق *','Driver name *')+'<input type="text" id="saDN" maxlength="120" value="'+esc(r&&r.name||'')+'"></label>'+
+  '<label class="f">'+T('رقم البطاقة (Driver ID) *','Card number (Driver ID) *')+'<input type="text" id="saDI" maxlength="64" dir="ltr" value="'+esc(r&&r.uniqueId||'')+'"></label></div><p class="small muted">'+T('اكتب الرقم كما يرسله الجهاز من بطاقة السائق أو مفتاح iButton.','Type the number exactly as the device sends it from the driver card or iButton key.')+'</p>'};
+ var dRead=function(r){var n=$('#saDN').value.trim(),u=$('#saDI').value.trim();if(!n)throw new Error(T('اسم السائق مطلوب','The driver name is required'));
+  if(!/^[A-Za-z0-9_-]{1,64}$/.test(u))throw new Error(T('رقم البطاقة حروف إنجليزية وأرقام فقط','The card number takes English letters and digits only'));
+  if(D.drivers.some(function(x){return x.uniqueId===u&&(!r||x.id!==r.id)}))throw new Error(T('رقم البطاقة مسجل لسائق آخر','This card number belongs to another driver'));return {name:n,uniqueId:u}};
+ $('#saDAdd').onclick=function(){coBox(T('سائق جديد','New driver'),dForm(null),function(){try{var x=dRead(null)}catch(e){return Promise.reject(e)}
+  return trJson('/drivers',{method:'POST',body:{name:x.name,uniqueId:x.uniqueId,attributes:{}}})},saDone)};
+ $$('[data-sade]').forEach(function(b){b.onclick=function(){var r=dOf(b.dataset.sade);if(!r)return;coBox(T('تعديل ','Edit ')+esc(r.name),dForm(r),function(){try{var x=dRead(r)}catch(e){return Promise.reject(e)}
+  return trJson('/drivers/'+r.id,{method:'PUT',body:Object.assign({},r,x)})},saDone)}});
+ $$('[data-sadx]').forEach(function(b){b.onclick=function(){var r=dOf(b.dataset.sadx);if(!r)return;
+  coBox(T('حذف ','Delete ')+esc(r.name),'<p>'+T('يُحذف السائق من خادم التتبع ويُفك ربطه بالمركبات. المواقع المسجلة لا تتغير.','The driver is deleted from the tracking server and unlinked from vehicles. Recorded positions do not change.')+'</p>',function(){return trJson('/drivers/'+r.id,{method:'DELETE'})},saDone);
+  var o=$('#mO');if(o){o.textContent=T('حذف','Delete');o.className='btn d'}}});
+ var linkBox=function(r,on){var mine=D.links&&D.links[r.id]||null,opts=on||!mine?saDevOpts(ed):mine.map(function(id){var d=ed.raw[id];return d?'<option value="'+id+'">'+esc(d.name)+' · '+esc(d.uniqueId||'')+'</option>':''}).join('');
+  if(!on&&mine&&!mine.length){toast(T('السائق غير مربوط بأي مركبة','The driver is not linked to any vehicle'),'warn');return}
+  coBox((on?T('ربط ','Link '):T('فك ربط ','Unlink '))+esc(r.name),'<div class="fgrid"><label class="f">'+T('المركبة','Vehicle')+'<select id="saDV">'+opts+'</select></label></div>',function(){var id=+$('#saDV').value;if(!id)return Promise.reject(new Error(T('اختر مركبة','Choose a vehicle')));
+   return trJson('/permissions',{method:on?'POST':'DELETE',body:{deviceId:id,driverId:r.id}})},saDone);if(!on){var o=$('#mO');if(o)o.textContent=T('فك الربط','Unlink')}};
+ $$('[data-sadl]').forEach(function(b){b.onclick=function(){var r=dOf(b.dataset.sadl);if(r)linkBox(r,true)}});
+ $$('[data-sadu]').forEach(function(b){b.onclick=function(){var r=dOf(b.dataset.sadu);if(r)linkBox(r,false)}});
+ $('#saAcc').onclick=function(){coBox(T('ضبط المسافة الكلية وساعات المحرك','Set total distance and engine hours'),'<div class="fgrid"><label class="f">'+T('المركبة','Vehicle')+'<select id="saAV">'+saDevOpts(ed)+'</select></label>'+
+   '<label class="f">'+T('المسافة الكلية (كم)','Total distance (km)')+'<input type="number" id="saAK" min="0" max="10000000" step="0.1" inputmode="decimal" dir="ltr"></label>'+
+   '<label class="f">'+T('ساعات المحرك','Engine hours')+'<input type="number" id="saAH" min="0" max="1000000" step="0.1" inputmode="decimal" dir="ltr"></label></div>'+
+   '<p class="small muted">'+T('اكتب القراءة من عداد المركبة عند التركيب. اترك الخانة فارغة لو لا تريد تغييرها. يُطبَّق على آخر موقع أرسله الجهاز ويستمر العد منه.','Type the reading from the vehicle at install. Leave a box empty to keep it. It applies to the last position the device sent and counting goes on from it.')+'</p>',
+  function(){var id=+$('#saAV').value,d=ed.raw[id],k=$('#saAK').value.trim(),hr=$('#saAH').value.trim(),body={deviceId:id};
+   if(!d)return Promise.reject(new Error(T('اختر مركبة','Choose a vehicle')));if(!d.positionId)return Promise.reject(new Error(T('الجهاز لم يرسل أي موقع بعد، فلا يمكن الضبط قبل أول إشارة','The device has sent no position yet, so this cannot be set before the first signal')));
+   if(k===''&&hr==='')return Promise.reject(new Error(T('اكتب المسافة أو الساعات','Type the distance or the hours')));
+   if(k!==''){var kn=+k;if(!isFinite(kn)||kn<0||kn>1e7)return Promise.reject(new Error(T('المسافة غير صحيحة','The distance is not valid')));body.totalDistance=Math.round(kn*1000)}
+   if(hr!==''){var hn=+hr;if(!isFinite(hn)||hn<0||hn>1e6)return Promise.reject(new Error(T('الساعات غير صحيحة','The hours are not valid')));body.hours=Math.round(hn*3600000)}
+   return trJson('/devices/'+id+'/accumulators',{method:'PUT',body:body})},function(){if(typeof liveRefresh==='function')liveRefresh();saDone()})};
+ $('#saHostB').onclick=function(){var l=ls('dtp-gpshost')||{},srv=ed.settings&&ed.settings.gpsHost&&!ed.settings.localHost;
+  coBox(T('عنوان الخادم لرسائل الإعداد','Server address for the setup text'),(srv?'<div class="note">'+T('إعدادات الشركة على الخادم فيها عنوان، وهو المستخدم في الرسائل.','The company settings on the server have an address, and the setup text uses it.')+'</div>':'')+
+   '<div class="fgrid"><label class="f">'+T('عنوان خادم التتبع','Tracking server address')+'<input type="text" id="saHH" dir="ltr" maxlength="253" placeholder="tracking.example.com" value="'+esc(l.host||'')+'"></label>'+
+   '<label class="f">APN<input type="text" id="saHA" dir="ltr" maxlength="64" value="'+esc(l.apn||'')+'"></label></div><p class="small muted">'+T('يُحفظ في هذا المتصفح فقط، ويُستخدم لما إعدادات الشركة على الخادم ما فيهاش عنوان. اكتب اسم الخادم أو رقمه بدون http.','Kept in this browser only, and used when the company settings on the server have no address. Type the server name or IP with no http.')+'</p>',
+  function(){var hh=$('#saHH').value.trim().replace(/^https?:\/\//i,'').replace(/\/.*$/,''),ap=$('#saHA').value.trim();
+   if(hh&&!saHostOk(hh))return Promise.reject(new Error(T('العنوان غير صحيح','The address is not valid')));if(ap&&!/^[A-Za-z0-9._-]{1,64}$/.test(ap))return Promise.reject(new Error(T('APN حروف إنجليزية وأرقام ونقاط فقط','The APN takes English letters, digits and dots only')));
+   ls('dtp-gpshost',hh?{host:hh,apn:ap}:null);if(ed.settings&&ed.settings.localHost)ed.settings=null;return Promise.resolve()},saDone)}}
+// The device form gets the group; the edit and install screens both use it
+var _saForm=dvForm;dvForm=function(d,ed){var h=_saForm.apply(this,arguments),G=SA.gen===GEN&&SA.data&&SA.data.groups;if(!G||!dvEdOn())return h;
+ return h+'<div class="fgrid"><label class="f">'+T('المجموعة','Group')+'<select id="dvG"><option value="0">'+T('بدون مجموعة','No group')+'</option>'+G.map(function(g){return '<option value="'+g.id+'"'+(d&&d.groupId===g.id?' selected':'')+'>'+esc(g.name)+'</option>'}).join('')+'</select></label></div>'};
+var _saFrom=dvFromForm;dvFromForm=function(old,ed){var o=_saFrom.apply(this,arguments),g=$('#dvG');if(g)o.groupId=+g.value||0;return o};
+var _saDev=rDevices;rDevices=function(full){var ed=SRV.devedit&&SRV.devedit.data;saHost(ed);var r=_saDev.apply(this,arguments);if(S.view==='devices'){saHost(SRV.devedit&&SRV.devedit.data);saCard()}return r};
+var _saOb=rOnboard;rOnboard=function(){saHost(SRV.devedit&&SRV.devedit.data);if(dvEdOn())saLoad(false);return _saOb.apply(this,arguments)};
+// Reports: every position one vehicle sent, as the tracking server keeps it, for up to 31 days (CSV or Excel)
+function saPosRows(list){var p2=function(n){return String(n).padStart(2,'0')},tm=function(t){var d=new Date(t);return isFinite(d)?ymd(d)+' '+p2(d.getHours())+':'+p2(d.getMinutes())+':'+p2(d.getSeconds()):''},
+  v=function(x){return x==null||x===''?'':x},yn=function(x){return typeof x==='boolean'?(x?T('نعم','Yes'):T('لا','No')):''};
+ return list.map(function(p){var a=p.attributes||{};return [tm(p.fixTime),v(p.latitude),v(p.longitude),typeof p.speed==='number'?Math.round(p.speed*1.852*10)/10:'',v(p.course),v(p.altitude),yn(p.valid),v(a.sat),yn(a.ignition),yn(a.motion),
+  typeof a.totalDistance==='number'?Math.round(a.totalDistance/100)/10:'',v(a.power),v(a.io9),v(a.adc1),v(p.address)]})}
+function saPosH(){return [T('الوقت (حسب الجهاز)','Time (device)'),T('خط العرض','Latitude'),T('خط الطول','Longitude'),T('السرعة (كم/س)','Speed (km/h)'),T('الاتجاه','Course'),T('الارتفاع (م)','Altitude (m)'),T('موقع صالح','Valid fix'),T('الأقمار','Satellites'),T('الإشعال','Ignition'),T('الحركة','Motion'),T('المسافة الكلية (كم)','Total distance (km)'),T('جهد التغذية (V)','Power (V)'),'io9 (mV)','adc1 (V)',T('العنوان','Address')]}
+function saPos(kind){var m=$('#rMsg'),u=byId[$('#rU').value],r=repDays(),g=GEN;if(!m)return;m.style.color='';
+ if(!u||!u.devId){m.textContent=T('اختر مركبة واحدة لتنزيل مواقعها','Choose one vehicle to download its positions');return}if(r.err){m.textContent=r.err;return}
+ m.textContent=T('جارِ تنزيل المواقع…','Downloading positions…');
+ trJson('/reports/route',{q:'deviceId='+encodeURIComponent(u.devId)+'&from='+encodeURIComponent(new Date(r.from).toISOString())+'&to='+encodeURIComponent(new Date(r.to+86400000).toISOString())}).then(function(list){if(g!==GEN)return;list=list||[];
+  if(!list.length){m.textContent=T('لا توجد مواقع لهذه المركبة في الفترة المحددة','No positions for this vehicle in the selected period');return}
+  var name='positions-'+String(u.name).replace(/[^\w\u0600-\u06FF-]+/g,'_').slice(0,40);m.textContent=T('عدد المواقع: ','Positions: ')+num(list.length);
+  if(kind==='xl')xlsxOut(name,saPosH(),saPosRows(list));else csv(name,saPosH(),saPosRows(list))},function(e){if(g===GEN){m.style.color='var(--crit)';m.textContent=e.message}})}
+var _saRep=rReports;rReports=function(){var r=_saRep.apply(this,arguments),b=$('#rGo');
+ if(b&&S.source==='live'&&S.via==='session'&&!$('#rPosX')){var s=document.createElement('span');s.className='row';s.style.cssText='gap:6px;display:inline-flex';
+  s.innerHTML='<button class="btn sm" type="button" id="rPosX">'+ic('dl')+T('المواقع Excel','Positions Excel')+'</button><button class="btn sm" type="button" id="rPosC">'+ic('dl')+T('المواقع CSV','Positions CSV')+'</button>';
+  b.parentNode.insertBefore(s,b.nextSibling);$('#rPosX').onclick=function(){saPos('xl')};$('#rPosC').onclick=function(){saPos('csv')}}
+ return r};
 var baseRender=render;render=function(){var r=baseRender.apply(this,arguments);liveSampleNote();return r};liveSampleNote();
 setInterval(loop,2000);clock();
 window.DTP={source:function(){return S.source},setSource:function(s){setSource(s==='live'?'live':'demo')},setTheme:function(t,f){if(t!==S.theme)setTheme(t,f)},setLang:function(l,f){if(l!==S.lang)setLang(l,f)},go:go};
