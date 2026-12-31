@@ -2586,26 +2586,52 @@ function hrsCell(u,sfx){return u.hours==null&&u.hrsBad?'<span class="muted" titl
 /* Which signal follows the key, from the vehicle's own records: at least 20 records moving faster than 10 km/h with the
    signal known, the signal off in at most 2% of them (a few records around a change), and off in at least one standing
    record. Input 1 is tried first, then the ignition reading. Too little movement, or neither signal passing, leaves it not
-   known. ignOn marks an ignition reading that is on in every record (at least 50), parked hours included. */
-function engCheck(P){var o={at:Date.now(),src:null,sys:null,n:0,why:'',ignOn:false},mx=0,ig=0,ia=0;
+   known. ignOn marks an ignition reading that is on in every record (at least 50), parked hours included.
+   The ignition reading is then judged by itself (ign: 'ok', 'bad' or null when not known), apart from which signal is the key:
+   see engIgn. v marks checks made this way; an older one says nothing about the ignition reading and is made again. */
+function engCheck(P){var o={v:2,at:Date.now(),src:null,sys:null,n:0,why:'',ignOn:false,ign:null,ignFrom:null,ignBadTo:null},mx=0,ig=0,ia=0;
  P.forEach(function(p){if(p.v!=null&&p.v>mx)mx=p.v;if(typeof p.ign==='boolean'){ia++;if(p.ign)ig++}});o.sys=mx>=20?24:mx>=9?12:null;o.ignOn=ia>=50&&ig===ia;
  var mv=P.filter(function(p){return p.valid&&p.kmh>10});o.n=mv.length;if(mv.length<20){o.why='few';return o}
  [['in1','in1'],['ignition','ign']].some(function(x){var k=x[1],kn=mv.filter(function(p){return typeof p[k]==='boolean'});if(kn.length<20)return false;
   if(kn.filter(function(p){return p[k]===false}).length>kn.length*.02)return false;
   if(!P.some(function(p){return !(p.valid&&p.kmh>3)&&p[k]===false}))return false;o.src=x[0];return true});
- if(!o.src)o.why='none';return o}
+ if(!o.src)o.why='none';engIgn(P,o);return o}
+/* Whether the tracking server's ignition reading follows the key, which is what its engine hours are counted from.
+   With input 1 found to carry the key: the two compared record by record. Right when they differ in at most 3% of at least
+   20 records; also right when at least 10 records after the last one where they differ all agree, and then right only from
+   the time after that record (ignFrom), as after the server is set to take ignition from input 1. Otherwise wrong, with the
+   time of the last record where they differ (ignBadTo). Without input 1: wrong when the reading is on in every record or
+   fails the key test above with enough movement, right when it passes it, not known with too little movement. */
+function engIgn(P,o){var B=o.src==='in1'?P.filter(function(p){return typeof p.ign==='boolean'&&typeof p.in1==='boolean'}):[];
+ if(B.length>=20){var M=B.filter(function(p){return p.ign!==p.in1});if(!M.length||M.length<=B.length*.03){o.ign='ok';return}
+  var last=M[M.length-1].t,after=B.filter(function(p){return p.t>last}).length;o.ignBadTo=last;
+  if(after>=10){o.ign='ok';o.ignFrom=last+1}else o.ign='bad';return}
+ if(o.ignOn){o.ign='bad';return}
+ if(o.src==='ignition'){o.ign='ok';return}
+ var mv=P.filter(function(p){return p.valid&&p.kmh>10&&typeof p.ign==='boolean'});if(mv.length<20)return;
+ o.ign=mv.filter(function(p){return p.ign===false}).length>mv.length*.02||!P.some(function(p){return !(p.valid&&p.kmh>3)&&p.ign===false})?'bad':'ok'}
 // Engine hours that the tracking server works out from the ignition reading are left out where that reading does not follow
-// the key: the device is set to in1 or no key signal, or its records show the reading on all the time or not following the key.
-function engHrsBad(id){var u=byId['L'+id];if(!u||!u.live)return false;var c=engCfg(u);if(ENG_SRCS.indexOf(c.source)>=0)return c.source!=='ignition';var k=engChk(u);return !!k&&(k.src?k.src!=='ignition':k.why==='none'||!!k.ignOn)}
+// the key: the device is set as having no key signal, or the check of its records finds the ignition reading wrong (engIgn).
+// A device set to take the key from input 1 says nothing by itself about the server's ignition reading.
+function engHrsBad(id){var u=byId['L'+id];if(!u||!u.live)return false;var c=engCfg(u).source;if(c==='ignition')return false;if(c==='none')return true;var k=engChk(u);return !!k&&k.ign==='bad'}
 /* The same check for a report period that starts at `from`. A vehicle found wrong is kept in this browser (dtp-engbad) with
-   when it was last found wrong; once a check finds its ignition reading following the key again (or a person sets the
-   device to ignition), the time of that check is kept as `ok`. A period that starts before `ok` is still treated as wrong,
-   because the hours the server counted before then came from the wrong reading. */
+   the time of its last wrong record seen (last). Once a check finds its ignition reading right again, `ok` is the time after
+   its last wrong record (from the check, or the last one kept); when a person sets the device to ignition, the time of that.
+   A vehicle first seen right again with wrong records before (ignFrom) is kept the same way. A period that starts before
+   `ok` is still treated as wrong, because the hours the server counted before then came from the wrong reading. */
 function engBadH(){engReset();if(!ENG.bad){var c=ls('dtp-engbad');ENG.bad=c&&typeof c==='object'&&!Array.isArray(c)?c:{}}return ENG.bad}
-function engBadNote(id){var H=engBadH(),h=H[id],now=Date.now();
- if(engHrsBad(id)){if(!h||h.ok){H[id]={at:now};ls('dtp-engbad',H)}return}
- if(h&&!h.ok){var u=byId['L'+id],k=u&&engChk(u);if(u&&(engCfg(u).source==='ignition'||(!engCfg(u).source&&k&&k.src==='ignition'&&!k.ignOn))){h.ok=now;ls('dtp-engbad',H)}}}
+function engBadNote(id){var H=engBadH(),h=H[id],now=Date.now(),u=byId['L'+id],k=u&&u.live?engChk(u):null,c=u&&u.live?engCfg(u).source:null;
+ if(engHrsBad(id)){var to=k&&k.ignBadTo||now;if(!h||h.ok){H[id]={at:now,last:to};ls('dtp-engbad',H)}else if(!(h.last>=to)){h.last=to;ls('dtp-engbad',H)}return}
+ if(!u||!u.live)return;
+ if(c==='ignition'){if(h&&!h.ok){h.ok=now;ls('dtp-engbad',H)}return}
+ if(!k||k.ign!=='ok')return;
+ if(k.ignFrom){if(!h){H[id]={at:now,last:k.ignBadTo,ok:k.ignFrom};ls('dtp-engbad',H)}else if(!h.ok){h.ok=Math.max(k.ignFrom,(h.last||0)+1);ls('dtp-engbad',H)}return}
+ if(h&&!h.ok){h.ok=h.last?h.last+1:now;ls('dtp-engbad',H)}}
 function engHrsBadIn(id,from){engBadNote(id);if(engHrsBad(id))return true;var h=engBadH()[id];return !!h&&(!h.ok||from==null||from<h.ok)}
+/* An ignition event from the server is shown only where the device's ignition reading is known to follow the key at the
+   event's time: set so on the device, or judged right from the records (engIgn) and not inside a time it was wrong. */
+function engIgnAt(u,t){if(!u||!u.live)return false;var c=engCfg(u).source;if(c==='ignition')return true;if(c==='none')return false;
+ var k=engChk(u);return !!k&&k.ign==='ok'&&!engHrsBadIn(u.devId,isFinite(t)?t:null)}
 /* Engine hours over a report period for the vehicles whose server hours are wrong in it (engHrsBadIn). Where the key is
    on input 1 and the period is at most ENG_OWN_DAYS days, Baseera reads the period's records and adds up the time moving
    or idling, as the vehicle card does. Otherwise the hours are not known and the reason says why. Resolves to
@@ -2637,14 +2663,14 @@ function engWant(u,prio){engReset();if(!u||u.devId==null||S.source!=='live')retu
 function engRun(){while(ENG.busy<2&&ENG.q.length){var id=ENG.q.shift();delete ENG.qs[id];var u=byId['L'+id];if(u)engOne(u)}}
 function engOne(u){var g=GEN,E=ENG,id=u.devId,z=E.ser[id]||(E.ser[id]={});z.loading=true;E.busy++;
  engFetch(u).then(function(P){if(g!==GEN)return;z.P=P;z.err=null;var k=engCheck(P),old=engChks()[id];
-   engChks()[id]={src:k.src,sys:k.sys,n:k.n,why:k.why,ignOn:k.ignOn,at:k.at};ls('dtp-engchk',ENG.chk);if(!old||old.src!==k.src||old.sys!==k.sys||old.ignOn!==k.ignOn)ENG.ver++},
+   engChks()[id]={v:2,src:k.src,sys:k.sys,n:k.n,why:k.why,ignOn:k.ignOn,ign:k.ign,ignFrom:k.ignFrom,ignBadTo:k.ignBadTo,at:k.at};ls('dtp-engchk',ENG.chk);if(!old||old.src!==k.src||old.sys!==k.sys||old.ignOn!==k.ignOn||old.ign!==k.ign||old.ignFrom!==k.ignFrom)ENG.ver++},
   function(e){if(g!==GEN)return;z.err=e.message}).then(function(){z.at=Date.now();z.loading=false;E.busy--;if(g!==GEN)return;engAgain();engRun()})}
 /* After each live refresh: check each vehicle that is not checked yet (once a week, or sooner when it had not moved enough),
    and keep today's records of the connected vehicles up to date for the time in their state, on fleets of up to ENG_AUTO
    vehicles. A bigger fleet reads today's records only for the vehicle that is open. */
 function engAuto(){if(S.source!=='live')return;engReset();var Lv=units.filter(function(u){return u.live&&u.devId!=null&&cuvHas(u.devId)}),big=Lv.length>ENG_AUTO;
  if(S.sel&&byId[S.sel]&&byId[S.sel].live)engWant(byId[S.sel],true);
- Lv.forEach(function(u){if(!engCfg(u).source&&!engChk(u))engWant(u,false);else if(!big){var l=liveState(u);if(l!=='offline'&&l!=='nodata')engWant(u,false)}})}
+ Lv.forEach(function(u){var k=engChk(u);if(!k||k.v!==2)engWant(u,false);else if(!big){var l=liveState(u);if(l!=='offline'&&l!=='nodata')engWant(u,false)}})}
 function engAgain(){if(ENG.t)return;ENG.t=setTimeout(function(){ENG.t=null;if(S.source==='live')refreshAll()},500)}
 /* The day as stretches of one state between from and to. A record's state lasts until the next record: at most 15 minutes
    after a record moving or with the key on, and 70 minutes after one with the engine off or not known (a parked device may
@@ -2682,7 +2708,7 @@ function engDay(u){engReset();engWant(u,true);engAl(u);var z=ENG.ser[u.devId]||{
    '<div class="ebx"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>'+
    '<div class="small" style="display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px">'+ENG_ORDER.filter(function(k){return tot[k]||k==='moving'||k==='idle'||k==='stopped'}).map(function(k){return '<span class="row" style="gap:5px;flex-wrap:nowrap"><i class="dotS" style="background:'+SC[k]+'"></i>'+stName(k)+' <b>'+dur((tot[k]||0)/60000)+'</b></span>'}).join('')+'</div>'+
    (!s||!s.src?'<div class="small muted" style="margin-top:4px">'+T('الخمول والتوقف لا يُفرَّق بينهما لهذه المركبة حتى تُعرف إشارة مفتاحها، فوقت وقوفها يظهر «واقف».','Idling and stopped are not told apart for this vehicle until its key signal is known, so its standing time shows as Standing.')+'</div>':'')}
- var a=ENG.al[u.devId]||{},src=s&&s.src,rows=(a.rows||[]).filter(function(e){return !ENG_AL_SKIP[e.type]&&!((e.type==='ignitionOn'||e.type==='ignitionOff')&&src!=='ignition')}).sort(function(x,y){return String(x.eventTime).localeCompare(String(y.eventTime))});
+ var a=ENG.al[u.devId]||{},src=s&&s.src,rows=(a.rows||[]).filter(function(e){return !ENG_AL_SKIP[e.type]&&!((e.type==='ignitionOn'||e.type==='ignitionOff')&&!engIgnAt(u,Date.parse(e.eventTime)))}).sort(function(x,y){return String(x.eventTime).localeCompare(String(y.eventTime))});
  h+='<div style="margin-top:10px"><b style="font-size:13px">'+T('تنبيهات اليوم','Today\'s alerts')+(a.rows?' ('+rows.length+')':'')+'</b>';
  if(!a.rows)h+='<div class="small muted">'+(a.err?esc(a.err):T('جارٍ التحميل…','Loading…'))+'</div>';
  else h+=rows.length?'<div class="list">'+rows.slice(0,30).map(function(e){return '<div class="li"><span class="small muted" style="flex:none;min-width:44px">'+fT(Date.parse(e.eventTime)||0)+'</span><div class="m small">'+esc(atText(e))+'</div></div>'}).join('')+(rows.length>30?'<div class="small muted">'+T('و','and ')+num(rows.length-30)+T(' غيرها',' more')+'</div>':'')+'</div>'
@@ -3400,7 +3426,7 @@ function dWeek(){var el=$('#dWeek');if(!el)return;if(S.source!=='demo'){dWeekLiv
 /* Live: the server's events of the last 24 hours by type, for the vehicles in view. Status changes the server raises on its own
    are left out, and so are the ignition events of a vehicle whose ignition reading does not follow its key (as in the vehicle card). */
 function dAlLive(){var by={};(DSH.rows||[]).forEach(function(e){if(!cuvHas(e.deviceId)||ENG_AL_SKIP[e.type])return;
-  if(e.type==='ignitionOn'||e.type==='ignitionOff'){var u=byId['L'+e.deviceId],s=u&&engSrc(u);if(!s||s.src!=='ignition')return}by[e.type]=(by[e.type]||0)+1});return by}
+  if((e.type==='ignitionOn'||e.type==='ignitionOff')&&!engIgnAt(byId['L'+e.deviceId],Date.parse(e.eventTime)))return;by[e.type]=(by[e.type]||0)+1});return by}
 /* Live: time moving and idling in each hour of today, added up over the connected vehicles whose records of today are loaded and recent.
    Idling is told apart from standing only for a vehicle whose key signal is known. */
 function dActLive(){var from=dayStart(ymd(Date.now())),now=Date.now(),hr=Math.floor((now-from)/36e5),mv=[],id=[],n=0,m=0;
@@ -3412,7 +3438,7 @@ function dActLive(){var from=dayStart(ymd(Date.now())),now=Date.now(),hr=Math.fl
 function dMid(){var el=$('#dMid');if(!el)return;var c=counts(),tot=units.length,on=c.online,byT={},demo=S.source==='demo',alH,hp;
  if(demo)events.forEach(function(e){if(Date.now()-e.t<86400000)byT[e.type]=(byT[e.type]||0)+1});else{dshLoad();byT=dAlLive()}
  var evb=Object.keys(byT).sort(function(a,b){return byT[b]-byT[a]}).slice(0,7).map(function(k){var sv=(EVT[k]||[0,0,'info'])[2];return {l:evName(k),v:byT[k],c:sv==='crit'?'#dc2626':sv==='warn'?'#d97706':'#2563eb'}});
- if(demo||DSH.rows)alH=hbars(evb,'');else alH=DSH.err?'<div class="note">'+esc(DSH.err)+'</div>':'<div class="empty">'+T('جارٍ التحميل…','Loading…')+'</div>';
+ if(demo||DSH.rows)alH=!demo&&!evb.length?'<div class="empty">'+T('لا توجد تنبيهات خلال 24 ساعة','No alerts in the last 24 hours')+'</div>':hbars(evb,'');else alH=DSH.err?'<div class="note">'+esc(DSH.err)+'</div>':'<div class="empty">'+T('جارٍ التحميل…','Loading…')+'</div>';
  if(demo)hp=lineChart({labels:HRS,series:[{name:T('متوسط 30 يوم','30-day average'),data:hourProfile(agg(30,'all')),color:'var(--acc)'},{name:T('اليوم','Today'),data:todayHours(),color:'#f97316',noArea:true}],h:200,w:400,xt:6});
  else{var A=dActLive();hp=!A.n?(A.m&&(ENG.busy||ENG.q.length)?'<div class="empty">'+T('جارٍ تحميل سجلات اليوم…','Loading today\'s records…')+'</div>':noData()):
   lineChart({labels:HRS,series:[{name:T('يتحرك','Moving'),data:A.mv,color:SC.moving},{name:T('خامل','Idle'),data:A.id,color:SC.idle,noArea:true}],h:200,w:400,xt:6,unit:T('س','h')})+

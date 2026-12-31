@@ -13,7 +13,7 @@ function ctx(extra) {
     DSH: { rows: [] }, ENG: { ser: {}, busy: 0, q: [] },
     ENG_AL_SKIP: { deviceMoving: 1, deviceStopped: 1, deviceOnline: 1, deviceUnknown: 1, commandResult: 1 },
     cuvHas: () => true, byId: {}, units: [],
-    engSrc: u => ({ src: u.src }), liveState: u => u.state || 'stopped',
+    engIgnAt: u => !!u && u.src === 'ignition', liveState: u => u.state || 'stopped',
     dayStart: () => extra.from, ymd: () => 'today',
   }, extra));
   vm.runInContext(src, c);
@@ -58,6 +58,7 @@ test('the live dashboard no longer shows No data in place of its two server card
   assert.match(d, /byT=dAlLive\(\)/);
   assert.match(d, /var A=dActLive\(\)/);
   assert.match(app, /if\(S\.view==='dash'\)\{dMid\(\);dLive\(\)\}/, 'the alerts card fills in once the events arrive');
+  assert.match(d, /!demo&&!evb\.length\?'<div class="empty">'\+T\('لا توجد تنبيهات خلال 24 ساعة','No alerts in the last 24 hours'\)/, 'the server answered with no alerts: say so, not No data');
 });
 
 test('small fixes: the report note shows once, the doubled word is gone, and the browser does not fill the quick search', () => {
