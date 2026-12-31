@@ -58,6 +58,10 @@
       "destination": "/api/views?view=equipment"
     },
     {
+      "source": "/api/trips",
+      "destination": "/api/views?view=trips"
+    },
+    {
       "source": "/api/keys",
       "destination": "/api/views?view=keys"
     },

@@ -203,3 +203,15 @@ test('migrations run again from 001 with a calibration saved', { skip: !process.
   const out = execFileSync(process.execPath, ['db/migrate.mjs'], { env: { ...process.env, DATABASE_URL: url }, encoding: 'utf8' });
   assert.match(out, /ok 009_calibrations\.sql/);
 });
+
+// The same with a driver, a tracking link and a trip plan saved: every file lists every collection, so none fails on another's rows.
+test('migrations run again from 001 with drivers, links and trip plans saved', { skip: !process.env.TEST_DATABASE_URL && 'TEST_DATABASE_URL not set' }, async () => {
+  const url = await freshDatabase(process.env.TEST_DATABASE_URL, 'baseera_trips_migrate');
+  const { default: pg } = await import('pg');
+  const c = new pg.Client({ connectionString: url }); await c.connect();
+  for (const k of ['calibrations', 'drivers', 'shares', 'trips']) await c.query(`INSERT INTO business_records (collection, id, data) VALUES ($1, $2, '{}')`, [k, 'M-' + k]);
+  await c.end();
+  const { execFileSync } = await import('node:child_process');
+  const out = execFileSync(process.execPath, ['db/migrate.mjs'], { env: { ...process.env, DATABASE_URL: url }, encoding: 'utf8' });
+  for (const f of ['005_asset_targets', '009_calibrations', '010_drivers', '011_shares', '012_trips']) assert.match(out, new RegExp('ok ' + f + '\\.sql'));
+});
