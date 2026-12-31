@@ -224,3 +224,84 @@ test('low supply voltage follows the 24 V and 12 V rule unless the company set i
   return set(12.5).then(E => { assert.equal(E.lvSet, true); assert.equal(E.lv, 12.5);
     return set(null); }).then(E => { assert.equal(E.lvSet, false, 'no company limit: the 24 V and 12 V rule'); });
 });
+
+// Dec 31 trial of #78 with his sign-in: today's figures came out as dashes in live, and running cost showed no engine hours
+const fnBlock = name => { const at = app.indexOf('function ' + name + '('); assert.ok(at > 0, name); return app.slice(at, app.indexOf('\nfunction ', at + 10)); };
+function dashCtx(rows) {
+  const html = {}, ctx = ctxFor({ $: s => ({ set innerHTML(v) { html[s] = v; } }), kpi: (i, v, l) => '<kpi ' + l + '=' + v + '>', counts: () => ({}), unack: () => 0, faults: () => [],
+    SC: {}, stName: s => s, TYPES: { device: { cons: 30 } }, esc: String });
+  ctx.S.view = 'dash'; ctx.S.shiftH = 10;
+  vm.runInContext(fnBlock('dTop'), ctx);
+  ctx.hdLoad = () => {}; ctx.hdAgain = () => {};
+  if (rows) Object.assign(ctx.HD, { rows, gen: 1, at: Date.now(), n: 2, loading: false });
+  return { ctx, html };
+}
+
+test('the dashboard shows today\'s distance, hours, utilisation and fuel from the daily summary in live', () => {
+  const { ctx, html } = dashCtx(daily());
+  ctx.dTop();
+  const h = html['#dTop'];
+  assert.match(h, /<kpi Distance today=100 km>/, 'Truck A1 100 km today, Truck B1 none');
+  assert.match(h, /<kpi Engine hours today=5\.0 h>/);
+  assert.match(h, /<kpi Utilization=50%>/, '5 h against a 10 h shift, for the one vehicle that sent hours');
+  assert.match(h, /<kpi Fuel used=20 L>/); assert.doesNotMatch(h, /est\./, 'reported fuel, not an estimate');
+  assert.match(h, /<kpi Fuel cost today=47 SAR>/, '20 L × 2.33');
+  assert.match(h, /from 1 vehicles that sent an hours reading/); assert.match(h, /engine can show as on while the vehicle is parked/);
+  assert.equal(ctx.units[0].distToday, undefined, 'the unit is not written to, so no screen turns it into estimated fuel or a driver score');
+});
+
+test('today\'s hours, utilisation and fuel stay dashes in live when no device sent them, and distance waits for the summary', () => {
+  const { ctx, html } = dashCtx(null);
+  ctx.dTop();
+  assert.match(html['#dTop'], /<kpi Distance today=—>/); assert.match(html['#dTop'], /Loading today's figures/);
+  ctx.HD.err = 'timeout'; ctx.HD.gen = 1; ctx.dTop();
+  assert.match(html['#dTop'], /Could not load today's figures: timeout/);
+  const z = dashCtx(daily().map(r => ({ ...r, engineHours: 0, startHours: 0, endHours: 0, spentFuel: 0 })));
+  z.ctx.dTop();
+  const h = z.html['#dTop'];
+  assert.match(h, /<kpi Distance today=100 km>/);
+  for (const k of ['Engine hours today', 'Utilization', 'Fuel used', 'Fuel cost today']) assert.match(h, new RegExp('<kpi ' + k + '=—>'), k);
+  assert.match(h, /Fuel shows only when a device sends a fuel reading/);
+});
+
+test('the daily summary is asked for a few vehicles at a time, so one answer stays small for a large fleet', async () => {
+  const calls = [], ctx = ctxFor({ repGet: (k, q) => { calls.push(q); return Promise.resolve(q.deviceId.split(',').map(id => ({ deviceId: +id }))); } });
+  const ids = Array.from({ length: 800 }, (_, i) => i + 1);
+  const rows = await ctx.repDaily(ids, 'a', 'b', 30);
+  assert.equal(calls.length, 8, '100 vehicles × 30 days = 3,000 rows per answer');
+  assert.ok(calls.every(q => q.daily === true && q.from === 'a' && q.to === 'b'));
+  assert.equal(rows.length, 800); assert.equal(new Set(rows.map(r => r.deviceId)).size, 800);
+  calls.length = 0; await ctx.repDaily([1, 2], 'a', 'b', 15); assert.equal(calls.length, 1);
+});
+
+test('running cost adds engine hours up day by day, and says when some days had no hours reading', () => {
+  const html = {}, el = id => ({ set innerHTML(v) { html[id] = v; }, get innerHTML() { return html[id]; }, onchange: null, onclick: null });
+  const els = {}, $ = sel => els[sel] || (els[sel] = el(sel));
+  const asked = [];
+  const days = [{ deviceId: 1, distance: 100000, engineHours: 5 * 3600000, spentFuel: 20 }, { deviceId: 1, distance: 80000, engineHours: 4 * 3600000, spentFuel: 0 },
+    { deviceId: 1, distance: 60000, engineHours: 0, startHours: 0, endHours: 0 }, { deviceId: 2, distance: 0, engineHours: 0 }];
+  let resolve; const rep = new Promise(r => { resolve = r; });
+  const ctx = ctxFor({ $, repGet: (k, q) => { asked.push(q); return rep; }, mlLoad() {}, kpi: (i, v, l) => '<kpi ' + l + '=' + v + '>', sar: v => (+v).toFixed(2) + ' SAR', ic: () => '', esc: String, csv() {},
+    rTco() { ctx.rTcoLive(); }, MTL: { gen: 1, wo: [] } });
+  ctx.S.view = 'tco';
+  vm.runInContext(between('var TCL={', '\n/* ---------- Smart insights & predictive maintenance'), ctx);
+  ctx.rTcoLive();
+  assert.equal(asked[0].daily, true, '30 days come day by day');
+  resolve(days);
+  return rep.then(() => new Promise(r => setImmediate(r))).then(() => {
+    const h = html['#v-tco'];
+    assert.match(h, /Truck A1<\/b><\/td><td>240\.0<\/td><td>9\.0<\/td>/, 'Truck A1: 5 h + 4 h, the day with no reading left out; distance over all 3 days');
+    assert.match(h, /1 vehicles have days when they moved without an hours reading/);
+    assert.match(h, /<kpi Fuel cost=46\.60 SAR>/, '20 L × 2.33, a 0 reading is no reading');
+    ctx.TCL.key = ''; ctx.TCL.days = 365; asked.length = 0; ctx.rTcoLive();
+    assert.equal(asked[0].daily, undefined, '365 days: one row per vehicle');
+  });
+});
+
+test('texts no longer send him to the tracking server for things done in Baseera or on the device', () => {
+  for (const s of ['اربط السائقين في خادم التتبع', 'قراءة CAN مضبوطة في خادم التتبع', 'ضبط إرسال DTC في خادم التتبع', 'من شاشة الأجهزة أو في خادم التتبع',
+    'تُضاف من بيانات الجهاز في خادم التتبع', 'الحسابات نفسها تُنشأ في خادم التتبع', 'كما سُجّلت على كل جهاز في خادم التتبع', 'راجع قائمة الأجهزة المدعومة في خادم التتبع'])
+    assert.ok(!app.includes(s), s);
+  assert.ok(app.includes("'customers','العملاء'"), 'the customers screen the companies text names exists');
+  assert.ok(app.includes("'devices','حالة الأجهزة'") && app.includes("'onboard','تركيب الأجهزة'"), 'the device screens the SIM text names exist');
+});
