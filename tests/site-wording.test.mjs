@@ -175,7 +175,7 @@ test('assistant answers engine stop, geofences, tyres, rental and e-invoicing, e
 test('demo billing uses example amounts marked «مثال» while the switch is null; live plans carry no default price (79)', () => {
   const app = read('app.html');
   assert.match(app, /var PLANS=\[\['ess','الأساسية','Essential',pxOf\('basic',50\)\]/);
-  assert.match(app, /PXNOTE=function\(\)\{return PX\?'':'<div class="note" id="blEx">'\+T\('أسعار الباقات هنا أمثلة للعرض فقط وليست أسعار بصيرة/);
+  assert.match(app, /PXNOTE=function\(\)\{return PX\?'':'<div class="note" id="blEx">'\+T\('أسعار الباقات هنا أمثلة للعرض فقط وليست أسعار Track Station/);
   assert.match(app, /T\('فاتورة ضريبية \(نموذج\)','Tax invoice \(sample\)'\)\+\(PX\?'':T\(' · الأسعار مثال'/);
   assert.match(app, /BLPLANS=\[\{id:'basic',name:'أساسي — تتبع',price:pxOf\('basic',0\)\}/);
   assert.match(app, /var CUPL=BLPLANS;/);
@@ -191,6 +191,6 @@ test('home page sentences about demo features carry Preview or Coming soon (81, 
     assert.ok(index.includes(s), s);
   for (const old of ['لحظة بلحظة."', 'تنبيه فوري عند التسريب', 'with instant leak alerts', 'Alerts when doors open outside allowed zones', 'حسابات منفصلة لكل عميل', 'Per-customer accounts'])
     assert.ok(!index.includes(old), old);
-  assert.match(index, /وحساب لكل شركة يضيف فريق بصيرة مستخدميه وصلاحياتهم/);
+  assert.match(index, /وحساب لكل شركة يضيف فريق Track Station مستخدميه وصلاحياتهم/);
   assert.match(read('devices.html'), /صيانة وقائية حسب ساعات التشغيل<\/span>/);
 });
