@@ -1,4 +1,5 @@
-// The company's new name is Track Station (Jan 1, 2027, his request): the old name Baseera / بصيرة is on no page,
+// The company's new name is Trackstations (Jan 1, 2027, his request): the old names Baseera / بصيرة and the
+// two-word spelling chosen first are on no page,
 // screen, file name or message people see. Code names stay as they are, because saved data and settings depend on them:
 // BASEERA_* variables, window.Baseera*, BaseeraAssistant, the "Baseera Sans/Kufi/Logo" font names, hash prefixes,
 // baseeraPlan, the backup tag app:'baseera' (old backups still restore), storage keys and tables. Comments are not shown.
@@ -32,7 +33,7 @@ test('no page, screen, file name or message shows the old name', () => {
     let src; try { src = readFileSync(new URL(f, root), 'utf8'); } catch { continue; }
     for (const [n, l] of codeLines(src)) {
       const s = l.replace(ALLOWED, '');
-      if (/baseera|بصير/i.test(s)) hits.push(f + ':' + n + ': ' + s.trim().slice(0, 120));
+      if (/baseera|بصير/i.test(s) || /Track\s+Station\b/.test(s)) hits.push(f + ':' + n + ': ' + s.trim().slice(0, 120));
     }
   }
   assert.deepEqual(hits, [], 'the old name shows in text people can see');
@@ -40,7 +41,7 @@ test('no page, screen, file name or message shows the old name', () => {
 
 test('the new name is on the main pages, and the old backups still restore', () => {
   for (const f of ['index.html', 'app.html', 'platform.html', 'manifest.webmanifest']) {
-    assert.match(readFileSync(new URL(f, root), 'utf8'), /Track Station/, f);
+    assert.match(readFileSync(new URL(f, root), 'utf8'), /Trackstations/, f);
   }
   const app = readFileSync(new URL('app.html', root), 'utf8');
   assert.match(app, /app:'baseera'/, 'backups keep their tag, so files saved before the new name still restore');

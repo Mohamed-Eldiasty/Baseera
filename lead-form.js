@@ -21,7 +21,7 @@
     // because browsers block windows opened after waiting for the server.
     const tab = window.open('', '_blank'); if (tab) tab.opener = null;
     const toWhatsApp = ref => {
-      const text = ['Track Station ' + (kind || 'demo') + ' request' + (ref ? ' ' + ref : ''), 'Name: ' + d.name, 'Preferred date: ' + (d.preferredDate || '-'), 'Mobile: ' + d.phone,
+      const text = ['Trackstations ' + (kind || 'demo') + ' request' + (ref ? ' ' + ref : ''), 'Name: ' + d.name, 'Preferred date: ' + (d.preferredDate || '-'), 'Mobile: ' + d.phone,
         'Company: ' + (d.company || '-'), 'Units: ' + (d.units || '-'), 'Package: ' + (d.package || '-'), 'Details:', d.message].join('\n');
       const url = 'https://wa.me/' + WHATSAPP + '?text=' + encodeURIComponent(text);
       if (tab && !tab.closed) tab.location.href = url; else location.href = url;

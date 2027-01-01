@@ -34,7 +34,7 @@ B.store = {
     d.plans ??= [{ id: 'basic', name: 'أساسي — تتبع', price: 45 }, { id: 'pro', name: 'احترافي — تتبع + تقارير + تنبيهات', price: 75 },
       { id: 'heavy', name: 'معدات ثقيلة — CAN + صيانة', price: 120 }];
     d.customerPlans ??= {};
-    d.settings = { sellerName: 'Track Station', vatNo: '', crNo: '', gpsHost: 'gps.example.com', apn: '', workHours: 10, lowVoltage: 11.5, invoiceSeq: 1, ...(d.settings || {}) };
+    d.settings = { sellerName: 'Trackstations', vatNo: '', crNo: '', gpsHost: 'gps.example.com', apn: '', workHours: 10, lowVoltage: 11.5, invoiceSeq: 1, ...(d.settings || {}) };
     const t = r => String(r.opened || r.date || r.createdAt || '');
     if (this.remote) this.LISTS.forEach(k => d[k].sort((a, b) => t(a).localeCompare(t(b)) || String(a.no || a.id).localeCompare(String(b.no || b.id))));
     return d;
@@ -148,7 +148,7 @@ B.store = {
       if (!(await this.loadAll())) return B.toast('النسخة لم تكتمل: فيه سجلات أقدم لم تُحمّل. حاول تاني', 1);
     }
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(this.data, null, 2)], { type: 'application/json' }));
-    a.download = 'track-station-backup-' + new Date().toISOString().slice(0, 10) + '.json'; a.click(); }
+    a.download = 'trackstations-backup-' + new Date().toISOString().slice(0, 10) + '.json'; a.click(); }
 };
 
 /* ---------- API: real Traccar via /api/traccar, or demo ---------- */
@@ -205,7 +205,7 @@ B.apiMany = async function (path, ids, query = {}, size = 100) {
   D.maintenance.push({ id: 1, name: 'تغيير زيت — 250 ساعة', type: 'hours', start: 1000 * 3600e3, period: 250 * 3600e3, attributes: {} },
     { id: 2, name: 'صيانة دورية — 10,000 كم', type: 'totalDistance', start: 0, period: 10000e3, attributes: {} });
   D.devices.forEach(d => { D.perms.push({ deviceId: d.id, maintenanceId: d.category === 'excavator' || d.category === 'crane' ? 1 : 2 }); });
-  D.users.push({ id: 1, name: 'مدير Track Station', email: 'admin@example.com', administrator: true, readonly: false, userLimit: -1, disabled: false, attributes: {} },
+  D.users.push({ id: 1, name: 'مدير Trackstations', email: 'admin@example.com', administrator: true, readonly: false, userLimit: -1, disabled: false, attributes: {} },
     { id: 2, name: 'شركة الساحل للمقاولات', email: 'fleet@sahil.sa', administrator: false, readonly: false, userLimit: 5, phone: '0551112222', disabled: false, attributes: {} },
     { id: 3, name: 'مؤسسة الجبيل للنقل', email: 'ops@jubailtrans.sa', administrator: false, readonly: false, userLimit: 0, phone: '0553334444', disabled: false, attributes: {} },
     { id: 4, name: 'مصنع الخليج', email: 'it@gulf-factory.sa', administrator: false, readonly: true, userLimit: 0, phone: '0505556666', disabled: false, attributes: {} });
@@ -236,7 +236,7 @@ B.apiMany = async function (path, ids, query = {}, size = 100) {
   B.demoApi = async function (method, path, query, body) {
     await new Promise(r => setTimeout(r, 120));
     const m = path.match(/^\/(\w+)(?:\/(\w+))?/), res = m[1], sub = m[2];
-    if (res === 'session') return method === 'DELETE' ? '' : { id: 1, name: 'مدير Track Station (تجريبي)', email: 'demo@example.com', administrator: true };
+    if (res === 'session') return method === 'DELETE' ? '' : { id: 1, name: 'مدير Trackstations (تجريبي)', email: 'demo@example.com', administrator: true };
     if (res === 'server') return { version: 'demo', registration: false };
     if (res === 'devices') {
       if (method === 'POST') { const d = { ...body, id: ++D.seq, status: 'unknown', lastUpdate: null, positionId: 0 }; D.devices.push(d); return d; }
@@ -358,7 +358,7 @@ B.devOptions = (sel, all) => (all ? `<option value="">كل المركبات</opt
 B.exportSheet = function (rows, name) {
   if (!rows.length) return B.toast('لا توجد بيانات للتصدير', 1);
   if (window.XLSX) { const ws = XLSX.utils.json_to_sheet(rows); ws['!views'] = [{ RTL: true }]; const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Track Station'); XLSX.writeFile(wb, name + '.xlsx'); return; }
+    XLSX.utils.book_append_sheet(wb, ws, 'Trackstations'); XLSX.writeFile(wb, name + '.xlsx'); return; }
   const keys = Object.keys(rows[0]); const csv = '\ufeff' + [keys.join(',')].concat(rows.map(r => keys.map(k => `"${String(r[k] ?? '').replace(/"/g, '""')}"`).join(','))).join('\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = name + '.csv'; a.click();
 };
