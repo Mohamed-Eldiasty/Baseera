@@ -39,7 +39,7 @@ export default async function handler(req, res) {
   if (b.maintenance?.name) what += ' — ' + b.maintenance.name;
   const time = new Date(ev.eventTime || Date.now()).toLocaleString('ar-SA-u-nu-latn', { timeZone: 'Asia/Riyadh' });
   const map = pos.latitude ? `\nhttps://maps.google.com/?q=${pos.latitude},${pos.longitude}` : '';
-  const text = `🔔 بصيرة | ${what}\nالمركبة: ${dev.name || dev.uniqueId || '-'}\nالوقت: ${time}${map}`;
+  const text = `🔔 Track Station | ${what}\nالمركبة: ${dev.name || dev.uniqueId || '-'}\nالوقت: ${time}${map}`;
 
   const targets = new Set((process.env.WA_TO || '').split(',').map(s => s.trim()).filter(Boolean));
   if (dev.attributes?.alertWhatsapp) String(dev.attributes.alertWhatsapp).split(',').forEach(n => targets.add(n.trim()));
