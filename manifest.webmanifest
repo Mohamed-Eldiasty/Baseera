@@ -1,6 +1,6 @@
 {
-  "name": "بصيرة — منصة تتبع الأساطيل",
-  "short_name": "بصيرة",
+  "name": "Track Station — منصة تتبع الأساطيل",
+  "short_name": "Track Station",
   "start_url": "/platform.html",
   "scope": "/",
   "display": "standalone",

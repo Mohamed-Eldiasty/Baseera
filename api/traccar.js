@@ -110,7 +110,7 @@ export default async function handler(req, res) {
       const link = p === '/permissions' || p.startsWith('/permissions/');
       const allowed = co?.status !== 'suspended' && canChangeTraccar(roleOf(me, co), p)
         && (!link || list.every(x => x && typeof x === 'object' && !('userId' in x) && !('managedUserId' in x)));
-      if (!allowed) return res.status(403).json({ error: 'غير مصرّح — تواصل مع إدارة بصيرة' });
+      if (!allowed) return res.status(403).json({ error: 'غير مصرّح — تواصل مع إدارة Track Station' });
     }
   }
   // Review finding 96: Traccar (6.13 on) takes a link's field names in any case, so "UserId" would pass the guards below.
