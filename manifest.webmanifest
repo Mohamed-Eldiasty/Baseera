@@ -1,6 +1,6 @@
 {
-  "name": "Track Station — منصة تتبع الأساطيل",
-  "short_name": "Track Station",
+  "name": "Trackstations — منصة تتبع الأساطيل",
+  "short_name": "Trackstations",
   "start_url": "/platform.html",
   "scope": "/",
   "display": "standalone",

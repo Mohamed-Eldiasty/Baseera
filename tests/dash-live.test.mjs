@@ -65,7 +65,7 @@ test('small fixes: the report note shows once, the doubled word is gone, and the
   assert.equal((app.match(/p\.textContent=r\.note/g) || []).length, 0, 'the note is written once, by the report itself');
   assert.match(app, /\(r\.note\?'<p class="small muted"/);
   assert.doesNotMatch(app, /[Tt]he the /);
-  assert.match(app, /<input type="search" id="gq" name="track-station-quick-search" autocomplete="off"[^>]* readonly /);
+  assert.match(app, /<input type="search" id="gq" name="trackstations-quick-search" autocomplete="off"[^>]* readonly /);
   assert.match(app, /\$\('#gq'\)\.addEventListener\('focus',function\(\)\{this\.removeAttribute\('readonly'\)\}\)/);
   assert.match(app, /if\(document\.activeElement!==this\)\{this\.value='';/);
 });
