@@ -174,7 +174,7 @@ V.alerts = async function (el) {
     ${B.isAdmin() ? `<hr><h3>حد السرعة</h3><form id="sp-f" class="toolbar"><label>كم/س <input name="v" type="number" min="20" max="200" value="120" required></label>
     <label>على <select name="d">${B.devOptions('', true)}</select></label><button class="btn" type="submit">تطبيق</button></form>
     <hr><h3>واتساب العميل</h3><form id="wa-f" class="toolbar"><label>المركبة <select name="d">${B.devOptions('', true)}</select></label>
-    <label>الأرقام <input name="n" placeholder="9665XXXXXXXX" required></label><button class="btn" type="submit">حفظ</button></form><p class="muted">بصيغة دولية بدون +، وافصل بين الأرقام بفاصلة.</p>` : '<p class="muted">لتغيير حد السرعة أو أرقام واتساب تواصل مع بصيرة.</p>'}</section>
+    <label>الأرقام <input name="n" placeholder="9665XXXXXXXX" required></label><button class="btn" type="submit">حفظ</button></form><p class="muted">بصيغة دولية بدون +، وافصل بين الأرقام بفاصلة.</p>` : '<p class="muted">لتغيير حد السرعة أو أرقام واتساب تواصل مع Track Station.</p>'}</section>
     <section class="card"><div class="toolbar"><h3 style="margin:0">سجل التنبيهات</h3><select id="ev-r"><option value="1">آخر 24 ساعة</option><option value="7" selected>آخر 7 أيام</option><option value="30">آخر 30 يوم</option></select>
     <button type="button" class="btn sm ghost" id="ev-x">تصدير Excel</button></div><div id="ev-l">جارِ التحميل…</div></section></div>`;
   $('#al-f').onsubmit = async e => { e.preventDefault(); let n = 0;
@@ -195,7 +195,7 @@ V.alerts = async function (el) {
     ev.sort((a, b) => b.eventTime.localeCompare(a.eventTime));
     rows = ev.map(e => ({ 'الوقت': B.fmtDate(e.eventTime), 'المركبة': B.dev(e.deviceId)?.name || '', 'التنبيه': V.evText(e) }));
     $('#ev-l').innerHTML = ev.length ? `<div class="scroll"><table><tr><th>الوقت</th><th>المركبة</th><th>التنبيه</th></tr>${rows.slice(0, 300).map(r => `<tr><td>${r['الوقت']}</td><td>${esc(r['المركبة'])}</td><td>${esc(r['التنبيه'])}</td></tr>`).join('')}</table></div>` : '<div class="empty">لا توجد تنبيهات</div>'; };
-  $('#ev-r').onchange = load; $('#ev-x').onclick = () => B.exportSheet(rows, 'baseera-alerts'); load();
+  $('#ev-r').onchange = load; $('#ev-x').onclick = () => B.exportSheet(rows, 'track-station-alerts'); load();
 };
 
 /* ---------- Devices ---------- */
@@ -226,7 +226,7 @@ V.devices = async function (el) {
     <div class="scroll"><table id="dv-t"><thead><tr><th>الوحدة</th><th>IMEI</th><th>الموديل</th><th>النوع</th><th>العميل</th><th>آخر اتصال</th><th>الصحة</th><th></th></tr></thead><tbody>${rows()}</tbody></table></div></div>`;
   $('#dv-q').oninput = e => $$('#dv-t tbody tr').forEach(tr => tr.hidden = !tr.textContent.includes(e.target.value.trim()));
   $('#dv-x').onclick = () => B.exportSheet(B.state.devices.map(d => ({ 'اللوحة': d.name, IMEI: d.uniqueId, 'الموديل': d.model, 'النوع': B.CATS[d.category] || '', 'العميل': d.attributes?.customer || '',
-    'السائق': d.contact || '', SIM: d.phone || '', 'المشغل': d.attributes?.simOperator || '', 'تجديد SIM': d.attributes?.simRenewal || '', 'آخر اتصال': B.fmtDate(d.lastUpdate), 'الحالة': B.status(d).t })), 'baseera-devices');
+    'السائق': d.contact || '', SIM: d.phone || '', 'المشغل': d.attributes?.simOperator || '', 'تجديد SIM': d.attributes?.simRenewal || '', 'آخر اتصال': B.fmtDate(d.lastUpdate), 'الحالة': B.status(d).t })), 'track-station-devices');
   $('#dv-t').addEventListener('click', async e => { const t = e.target.dataset;
     if (t.del) { const d = B.dev(t.del); if (!confirm(`حذف ${d.name}؟ سيتم حذف سجله من الخادم.`)) return; await B.api('/devices/' + d.id, { method: 'DELETE' }); await B.refresh(); V.devices(el); }
     if (t.edit) { const d = B.dev(t.edit); B.modal('تعديل ' + d.name, devForm(d), async f => { const n = await B.api('/devices/' + d.id, { method: 'PUT', body: devFromForm(f, d) }); await B.assign(n, d.attributes?.customer || ''); await B.refresh(); B.fillCustomers(); V.devices(el); B.toast('تم الحفظ ✅'); }); }
@@ -248,7 +248,7 @@ V.smsConfig = function (d) {
 const CHECK = ['تم تثبيت الجهاز في مكان مخفي وآمن', 'توصيل الكهرباء الدائمة والأرضي', 'توصيل سلك الإشعال (ACC) والتأكد من قراءته', 'وصول أول إشارة GPS للمنصة',
   'اختبار الحركة على الخريطة', 'قراءة CAN / ساعات المحرك (للمعدات الثقيلة)', 'تصوير مكان التركيب', 'تسليم العميل وتوقيعه'];
 V.onboard = async function (el) {
-  if (!B.isAdmin()) { el.innerHTML = '<div class="card empty">تركيب الأجهزة بواسطة فريق بصيرة</div>'; return; }
+  if (!B.isAdmin()) { el.innerHTML = '<div class="card empty">تركيب الأجهزة بواسطة فريق Track Station</div>'; return; }
   el.innerHTML = `<div class="grid2"><section class="card"><h3>تركيب جهاز جديد</h3><form id="ob-f">${devForm()}
     <h4>قائمة فحص الفني</h4>${CHECK.map((c, i) => `<label class="check"><input type="checkbox" name="c${i}"> ${c}</label>`).join('')}
     <label>صور التركيب<input type="file" name="photos" accept="image/*" multiple></label><label>ملاحظات<textarea name="notes" rows="2"></textarea></label>
@@ -272,7 +272,7 @@ V.onboard = async function (el) {
   $('#ob-test').onclick = async () => { await B.refresh(); const d = B.dev(lastId), p = B.pos(lastId);
     $('#ob-s').textContent = d?.status === 'online' && p ? `✅ وصلت إشارة: ${p.latitude.toFixed(5)}, ${p.longitude.toFixed(5)} — ${B.fmtDate(p.fixTime)}` :
       '⏳ لم تصل إشارة بعد. تأكد من: الشريحة فيها باقة بيانات، APN صحيح، اسم الخادم والمنفذ، IMEI مطابق. أعد المحاولة بعد دقيقة.'; };
-  $('#ob-tpl').onclick = () => B.exportSheet([{ name: 'أ ب ج 1234', imei: '350000000000001', model: 'FMB920', category: 'truck', customer: 'اسم العميل', driver: 'اسم السائق', sim: '0570000000', operator: 'STC', iccid: '', simRenewal: '2027-12-31', installer: '' }], 'baseera-devices-template');
+  $('#ob-tpl').onclick = () => B.exportSheet([{ name: 'أ ب ج 1234', imei: '350000000000001', model: 'FMB920', category: 'truck', customer: 'اسم العميل', driver: 'اسم السائق', sim: '0570000000', operator: 'STC', iccid: '', simRenewal: '2027-12-31', installer: '' }], 'track-station-devices-template');
   $('#ob-file').onchange = async e => { const file = e.target.files[0]; if (!file) return;
     let rows; try { rows = await B.readSheet(file); } catch { return B.toast('تعذّر قراءة الملف', 1); }
     const ok = [], bad = [], warn = []; const seen = new Set(B.state.all.map(d => d.uniqueId));
@@ -303,7 +303,7 @@ V.sims = async function (el) {
     <div class="card"><div class="toolbar"><button type="button" class="btn ghost" id="sim-x">تصدير Excel</button></div><div class="scroll"><table><tr><th>الوحدة</th><th>رقم الشريحة</th><th>المشغّل</th><th>ICCID</th><th>التجديد</th><th>المتبقي</th><th>آخر اتصال</th></tr>
     ${list.map(x => `<tr><td>${esc(x.d.name)}</td><td class="mono">${esc(x.d.phone || '—')}</td><td>${esc(x.a.simOperator || '—')}</td><td class="mono">${esc(x.a.simIccid || '—')}</td><td>${esc(x.a.simRenewal || '—')}</td>
     <td>${x.days === null ? '—' : `<span class="tag ${x.days < 0 ? 'bad' : x.days <= 30 ? 'warn' : 'ok'}">${x.days < 0 ? 'منتهية' : x.days + ' يوم'}</span>`}</td><td>${B.ago(x.d.lastUpdate)}</td></tr>`).join('')}</table></div></div>`;
-  $('#sim-x').onclick = () => B.exportSheet(list.map(x => ({ 'الوحدة': x.d.name, SIM: x.d.phone || '', 'المشغل': x.a.simOperator || '', ICCID: x.a.simIccid || '', 'التجديد': x.a.simRenewal || '', 'المتبقي (يوم)': x.days ?? '' })), 'baseera-sims');
+  $('#sim-x').onclick = () => B.exportSheet(list.map(x => ({ 'الوحدة': x.d.name, SIM: x.d.phone || '', 'المشغل': x.a.simOperator || '', ICCID: x.a.simIccid || '', 'التجديد': x.a.simRenewal || '', 'المتبقي (يوم)': x.days ?? '' })), 'track-station-sims');
 };
 
 /* ---------- Heavy equipment ---------- */
@@ -392,7 +392,7 @@ V.maintenance = async function (el) {
   $('#pm-t').addEventListener('click', e => { if (e.target.dataset.wo) V.woForm({ deviceId: +e.target.dataset.wo, type: 'PM', desc: e.target.dataset.pm }); });
   $('#wo-new').onclick = () => V.woForm();
   $('#wo-t').addEventListener('click', e => { const tr = e.target.closest('tr[data-id]'); if (tr) V.woForm(D.workOrders.find(w => w.id === tr.dataset.id)); });
-  $('#wo-x').onclick = () => B.exportSheet(B.scoped('workOrders').map(w => ({ 'الرقم': w.id, 'المركبة': B.dev(w.deviceId)?.name || '', 'النوع': WO[w.type], 'الحالة': ST[w.status], 'الفتح': B.fmtDate(w.opened), 'الإغلاق': B.fmtDate(w.closed), 'التوقف (س)': w.downtimeH, 'التكلفة': w.cost, 'المسؤول': w.assignee, 'الوصف': w.desc })), 'baseera-work-orders');
+  $('#wo-x').onclick = () => B.exportSheet(B.scoped('workOrders').map(w => ({ 'الرقم': w.id, 'المركبة': B.dev(w.deviceId)?.name || '', 'النوع': WO[w.type], 'الحالة': ST[w.status], 'الفتح': B.fmtDate(w.opened), 'الإغلاق': B.fmtDate(w.closed), 'التوقف (س)': w.downtimeH, 'التكلفة': w.cost, 'المسؤول': w.assignee, 'الوصف': w.desc })), 'track-station-work-orders');
   $('#pm-new').onclick = () => B.modal('خطة صيانة وقائية', `<label>الاسم<input name="name" required placeholder="مثال: تغيير زيت كل 250 ساعة"></label>
     <div class="fgrid"><label>حسب<select name="type"><option value="hours">ساعات المحرك</option><option value="totalDistance">المسافة (كم)</option></select></label>
     <label>كل (ساعة/كم)<input name="period" type="number" min="1" required></label><label>تبدأ من (ساعة/كم)<input name="start" type="number" min="0" value="0"></label></div>
@@ -439,14 +439,14 @@ V.reports = async function (el) {
       <p class="muted">نسبة الاستغلال = ساعات المحرك ÷ (${days} يوم × ${wh} ساعة عمل). تقييم السائق = 100 − 5 لكل تجاوز سرعة − 3 لكل قيادة عنيفة.</p>`;
     $('#r-x').disabled = $('#r-p').disabled = false;
   };
-  $('#r-x').onclick = () => B.exportSheet(rows, 'baseera-report-' + $('#r-f').value);
+  $('#r-x').onclick = () => B.exportSheet(rows, 'track-station-report-' + $('#r-f').value);
   $('#r-p').onclick = () => { const w = window.open('', '_blank'); if (!w) return B.toast('اسمح بالنوافذ المنبثقة', 1);
-    w.document.write(`<html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>تقرير بصيرة</title><style>body{font-family:Tahoma,Arial;padding:24px;color:#111}h1{color:#0B3D2E}table{border-collapse:collapse;width:100%;font-size:12px}td,th{border:1px solid #ccc;padding:6px;text-align:right}th{background:#0B3D2E;color:#fff}.kpis{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}.kpi{border:1px solid #C9A227;border-radius:8px;padding:8px 12px}.v{font-weight:bold;font-size:18px}.bar i{display:none}</style></head>
-      <body><h1>بصيرة — تقرير الأسطول</h1><p>الفترة: ${$('#r-f').value} إلى ${$('#r-t').value} ${$('#r-c').value ? '— ' + esc($('#r-c').value) : ''}</p><div class="kpis">${$('#r-k').innerHTML}</div>${$('#r-o').innerHTML}<script>print()<\/script></body></html>`); w.document.close(); };
+    w.document.write(`<html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>تقرير Track Station</title><style>body{font-family:Tahoma,Arial;padding:24px;color:#111}h1{color:#0B3D2E}table{border-collapse:collapse;width:100%;font-size:12px}td,th{border:1px solid #ccc;padding:6px;text-align:right}th{background:#0B3D2E;color:#fff}.kpis{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}.kpi{border:1px solid #C9A227;border-radius:8px;padding:8px 12px}.v{font-weight:bold;font-size:18px}.bar i{display:none}</style></head>
+      <body><h1>Track Station — تقرير الأسطول</h1><p>الفترة: ${$('#r-f').value} إلى ${$('#r-t').value} ${$('#r-c').value ? '— ' + esc($('#r-c').value) : ''}</p><div class="kpis">${$('#r-k').innerHTML}</div>${$('#r-o').innerHTML}<script>print()<\/script></body></html>`); w.document.close(); };
 };
 
 /* ---------- Customers (multi-tenant on Traccar users) ---------- */
-const LOCK = { deviceReadonly: true, deviceLimit: 0, userLimit: 0, limitCommands: true, administrator: false }; // vehicles and accounts are managed by Baseera only
+const LOCK = { deviceReadonly: true, deviceLimit: 0, userLimit: 0, limitCommands: true, administrator: false }; // vehicles and accounts are managed by Track Station only
 const locked = u => u.readonly || (u.deviceReadonly && !u.userLimit);
 V.customers = async function (el) {
   if (!B.isAdmin()) { el.innerHTML = '<div class="card empty">هذه الصفحة للمدير فقط</div>'; return; }
@@ -462,7 +462,7 @@ V.customers = async function (el) {
     ${locked(u) ? '' : `<button type="button" class="btn sm ghost" data-lock="${c.id}">قفل التعديل</button>`}<button type="button" class="btn sm ghost" data-dis="${c.id}">${u.disabled ? 'تفعيل' : 'إيقاف'}</button></td></tr>`; };
   el.innerHTML = `<div class="kpis small">${[['العملاء', B.state.customers.length], ['كل المركبات', B.state.all.length], ['مركبات غير موزعة', free.length]].map(([t, v]) => `<div class="kpi"><div class="v">${v}</div><div class="t">${t}</div></div>`).join('')}</div>
     <div class="card"><div class="toolbar"><button type="button" class="btn" id="cu-new">+ حساب عميل</button>${free.length ? '<button type="button" class="btn ghost" id="cu-free">عرض غير الموزعة</button>' : ''}</div>
-    <p class="muted">كل عميل له حساب مستقل ويرى مركباته فقط. إضافة المركبات وتعديلها وحذفها وإنشاء الحسابات من هنا بواسطة إدارة بصيرة.</p>
+    <p class="muted">كل عميل له حساب مستقل ويرى مركباته فقط. إضافة المركبات وتعديلها وحذفها وإنشاء الحسابات من هنا بواسطة إدارة Track Station.</p>
     <div class="scroll"><table id="cu-t"><tr><th>العميل</th><th>المركبات</th><th>متصلة</th><th>أوامر عمل</th><th>تذاكر</th><th>مستحق (ر.س)</th><th>الباقة</th><th>الحالة</th><th></th></tr>${B.state.customers.map(row).join('') || '<tr><td colspan="9" class="empty">لا يوجد عملاء</td></tr>'}</table></div></div>`;
   const form = (u = {}) => `<div class="fgrid"><label>اسم الشركة *<input name="name" required value="${esc(u.name || '')}"></label><label>البريد (اسم الدخول) *<input name="email" type="email" required value="${esc(u.email || '')}"></label>
     <label>${u.id ? 'كلمة مرور جديدة (اتركها فارغة لعدم التغيير)' : 'كلمة المرور *'}<input name="password" type="password" minlength="8" autocomplete="new-password" ${u.id ? '' : 'required'}></label><label>الجوال<input name="phone" value="${esc(u.phone || '')}"></label>
@@ -514,7 +514,7 @@ V.billing = async function (el) {
     <button class="btn" type="submit">حفظ الباقات</button></form><hr><h3>إصدار فاتورة</h3><form id="iv-f"><div class="fgrid"><label>العميل<select name="c" required>${custs.map(c => `<option value="${c.key}">${esc(c.name)}${c.id ? '' : ' (بدون حساب)'}</option>`).join('')}</select></label>
     <label>الباقة<select name="p">${D.plans.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label><label>عن شهر<input type="month" name="m" value="${new Date().toISOString().slice(0, 7)}" required></label>
     <label>الرقم الضريبي للعميل<input name="vat"></label></div><button class="btn" type="submit">إنشاء الفاتورة</button></form>
-    ${S.vatNo ? '' : '<p class="tag warn">أضف الرقم الضريبي لبصيرة من الإعدادات قبل إصدار فواتير حقيقية.</p>'}<p class="muted">الفاتورة تتضمن ضريبة القيمة المضافة 15% ورمز QR (المرحلة الأولى). المرحلة الثانية (الربط مع منصة فاتورة) تحتاج تسجيلًا مع هيئة الزكاة والضريبة والجمارك ونظام فوترة معتمد.</p></section>
+    ${S.vatNo ? '' : '<p class="tag warn">أضف الرقم الضريبي لـ Track Station من الإعدادات قبل إصدار فواتير حقيقية.</p>'}<p class="muted">الفاتورة تتضمن ضريبة القيمة المضافة 15% ورمز QR (المرحلة الأولى). المرحلة الثانية (الربط مع منصة فاتورة) تحتاج تسجيلًا مع هيئة الزكاة والضريبة والجمارك ونظام فوترة معتمد.</p></section>
     <section class="card"><h3>الفواتير</h3><div class="scroll"><table id="iv-t"><tr><th>الرقم</th><th>العميل</th><th>الشهر</th><th>الأجهزة</th><th>الإجمالي</th><th>الحالة</th><th></th></tr>${B.scoped('invoices').slice().reverse().map(v => `<tr><td class="mono">${v.no}</td><td>${esc(v.customer)}</td><td>${v.month}</td><td>${v.qty}</td><td>${B.n(v.total, 2)}</td>
     <td><span class="tag ${v.paid ? 'ok' : 'warn'}">${v.paid ? 'مدفوعة' : 'غير مدفوعة'}</span></td><td class="act"><button type="button" class="btn sm ghost" data-v="${v.no}">عرض</button><button type="button" class="btn sm ghost" data-pay="${v.no}">${v.paid ? 'إلغاء الدفع' : 'تم الدفع'}</button></td></tr>`).join('') || '<tr><td colspan="7" class="empty">لا توجد فواتير</td></tr>'}</table></div></section></div>`;
   $('#pl-f').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target); D.plans.forEach((p, i) => { p.name = f.get('n' + i); p.price = Math.max(0, +f.get('p' + i) || 0); }); if (await B.store.save()) B.toast('تم الحفظ ✅'); };

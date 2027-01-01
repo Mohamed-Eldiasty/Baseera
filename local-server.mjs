@@ -43,4 +43,4 @@ http.createServer(async (req, res) => {
     }
     res.statusCode = 404; res.end("Not found");
   } catch (e) { console.error(e); if (!res.headersSent) res.statusCode = 500; res.end("{}"); }
-}).listen(PORT, "127.0.0.1", () => console.log(`Baseera:  http://localhost:${PORT}/\nPlatform: http://localhost:${PORT}/platform.html`));
+}).listen(PORT, "127.0.0.1", () => console.log(`Track Station:  http://localhost:${PORT}/\nPlatform: http://localhost:${PORT}/platform.html`));

@@ -587,7 +587,7 @@ export default async function handler(req, res) {
 
   } catch (error) {
     console.error(
-      "Baseera Fleet API error:",
+      "Track Station Fleet API error:",
       error.message
     );
 
