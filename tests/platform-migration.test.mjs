@@ -673,7 +673,7 @@ test('SIM cards and the install template: Excel as in the old screens', () => {
   const r0 = app.indexOf('function rSims('), r = app.slice(r0, app.indexOf("xlsxOut('sims'", r0) + 40);
   assert.match(r, /id="simXl"/); assert.match(r, /csv\('sims',smH\(\),smR\(\)\)/); assert.match(r, /xlsxOut\('sims',smH\(\),smR\(\)\)/);
   const t0 = app.indexOf('function obTemplate('), t = app.slice(t0, app.indexOf('function rOnboard(', t0));
-  assert.match(t, /X\.writeFile\(wb,'track-station-devices-template\.xlsx'\)\},function\(\)\{obTemplateCsv\(row\)\}\)/, 'Excel, with the CSV template as fallback');
+  assert.match(t, /X\.writeFile\(wb,'trackstations-devices-template\.xlsx'\)\},function\(\)\{obTemplateCsv\(row\)\}\)/, 'Excel, with the CSV template as fallback');
   assert.match(t, /ws\[k\]\.t='s'/, 'example cells are text');
   assert.match(doc, /Export is CSV or Excel/); assert.match(doc, /The template is Excel/);
 });
