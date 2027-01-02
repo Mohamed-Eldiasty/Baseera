@@ -915,7 +915,7 @@ html[dir="rtl"] .it.sel{box-shadow:inset -3px 0 0 var(--acc)}
 /* Phone: the menu opens from a button as a sheet with the six sections, in place of the row of unnamed icons. */
 .mnb{display:none}.mback{display:none}
 @media(max-width:860px){
-  .mnb{display:inline-flex}
+  .mnb{display:inline-flex;align-items:center;justify-content:center}
   .side{position:fixed;top:0;bottom:0;inset-inline-start:0;width:min(86vw,320px);z-index:2001;flex-direction:column;overflow-x:hidden;overflow-y:auto;
     transform:translateX(-105%);visibility:hidden;transition:transform .2s,visibility 0s .2s;box-shadow:0 0 40px rgba(0,0,0,.35)}
   [dir=rtl] .side{transform:translateX(105%)}
@@ -929,8 +929,11 @@ html[dir="rtl"] .it.sel{box-shadow:inset -3px 0 0 var(--acc)}
   .nav .cnt{position:static;font-size:11px;padding:0 7px;min-width:20px}
   .top h1{display:block;flex:1;min-width:0;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
-@media(max-width:460px){.top h1{display:none}}
 @media(max-width:460px){.top{gap:6px;padding:8px}.ib{width:34px;height:34px}.top .srch input{width:96px}.src span.t{display:none}}
+/* Phone top bar: the screen's name stays, cut with an ellipsis when long; the search box shrinks to its icon until it is used,
+   and the full-screen button goes on the narrowest phones so nothing runs past the edge. */
+@media(max-width:460px){.top h1{display:block;font-size:15px}.top .sp{display:none}.top .srch input{width:34px;padding:8px 0;padding-inline-start:32px;cursor:pointer}.top .srch input:focus{width:150px;padding-inline-end:8px;cursor:text}}
+@media(max-width:400px){#fsBtn{display:none}}
 @media print{
   body{overflow:visible;background:#fff;color:#000}
   .side,.top,.no-print,.toasts{display:none!important}
@@ -5717,7 +5720,7 @@ REPG.forEach(function(g){if(g[3].indexOf('stops')>=0&&g[3].indexOf('idle')<0)g[3
 
 /* ---- Trips and tonnes for the fleet: each calibrated truck's loads from its weight sensor (api/payload), side by side.
    The same calculation as the analytics screen for one vehicle; a vehicle with no usable calibration gets no number. ---- */
-REPS.tonnes=['الرحلات والأطنان لكل مركبة (حساس الوزن)','Trips and tonnes per vehicle (weight sensor)'];
+REPS.tonnes=['الأطنان لكل مركبة (حساس الوزن)','Tonnes per vehicle (weight sensor)'];
 var TON_MAX=30,TON_WHY={cal:['تحتاج معايرة بتذكرتي ميزان','Needs calibration with two weighbridge tickets'],none:['لا قراءات وزن والمركبة واقفة','No weight readings while standing'],
  store:['قاعدة البيانات غير مُعدّة بعد','The database is not set up yet'],err:['تعذّر الحساب','Could not work it out']};
 function tonOne(u,R0){return fetch('api/payload?deviceId='+encodeURIComponent(u.devId)+'&from='+encodeURIComponent(new Date(R0.from).toISOString())+'&to='+encodeURIComponent(new Date(Math.min(R0.to,Date.now())).toISOString()),{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}})
@@ -5768,9 +5771,11 @@ function perRun(){var R0=repDaysOf(PER.f,PER.t),us=dxUnits(),k=GEN+'|'+PER.f+'|'
  PER.busy=true;PER.err=null;PER.key=k;dPerBox();var soft=function(p){return p.then(function(r){return r},function(e){return {err:e&&e.message||'Error'}})};
  Promise.all([perRep('driver',R0,us),soft(perRep('trips',R0,us)),soft(perRep('alerts',R0,us)),soft(woAll())]).then(function(x){if(PER.key!==k)return;PER.busy=false;PER.r={R0:R0,dr:x[0],trips:x[1],al:x[2],wo:x[3].err?x[3]:woIn(x[3],R0,us),n:us.length,at:Date.now()};dPerBox()},
   function(e){if(PER.key!==k)return;PER.busy=false;PER.err=e&&e.message||'Error';dPerBox()})}
+// Distance in whole km once it is over a thousand, so the figure fits its card
+function perKm(v){if(v==null||v==='')return '—';var n=parseFloat(String(v).replace(/[^\d.]/g,''));return isFinite(n)&&n>=1000?num(n):String(v)}
 function perBody(){var P=PER.r;if(!P)return '';var tot=P.dr.tot||[],tr=P.trips,al=P.al,wo=P.wo,wk=function(){if(wo.err)return {n:'—',c:'—',cl:'—'};var c=0,cn=0,cl=0;wo.forEach(function(w){if(w.cost!=null){c+=w.cost;cn++}if(w.closed!=null&&w.closed<P.R0.to)cl++});return {n:num(wo.length),c:cn?num(c):'—',cl:num(cl)}}(),
   cnt=function(r){return r.err?'—':num(r.rows.length)+(r.cap?'+':'')};
- var h='<div class="kpis" style="margin:10px 0">'+kpi('route',tot[1]||'—',T('المسافة (كم)','Distance (km)'))+kpi('clock',tot[2]||'—',T('ساعات المحرك','Engine hours'))+kpi('equip',tot[3]?tot[3]+'%':'—',T('متوسط الاستغلال','Average utilization'))+
+ var h='<div class="kpis" style="margin:10px 0">'+kpi('route',perKm(tot[1]),T('المسافة (كم)','Distance (km)'))+kpi('clock',tot[2]||'—',T('ساعات المحرك','Engine hours'))+kpi('equip',tot[3]?tot[3]+'%':'—',T('متوسط الاستغلال','Average utilization'))+
   kpi('trips',cnt(tr),T('الرحلات','Trips'))+kpi('alerts',cnt(al),T('التنبيهات','Alerts'),'#d97706')+kpi('speed',tot[7]==null?'—':tot[7],T('تجاوزات السرعة','Overspeed'),'#dc2626')+kpi('drivers',tot[8]==null?'—':tot[8],T('قيادة عنيفة','Harsh driving'))+kpi('check',tot[9]==null?'—':tot[9],T('متوسط درجة السائق','Average driver score'))+
   kpi('reports',wk.n,T('أوامر عمل فُتحت','Work orders opened'),'#2563eb')+kpi('maint',wk.c,T('تكلفة الصيانة (ر.س)','Maintenance cost (SAR)'))+'</div>';
  var d=P.dr;h+=d.rows.length?'<div class="tw"><table><thead><tr>'+d.H.map(function(x){return '<th>'+esc(x)+'</th>'}).join('')+'</tr></thead><tbody>'+d.rows.map(function(r){return '<tr>'+r.map(function(c){return '<td>'+esc(c)+'</td>'}).join('')+'</tr>'}).join('')+'</tbody>'+(d.tot?'<tfoot><tr>'+d.tot.map(function(c){return '<td>'+esc(c)+'</td>'}).join('')+'</tr></tfoot>':'')+'</table></div>':'<div class="empty">'+T('لا توجد بيانات للفترة المحددة','No data for the selected period')+'</div>';
@@ -5791,6 +5796,8 @@ function dPerBox(){var root=$('#v-dash');if(!root)return;perDef();var el=$('#dPe
  $('#perGo').onclick=perRun;$('#perPdf').onclick=function(){var d=el.querySelector('details');if(d)d.open=true;document.body.classList.add('per-print');var done=function(){document.body.classList.remove('per-print');window.removeEventListener('afterprint',done)};window.addEventListener('afterprint',done);window.print();setTimeout(done,1500)}}
 var _dxDash=rDash;rDash=function(full){var r=_dxDash.apply(this,arguments);dPerBox();dX();return r};
 (function(){var st=document.createElement('style');st.textContent='#dPer summary::-webkit-details-marker{display:none}#dPer .per-head{display:none;align-items:center;gap:10px;margin-top:8px}#dPer .per-head img{width:28px;height:28px}'+
+ '#dPer .kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}#dPer .kpi{flex-direction:column;align-items:flex-start;gap:8px}#dPer .kpi>div{min-width:0;max-width:100%}#dPer .kpi .v{font-size:clamp(17px,4.6vw,22px);overflow-wrap:anywhere}'+
+ '.kpi>div{min-width:0}.rpick .btn{white-space:normal;text-align:start;max-width:100%;line-height:1.35}'+
  '@media print{body.per-print #v-dash>*:not(#dPer){display:none!important}body.per-print #dPer summary{display:none}body.per-print #dPer .per-head{display:flex}body.per-print #dPer{border:0}}';document.head.appendChild(st)})();
 var baseRender=render;render=function(){var r=baseRender.apply(this,arguments);liveSampleNote();return r};liveSampleNote();
 setInterval(loop,2000);clock();
