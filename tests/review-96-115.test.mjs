@@ -169,7 +169,8 @@ test('111: geofence enter and exit and the rest of Traccar\'s alarms have names'
   assert.equal(alarmName('geofenceEnter'), 'دخول منطقة'); assert.equal(alarmName('geofenceExit', 'en'), 'Geofence exited');
   for (const c of ['lowspeed', 'fallDown', 'powerOn', 'lock', 'unlock', 'geofence', 'laneChange', 'parking', 'bonnet', 'footBrake', 'fuelLeak'])
     assert.ok(ALARMS[c], c);
-  assert.equal(Object.keys(ALARMS).length, 38);
+  // 38 position codes, plus the names the receiver raises itself (tests/receiver-alarms.json, tests/receiver-alarms.test.mjs)
+  assert.equal(Object.keys(ALARMS).length, 38 + JSON.parse(readFileSync(new URL('./receiver-alarms.json', import.meta.url), 'utf8')).names.length);
   assert.ok(ALARM_INFO.includes('powerRestored') && ALARM_INFO.includes('geofenceEnter') && !ALARM_INFO.includes('sos'));
   assert.deepEqual(JSON.parse(app.match(/var ALARM_INFO=(\[[^\]]*\])/)[1]), ALARM_INFO);
 });
