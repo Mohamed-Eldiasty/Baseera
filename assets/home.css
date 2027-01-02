@@ -8,7 +8,7 @@
 
 /* ---------- the story ---------- */
 .st{--hh:81px;--ink:#F3EEE3;--ink2:#C9C7BA;--gold:#E3BE7B;position:relative;margin-top:calc(-1*var(--hh));background:#010403;color:var(--ink);isolation:isolate}
-.st .wrap{max-width:1480px;width:100%}
+.st .wrap{max-width:1480px;width:100%;margin-block:0}
 .st-ch{position:relative;padding:0;min-height:100vh;min-height:100svh;display:flex}
 .st-box{position:relative;z-index:1;display:flex;align-items:center;width:100%;min-height:100vh;min-height:100svh;padding:calc(var(--hh) + 10px) 0 120px}
 .st-copy{width:min(47%,680px);text-shadow:0 1px 22px rgba(1,4,3,.7)}
