@@ -110,19 +110,42 @@ The install script makes the account, as root, with the receiver's administrator
 
 ## Install, trial, switch off, remove (each needs his yes)
 
-The script is in the project files, `tracking-platform/receiver/server/rules-service.sh` (not in the repository while it is
-public). Order:
+The service comes as a package built from one commit, like the receiver's update package: `trackstations-rules-<commit>.tar.gz`
+with its `.sha256`, holding `rules-service.sh`, the two files from that commit, `VERSION` and `SHA256SUMS`. Nothing is downloaded
+on the server, so install and updates keep working once the repository is closed. The package, the script and the builder
+(`build-rules-package.sh <repository> <commit>`) are in the project files under `tracking-platform/receiver/` (not in the
+repository while it is public). Order:
 
-1. This draft merged and live on the platform (the new `/api/alertrules` and the new `/api/events-hook`).
-2. `bash rules-service.sh install <live commit>`: installs Node.js from Ubuntu if missing, the two files at that commit,
-   the user, the read-only receiver account and the unit. Nothing starts.
-3. `bash rules-service.sh dry`: runs and writes alerts to its log only (`journalctl -u trackstations-rules -f`).
-   The platform is not told it runs, so the receiver's own alerts stay as they are.
-4. `bash rules-service.sh on`: alerts are posted.
-5. `bash rules-service.sh off`: stops it; the receiver is not touched and its own offline and overspeed alerts return within
-   30 minutes. `status` shows the mode and the last log lines.
-6. `bash rules-service.sh remove`: stops it and deletes the unit, the files, its state, its user and the read-only receiver
-   account. Node.js stays (remove it with apt if nothing else uses it). The platform then works exactly as before the service.
+1. This draft merged and live on the platform (the new `/api/alertrules` and the new `/api/events-hook`). The package is then
+   built from the live commit.
+2. Upload the package to `/root`, check it (`sha256sum -c trackstations-rules-<commit>.tar.gz.sha256`), unpack it, and run
+   `bash trackstations-rules-<commit>/rules-service.sh install`. It checks every file against `SHA256SUMS` first and refuses a
+   package with a changed file. It installs Node.js from Ubuntu if missing, the files, the user, the read-only receiver account
+   and the unit. Nothing starts. The platform's address is the one the receiver already forwards its events to; where that is not
+   set, `SITE_URL=https://... bash ... install`.
+3. `bash /opt/trackstations-rules/rules-service.sh dry`: runs and writes alerts to its log only
+   (`journalctl -u trackstations-rules -f`). The platform is not told it runs, so the receiver's own alerts stay as they are.
+4. `... on`: alerts are posted.
+5. `... off`: stops it; the receiver is not touched and its own offline and overspeed alerts return within 30 minutes.
+   `status` shows the version, the mode and the last log lines.
+6. `... remove`: stops it and deletes the unit, the files, its state, its user and the read-only receiver account. Node.js stays
+   (remove it with apt if nothing else uses it). The platform then works exactly as before the service.
+
+Installing again is safe: from a newer package it is an update (the files are swapped in whole and a running service restarts in
+the same mode); after an install that stopped half way, or with the env file gone, the read-only account is kept and given a new
+password.
+
+### Tried on a test machine (Jan 2, 2027)
+
+A clean Ubuntu 24.04 machine with systemd, the receiver 6.18.1-2 installed from its package with `install-receiver.sh`, and this
+draft's platform (`local-server.mjs`) on the same machine; made-up Teltonika records. Node.js 18.19 came from Ubuntu. What ran:
+a package with one changed file refused; install refused with no platform address; install, `dry` (an overspeed written to the
+log only), a vehicle added through the platform's own device and registry calls linked to the read-only account by the service
+by itself (with `RULES_REFRESH_MIN=1` for the trial, so within a minute), `on` (the alert posted and kept by the platform, which
+then showed the service as running), `off` (receiver still running), install again with the env file deleted and with its
+password line deleted (account kept, new password, the service signed in), `remove` (account, user, files gone, receiver
+running), install again after `remove`, and an install over a running service. Not tried: the real server, the real platform,
+WhatsApp, the cost on the receiver with many vehicles.
 
 On the platform side, a company's rules stay saved; with no service running they are used by the open screen only, as before.
 
