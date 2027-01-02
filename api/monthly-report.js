@@ -15,12 +15,20 @@ export default async function handler(req, res) {
     if (!devices.length) continue;
     const q = devices.map(d => 'deviceId=' + d.id).join('&');
     const sum = await adminGet(`/reports/summary?${q}&from=${from.toISOString()}&to=${to.toISOString()}`);
-    const rows = sum.map(s => ({
-      vehicle: s.deviceName, distanceKm: Math.round((s.distance || 0) / 1000),
-      engineHours: Math.round((s.engineHours || 0) / 3600000 * 10) / 10,
-      maxSpeedKmh: Math.round((s.maxSpeed || 0) * 1.852), fuelL: Math.round((s.spentFuel || 0) * 10) / 10
-    }));
-    if (await postWebhook(process.env.REPORT_WEBHOOK_URL, { month, customer: u.name, email: u.email, rows }).catch(() => false)) sent++;
+    // Over a month the receiver answers from the first and last records only: it sends no top speed (0), and 0 engine
+    // hours where the first record has no hours counter. Never 0 for a vehicle that moved: null, and the note says why.
+    const rows = sum.map(s => {
+      const moved = (s.distance || 0) > 0;
+      return {
+        vehicle: s.deviceName, distanceKm: Math.round((s.distance || 0) / 1000),
+        engineHours: (s.engineHours || 0) > 0 || !moved ? Math.round((s.engineHours || 0) / 3600000 * 10) / 10 : null,
+        maxSpeedKmh: (s.maxSpeed || 0) > 0 || !moved ? Math.round((s.maxSpeed || 0) * 1.852) : null,
+        fuelL: Math.round((s.spentFuel || 0) * 10) / 10
+      };
+    });
+    const note = rows.some(r => r.maxSpeedKmh === null || r.engineHours === null)
+      ? 'Empty top speed or engine hours: the tracking server did not send them for the month.' : undefined;
+    if (await postWebhook(process.env.REPORT_WEBHOOK_URL, { month, customer: u.name, email: u.email, rows, note }).catch(() => false)) sent++;
   }
   res.status(200).json({ ok: true, month, customers: sent });
 }

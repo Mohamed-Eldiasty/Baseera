@@ -81,7 +81,8 @@ export function utilization(summary, basisH) {
     fuelSource: fuel === null ? null : 'fuel level drop',
     fuelPer100Km: fuel !== null && km > 10 ? r1(fuel / km * 100) : null,
     fuelPerHour: fuel !== null && engineH > 0.5 ? r1(fuel / engineH) : null,
-    maxSpeedKmh: Number.isFinite(summary.maxSpeed) ? r1(summary.maxSpeed * 1.852) : null,
+    // 0 with distance: the receiver sent no top speed (periods over a day are worked out from the first and last records)
+    maxSpeedKmh: Number.isFinite(summary.maxSpeed) && (summary.maxSpeed > 0 || !(km > 0)) ? r1(summary.maxSpeed * 1.852) : null,
     reason,
   };
 }
