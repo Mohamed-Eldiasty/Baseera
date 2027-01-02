@@ -466,7 +466,7 @@ test('dashboard: the old dashboard\'s live cards, from Traccar and the server, n
   assert.match(app, /dTop\(\);dWeek\(\);dMid\(\);if\(S\.source==='live'\)dLive\(\);else dRest\(\);updMini\(\);/, 'live mode no longer shows the local alerts, plans and driver scores');
   assert.match(d, /repGet\('events',\{deviceId:k,from:from\.toISOString\(\),to:to\.toISOString\(\)\}\)/, 'alerts from Traccar, 24 hours');
   assert.match(d, /new Date\(to-864e5\)/);
-  assert.match(d, /filter\(function\(e\)\{return cuvHas\(e\.deviceId\)\}\)/, 'follows the customer picker');
+  assert.match(d, /filter\(function\(e\)\{return cuvHas\(e\.deviceId\)&&alShown\(e,byId\['L'\+e\.deviceId\]\)\}\)/, 'follows the customer picker, and the one alert filter (finding 144)');
   assert.match(d, /devHealth\(u\)/, 'the same checks as the device health screen');
   assert.match(d, /r\.days!=null&&r\.days<=30/);
   assert.match(d, /cuvRecs\(MTL\.wo,'device'\)\.filter\(function\(w\)\{return w\.status!=='closed'\}\)/);
