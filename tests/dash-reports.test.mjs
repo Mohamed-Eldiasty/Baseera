@@ -100,3 +100,23 @@ test('the new reports are in their groups, and the dashboard has the period view
   assert.match(app, /function repDays\(\)\{return repDaysOf\(\$\('#rF'\)\.value,\$\('#rTo'\)\.value\)\}/);
   assert.match(app, /<img src="icons\/favicon\.svg"[^>]*><b>Trackstations<\/b>/, 'the printed period view carries the logo and the name');
 });
+
+test('trips and tonnes per vehicle come from each truck\'s weight sensor and calibration, and a truck with no calibration gets no number', async () => {
+  const asked = [];
+  const answers = {
+    1: { ok: true, j: { status: 'ok', totals: { trips: 4, tonnes: 88, tonKm: 1760 }, cost: { perTonne: 3.4 }, calibration: { date: '2026-12-20' } } },
+    2: { ok: true, j: { status: 'calibration_required' } },
+    3: { ok: true, j: { status: 'no_readings' } },
+    4: { ok: false, j: { error: 'store-not-configured' } } };
+  const ctx = ctxOf({ fetch: u => { const id = +/deviceId=(\d+)/.exec(u)[1]; asked.push(id); const a = answers[id]; return Promise.resolve({ ok: a.ok, json: () => Promise.resolve(a.j) }); } });
+  vm.runInContext(between('/* ---- Trips and tonnes for the fleet', 'var _tnLive='), ctx);
+  const R0 = { days: ['2027-01-01', '2027-01-02'], from: T0 - 2 * 86400000, to: T0 };
+  const r = await ctx.tonLive(R0, [1, 2, 3, 4].map(i => ({ name: 'T' + i, devId: i })));
+  assert.deepEqual(J(asked.sort()), [1, 2, 3, 4]);
+  assert.deepEqual(J(r.rows[0]), ['T1', 4, '88.0', '22.0', '44.0', '1760', '3.40', 'D' + Date.parse('2026-12-20')]);
+  assert.deepEqual(J(r.rows.slice(1).map(x => [x[0], x[2], x[7]])), [['T2', '—', 'Needs calibration with two weighbridge tickets'], ['T3', '—', 'No weight readings while standing'], ['T4', '—', 'The database is not set up yet']]);
+  assert.deepEqual(J(r.tot), ['Total', 4, '88.0', '22.0', '44.0', '1760', '', 'Calibrated vehicles: 1']);
+  await assert.rejects(ctx.tonLive(R0, Array.from({ length: 31 }, (_, i) => ({ devId: i + 1 }))), /30 vehicles or fewer/);
+  assert.match(app, /REPS\.tonnes=\[/);
+  assert.match(app, /demoRep=function\(type,R0,us\)\{if\(type==='tonnes'\)return \{H:\[T\('المركبة','Unit'\)\],rows:\[\]/, 'the simulation shows no made-up tonnes');
+});

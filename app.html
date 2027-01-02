@@ -5715,6 +5715,29 @@ var _jbGen=genReport;genReport=function(){var sel=$('#rT');if(!sel||(sel.value!=
  jobRep(type,R0,us).then(function(r){lastRep=r;r.title=T(REPS[type][0],REPS[type][1]);r.period=fD(R0.from)+' – '+fD(R0.to-1);msg.textContent=num(r.rows.length)+T(' صف',' rows');showRep(r)},function(e){msg.textContent=e.message})};
 REPG.forEach(function(g){if(g[3].indexOf('stops')>=0&&g[3].indexOf('idle')<0)g[3].push('idle');if(g[3].indexOf('maint')>=0)['jobs','parts'].forEach(function(k){if(g[3].indexOf(k)<0)g[3].push(k)})});
 
+/* ---- Trips and tonnes for the fleet: each calibrated truck's loads from its weight sensor (api/payload), side by side.
+   The same calculation as the analytics screen for one vehicle; a vehicle with no usable calibration gets no number. ---- */
+REPS.tonnes=['الرحلات والأطنان لكل مركبة (حساس الوزن)','Trips and tonnes per vehicle (weight sensor)'];
+var TON_MAX=30,TON_WHY={cal:['تحتاج معايرة بتذكرتي ميزان','Needs calibration with two weighbridge tickets'],none:['لا قراءات وزن والمركبة واقفة','No weight readings while standing'],
+ store:['قاعدة البيانات غير مُعدّة بعد','The database is not set up yet'],err:['تعذّر الحساب','Could not work it out']};
+function tonOne(u,R0){return fetch('api/payload?deviceId='+encodeURIComponent(u.devId)+'&from='+encodeURIComponent(new Date(R0.from).toISOString())+'&to='+encodeURIComponent(new Date(Math.min(R0.to,Date.now())).toISOString()),{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}})
+ .then(function(r){return r.json().catch(function(){return {}}).then(function(j){if(!r.ok)return {name:u.name,why:j.error==='store-not-configured'?'store':'err'};
+  if(j.status==='calibration_required')return {name:u.name,why:'cal'};if(j.status==='no_readings')return {name:u.name,why:'none'};return {name:u.name,r:j}})},function(){return {name:u.name,why:'err'}})}
+function tonRows(list,days){var H=[T('المركبة','Unit'),T('رحلات مكتملة','Complete trips'),T('أطنان مفرغة','Tonnes delivered'),T('طن للرحلة','Tonnes per trip'),T('طن في اليوم','Tonnes per day'),T('طن·كم','Tonne-km'),T('تكلفة الصيانة للطن (ر.س)','Maintenance cost per tonne (SAR)'),T('المعايرة','Calibration')],rows=[],t={n:0,w:0,k:0,cal:0},d=Math.max(1,days);
+ list.slice().sort(function(a,b){return (a.why?1:0)-(b.why?1:0)||((b.r&&b.r.totals||{}).tonnes||0)-((a.r&&a.r.totals||{}).tonnes||0)}).forEach(function(x){
+  if(x.why){rows.push([x.name,'—','—','—','—','—','—',T(TON_WHY[x.why][0],TON_WHY[x.why][1])]);return}
+  var tt=x.r.totals||{},n=tt.trips||0,w=tt.tonnes||0,c=x.r.cost,cal=x.r.calibration||{};t.n+=n;t.w+=w;t.k+=tt.tonKm||0;t.cal++;
+  rows.push([x.name,n,num(w,1),n?num(w/n,1):'—',num(w/d,1),num(tt.tonKm||0),c&&c.perTonne!=null?num(c.perTonne,2):'—',(cal.date?fD(Date.parse(cal.date)):'')+(x.r.partial?' · '+T('جزئي','partial'):'')])});
+ return {H:H,rows:rows,tot:[T('الإجمالي','Total'),t.n,num(t.w,1),t.n?num(t.w/t.n,1):'—',num(t.w/d,1),num(t.k),'',T('مركبات معايرة: ','Calibrated vehicles: ')+t.cal],
+  none:T('لا توجد مركبات','No vehicles'),note:T('الرحلة = ارتفاع ثابت في الوزن والمركبة واقفة ثم انخفاض ثابت، من قراءات حساس الوزن والمعايرة المحفوظة فقط. الرحلات التي تحتاج مراجعة لا تدخل في المجموع. تكلفة الطن من أوامر العمل التي لها تكلفة في الفترة. حتى '+TON_MAX+' مركبة و7 أيام في المرة.',
+   'A trip is a steady rise in weight while the vehicle stands, then a steady drop, from the weight sensor\'s readings and the saved calibration only. Trips that need a review are left out of the totals. The cost per tonne comes from the period\'s work orders that have a cost. Up to '+TON_MAX+' vehicles and 7 days at a time.')}}
+function tonLive(R0,us){var L=us.filter(function(u){return u.devId!=null});if(R0.days.length>7)return Promise.reject(new Error(T('هذا التقرير حتى 7 أيام في المرة','This report covers up to 7 days at a time')));
+ if(!L.length)return Promise.reject(new Error(T('لا توجد أجهزة','No devices')));if(L.length>TON_MAX)return Promise.reject(new Error(T('اختر '+TON_MAX+' مركبة أو أقل (مجموعة أو مركبة واحدة)','Pick '+TON_MAX+' vehicles or fewer (a group or one vehicle)')));
+ return poolMap(L,2,function(u){return tonOne(u,R0)}).then(function(list){return tonRows(list,R0.days.length)})}
+var _tnLive=liveRep;liveRep=function(type,R0,us){if(type==='tonnes')return tonLive(R0,us);return _tnLive(type,R0,us)};
+var _tnDemo=demoRep;demoRep=function(type,R0,us){if(type==='tonnes')return {H:[T('المركبة','Unit')],rows:[],none:T('هذا التقرير من حساس الوزن الحقيقي والمعايرة بتذكرتي ميزان، فلا يُعرض في المحاكاة.','This report comes from a real weight sensor and a calibration with two weighbridge tickets, so it is not shown in the simulation.')};return _tnDemo(type,R0,us)};
+REPG.forEach(function(g){if(g[3].indexOf('trips')>=0&&g[3].indexOf('tonnes')<0)g[3].push('tonnes')});
+
 /* ---- Dashboard: licence and insurance reminders, low-use vehicles, and a period view with a PDF ---- */
 function dxUnits(){return units.filter(function(u){return S.source==='demo'||u.devId!=null&&cuvHas(u.devId)})}
 function dDocs(){var demo=S.source==='demo',L=[],none=0;dxUnits().forEach(function(u){DOCS.forEach(function(d){var t=docDate(u,d[0]),s=docState(t);if(s==='none'){none++;return}if(s==='exp'||s==='soon')L.push({u:u,d:d,t:t})})});
