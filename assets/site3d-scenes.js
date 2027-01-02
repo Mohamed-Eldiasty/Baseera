@@ -169,6 +169,9 @@ export function stationScene({ env, tier, makeCanvas }) {
   const cardAt = CX.map(x => V3(x, .98, .25)), hereAt = V3(0, 0, 0), out3 = {}; let T = 0, clock = 0, stage = 0;
   return {
     scene, cam, look, glow: 1.1,
+    /* on a phone the last words stand taller, so the mark goes up with them, and on a short one it is a little smaller */
+    zoom: (t, h) => 1 - (1 - clamp((h - 468) / (.28 * h), .7, 1)) * span(t, 5.2, 5.7),
+    lift(t, h) { return .13 + (Math.max(.13, 392 / h - .5 + .12 * this.zoom(6, h)) - .13) * span(t, 5.2, 5.7); },
     update(t, time) {
       T = t; fly(t, cam, look); const day = t >= 4 && t < 5.01, end = t >= 5.01, A = t < 4 ? 1 : 0; FU.uT.value = time; ringMat.envMapIntensity = day ? .16 : 1; slabMat.envMapIntensity = day ? .22 : .8;
       const fall = ease(span(t, .0, .34)), land = sspan(t, .3, .42), leave = sspan(t, .86, 1.12), y = lerp(9, 0, fall); pin.visible = A && t < 1.14; pin.position.y = y + leave * 2.2; pin.scale.setScalar(.03 * (1 - leave) * lerp(.35, 1, span(t, .18, .34))); pin.rotation.y = time * .5 * 0 + (1 - fall) * 7 + leave * 3 + Math.sin(time * .7) * .12 * land; pinMat.emissiveIntensity = lerp(1.6, .05, land);
@@ -221,8 +224,6 @@ export function quarryScene({ env, tier }) {
   const pose = [[.9, .34, -1.05, -.5], [.9, -.1, -1.0, -.75], [.9, .1, -1.55, -1.7], [.55, .62, -1.55, -1.75], [-1.571, .62, -1.25, -1.6], [-1.571, .6, -1.12, -.25], [-1.0, .56, -1.1, -.45]], at = [0, .18, .36, .48, .68, .82, .9];
   return {
     scene, cam, look, glow: .95, shift: (t, rtl) => rtl ? 1.34 : 1,
-    /* on a phone the last words stand taller, so the mark goes up with them */
-    lift: t => .13 + .09 * Math.min(1, Math.max(0, (t - 5.2) / .5)),
     update(t, time) {
       T = t; fly(t, cam, look); UT.uTime.value = time; if (since === null || t <= 0) since = time; cyc = t * 3.2 + (time - since) * .17; const n = Math.floor(cyc / 4), c = cyc - n * 4, work = clamp(c - .5, 0, 3), k = work >= 3 ? 1 : fract(work), load = work >= 3 ? 1 : (Math.floor(work) + sspan(k, .7, .84)) / 3;
       const going = D[n & 1], next = D[(n + 1) & 1], out = ease(span(c, 3.55, 4)), inn = ease(span(c, 0, .48)), X = 1.9; going.position.set(X + out * 34, 0, Z); going.roll(out * 34 + (1 - inn) * 0); going.fill(load); next.position.set(X - 46 + ease(span(c, 3.5, 4)) * 46 - 0, 0, Z); next.roll(ease(span(c, 3.5, 4)) * 46); next.fill(0);
