@@ -46,6 +46,10 @@
       "destination": "/api/views?view=payload"
     },
     {
+      "source": "/api/alertrules",
+      "destination": "/api/views?view=alertrules"
+    },
+    {
       "source": "/api/drivers",
       "destination": "/api/views?view=drivers"
     },

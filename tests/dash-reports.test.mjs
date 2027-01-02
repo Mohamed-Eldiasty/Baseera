@@ -31,7 +31,7 @@ test('the alert hook sends to the general numbers, the vehicle\'s numbers and th
 
 test('the alerts screen keeps a number list per alert type on the device, and an empty list only removes a type\'s list', () => {
   assert.match(app, /function atWaKey\(ty\)\{[^}]*'alertWhatsapp_'\+ty/);
-  assert.match(app, /var AT_WA_TYPES=\['deviceOverspeed','geofenceEnter','geofenceExit','deviceOffline','alarm','maintenance','deviceFuelDrop','ignitionOn','ignitionOff'\]/);
+  assert.match(app, /var AT_WA_TYPES=\['deviceOverspeed','geofenceEnter','geofenceExit','deviceOffline','alarm','maintenance','deviceFuelDrop','ignitionOn','ignitionOff',\s*'ruleIdle','ruleLowVoltage','ruleLowFuel','ruleTemp'\]/);
   assert.match(app, /id="atWaT"/);
 });
 

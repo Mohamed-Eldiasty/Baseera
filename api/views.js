@@ -11,6 +11,7 @@
 //   /api/fuel       -> _view-fuel.js        (refuels and suspected drains per day, item 11)
 //   /api/keys       -> _view-apikeys.js     keys of the customer API (item 9)
 //   /api/v1/<what>  -> _view-apikeys.js     the read-only customer API itself, ?view=v1&r=<what>
+//   /api/alertrules -> _view-alertrules.js  the company's alert rules, judged round the clock (api/_rules.js)
 import analytics from './_view-analytics.js';
 import accounts from './_view-accounts.js';
 import readiness from './_view-readiness.js';
@@ -21,8 +22,9 @@ import equipment from './_view-equipment.js';
 import trips from './_view-trips.js';
 import fuel from './_view-fuel.js';
 import { keys, v1 } from './_view-apikeys.js';
+import alertrules from './_view-alertrules.js';
 
-const VIEWS = { analytics, accounts, readiness, payload, drivers, share, equipment, trips, fuel, keys, v1 };
+const VIEWS = { analytics, accounts, readiness, payload, drivers, share, equipment, trips, fuel, keys, v1, alertrules };
 
 export default async function handler(req, res) {
   const path = (req.url || '').split('?')[0], v1Path = path.match(/^\/api\/v1\/([a-z]+)$/);
