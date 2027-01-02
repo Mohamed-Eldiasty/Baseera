@@ -85,7 +85,8 @@ function start() {
   function pace(now, cost) {
     const gap = now - prev; prev = now; if (gap > 250 || gap < 2 || (touch && !auto && now - moved > 5000)) return; slow.push(Math.max(gap, cost)); if (slow.length < 45) return;
     const mid = slow.sort((a, b) => a - b)[22]; slow = [];
-    if (mid > 24 && ratio > .62) { ratio = limit(ratio * (mid > 40 ? .7 : .85)); eng.size(W, H, ratio); }
+    if (mid > 24 && touch && eng.soft) eng.plain();
+    else if (mid > 24 && ratio > .62) { ratio = limit(ratio * (mid > 40 ? .7 : .85)); eng.size(W, H, ratio); }
     else if (mid > 75 && !ask && kept() !== '3d') use('light');
     else if (mid < 13 && ratio < most() - .05) { ratio = limit(ratio * 1.08); eng.size(W, H, ratio); }
   }

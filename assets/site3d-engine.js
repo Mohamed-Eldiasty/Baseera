@@ -10,7 +10,7 @@ export function createEngine({ renderer, tier = 2, makeCanvas }) {
   renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.localClippingEnabled = true; renderer.autoClear = true; renderer.info.autoReset = false;
   const env = studio(renderer), places = {}, flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), qs = new THREE.Scene(); quad.frustumCulled = false; qs.add(quad);
   const rt = (w, h, s = 0, d = false) => new THREE.WebGLRenderTarget(Math.max(2, w | 0), Math.max(2, h | 0), { type: THREE.HalfFloatType, samples: s, depthBuffer: d, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
-  const A = rt(4, 4, tier > 1 ? 4 : 0, true), B = rt(4, 4, tier > 1 ? 4 : 0, true), LV = tier > 1 ? 6 : tier ? 5 : 0, chain = Array.from({ length: LV }, () => rt(4, 4));
+  const A = rt(4, 4, tier ? 4 : 0, true), B = rt(4, 4, tier ? 4 : 0, true), LV = tier > 1 ? 6 : tier ? 5 : 0, chain = Array.from({ length: LV }, () => rt(4, 4));
   const U = { a: { value: null }, b: { value: null }, m: { value: null }, px: { value: new THREE.Vector2() }, k: { value: 0 }, asp: { value: 1 }, bloom: { value: 1 }, time: { value: 0 }, c: { value: new THREE.Vector2(.5, .5) }, dark: { value: 0 }, grain: { value: .022 }, side: { value: new THREE.Vector4() } };
   const MIXF = `uniform sampler2D a,b; uniform float k,asp; uniform vec2 c;
     vec3 both(vec2 v, out float ringv){ ringv=0.; if(k<=0.) return texture2D(a,v).rgb; if(k>=1.) return texture2D(b,v).rgb; vec2 q=(v-c)*vec2(asp,1.); float r=length(q), R=k*k*(.62+length(vec2(asp,1.))*.62); float th=.003+.008*sin(k*3.14159);
@@ -35,6 +35,9 @@ export function createEngine({ renderer, tier = 2, makeCanvas }) {
   const api = {
     place, places, tier,
     ready: p => CUTS.filter(c => p > c[0] - W * 1.5 && p < c[1] + W * 1.5).every(c => places[c[2]]),
+    /* soft edges cost a phone the most: the page turns them off first when frames come late */
+    get soft() { return A.samples > 0; },
+    plain() { A.samples = B.samples = 0; A.dispose(); B.dispose(); },
     size(cw, ch, ratio) { w = cw; h = ch; dpr = ratio; renderer.setPixelRatio(1); const a = Math.round(cw * ratio), b = Math.round(ch * ratio); renderer.setSize(a, b, false); A.setSize(a, b); B.setSize(a, b); chain.forEach((r, i) => r.setSize(a >> (i + 1), b >> (i + 1))); setLineRes(cw, ch); U.asp.value = cw / ch; },
     dir(r) { rtl = r; },
     still(centre) { mid = centre; U.grain.value = centre ? 0 : .022; },
