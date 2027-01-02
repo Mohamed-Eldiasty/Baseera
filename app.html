@@ -1214,11 +1214,13 @@ var units=[],byId={},events=[],evSeq=0,maps={},mk={},trailL={};
 var R={
  overLight:{on:true,v:120},overTruck:{on:true,v:90},overHeavy:{on:true,v:30},
  idle:{on:true,v:10},harsh:{on:true},drain:{on:true,v:20},lowfuel:{on:true,v:15},
- power:{on:true},geo:{on:true},sos:{on:true},offline:{on:true,v:30},maint:{on:true}
+ power:{on:true},geo:{on:true},sos:{on:true},offline:{on:true,v:30},maint:{on:true},
+ lowVolt:{on:false,v12:null,v24:null},temp:{on:false,v:null}
 };
 // A saved rule is used only where it has the shape of the default it replaces, so a broken backup file can't stop the page (review finding 61).
 (function(){var x=ls('dtp-rules');if(!x||typeof x!=='object'||Array.isArray(x))return;Object.keys(R).forEach(function(k){var v=x[k],d=R[k];
- if(v&&typeof v==='object'&&!Array.isArray(v)){R[k]={on:v.on!==false};if('v' in d)R[k].v=typeof v.v==='number'&&isFinite(v.v)?v.v:d.v}})})();
+ if(v&&typeof v==='object'&&!Array.isArray(v)){R[k]={on:v.on!==false};if('v' in d)R[k].v=typeof v.v==='number'&&isFinite(v.v)?v.v:d.v;
+  ['v12','v24'].forEach(function(y){if(y in d)R[k][y]=typeof v[y]==='number'&&isFinite(v[y])?v[y]:d[y]})}})})();
 function saveRules(){ls('dtp-rules',R)}
 var DEF_GEO=[
  {id:'g1',name:'مستودع الدمام',kind:'c',lat:26.392,lon:50.08,r:1500,ain:true,aout:true},
@@ -2017,7 +2019,9 @@ var ATRULES=[['deviceOverspeed','تجاوز السرعة','Overspeed'],['geofenc
  ['alarm','الإنذارات (فصل كهرباء، عبث، SOS، فرملة قوية)','Alarms (power cut, tampering, SOS, hard braking)'],['ignitionOn','تشغيل المحرك','Ignition on'],['ignitionOff','إيقاف المحرك','Ignition off'],['maintenance','استحقاق الصيانة','Maintenance due'],['deviceFuelDrop','انخفاض مفاجئ للوقود','Sudden fuel drop']];
 var ATEV={deviceOverspeed:['تجاوز السرعة','Overspeed'],geofenceEnter:['دخول منطقة','Geofence enter'],geofenceExit:['خروج من منطقة','Geofence exit'],ignitionOn:['تشغيل المحرك','Ignition on'],ignitionOff:['إيقاف المحرك','Ignition off'],
  deviceOffline:['انقطاع الاتصال','Offline'],deviceOnline:['عودة الاتصال','Online'],alarm:['إنذار','Alarm'],maintenance:['موعد صيانة','Maintenance due'],deviceFuelDrop:['انخفاض الوقود','Fuel drop'],deviceStopped:['توقف','Stopped'],
- deviceMoving:['حركة','Moving'],driverChanged:['تغيير السائق','Driver changed'],deviceUnknown:['حالة غير معروفة','Unknown state'],commandResult:['نتيجة أمر','Command result']},
+ deviceMoving:['حركة','Moving'],driverChanged:['تغيير السائق','Driver changed'],deviceUnknown:['حالة غير معروفة','Unknown state'],commandResult:['نتيجة أمر','Command result'],
+ ruleOverspeed:['تجاوز حد السرعة','Over the speed limit'],ruleIdle:['تشغيل المحرك والمركبة واقفة','Engine running while standing'],ruleSilent:['الجهاز لم يرسل بيانات','Device sent no data'],
+ ruleLowVoltage:['انخفاض جهد بطارية المركبة','Low vehicle battery voltage'],ruleLowFuel:['انخفاض مستوى الوقود','Low fuel level'],ruleTemp:['ارتفاع الحرارة','High temperature']},
  ALARMS={general:['إنذار عام','General alarm'],sos:['استغاثة','SOS'],accident:['حادث','Accident'],tow:['سحب المركبة','Towing'],movement:['حركة المركبة','Movement'],vibration:['اهتزاز','Vibration'],overspeed:['سرعة زائدة','Overspeed'],idle:['تشغيل المحرك دون حركة','Idling'],highRpm:['دوران محرك مرتفع','High RPM'],hardBraking:['فرملة قوية','Hard braking'],hardAcceleration:['تسارع قوي','Hard acceleration'],hardCornering:['انعطاف حاد','Hard cornering'],fatigueDriving:['إرهاق السائق','Driver fatigue'],temperature:['درجة حرارة خارج الحد','Temperature out of range'],door:['فتح الباب','Door opened'],fault:['عطل','Fault'],powerCut:['فصل الكهرباء','Power cut'],powerRestored:['عودة الكهرباء','Power restored'],lowPower:['جهد كهرباء المركبة منخفض','Low vehicle power'],lowBattery:['بطارية الجهاز ضعيفة','Low device battery'],powerOff:['إطفاء الجهاز','Device off'],tampering:['عبث بالجهاز','Tampering'],removing:['نزع الجهاز','Device removed'],gpsAntennaCut:['فصل هوائي GPS','GPS antenna cut'],jamming:['تشويش','Jamming'],lowspeed:['سرعة منخفضة','Low speed'],fallDown:['سقوط','Fall'],powerOn:['تشغيل الجهاز','Device on'],lock:['قفل','Locked'],unlock:['فتح القفل','Unlocked'],geofence:['منطقة','Geofence'],geofenceEnter:['دخول منطقة','Geofence entered'],geofenceExit:['خروج من منطقة','Geofence exited'],laneChange:['تغيير المسار','Lane change'],parking:['ركن','Parking'],bonnet:['فتح غطاء المحرك','Bonnet opened'],footBrake:['فرامل القدم','Foot brake'],fuelLeak:['تسرب الوقود','Fuel leak']};
 var ALARM_INFO=["powerRestored", "powerOn", "geofenceEnter", "geofenceExit", "lock", "unlock", "parking", "geofence"]; // normal events, not problems: no red (the same list as api/_alarms.js)
 // Traccar alarm codes; the same table as api/_alarms.js (tests/alarms.test.mjs). "sos,powerCut" names both; an unknown code shows as it came.
@@ -2067,7 +2071,8 @@ function atRender(){var el=$('#alTr');if(!el)return;if(!atOn()){el.innerHTML='';
    var what=(ty?atText({type:ty})+': ':'')+(ns.length?T('أرقام واتساب: ','WhatsApp numbers: ')+ns.join(', '):T('إلغاء أرقام واتساب لهذا النوع','Remove the WhatsApp numbers for this type'));
    atDev(atIds($('#atWaD').value),what,function(a){if(ns.length)a[key]=ns.join(',');else delete a[key]},this)}}}
 // A recipient per alert type (Jan 2027): a device attribute alertWhatsapp_<type> beside alertWhatsapp, read by api/events-hook.js
-var AT_WA_TYPES=['deviceOverspeed','geofenceEnter','geofenceExit','deviceOffline','alarm','maintenance','deviceFuelDrop','ignitionOn','ignitionOff'];
+var AT_WA_TYPES=['deviceOverspeed','geofenceEnter','geofenceExit','deviceOffline','alarm','maintenance','deviceFuelDrop','ignitionOn','ignitionOff',
+ 'ruleIdle','ruleLowVoltage','ruleLowFuel','ruleTemp']; // the company rules judged round the clock (api/_rules.js); their speed and silent-device alerts use the overspeed and offline numbers
 function atWaKey(ty){return ty&&AT_WA_TYPES.indexOf(ty)>=0?'alertWhatsapp_'+ty:'alertWhatsapp'}
 function atOpts(){return '<option value="">'+esc(T('كل المركبات المعروضة','Every vehicle shown'))+'</option>'+sortUnits(atUnits()).map(function(u){return '<option value="'+u.devId+'">'+esc(u.name)+'</option>'}).join('')}
 function atIds(v){return v?[+v]:atUnits().map(function(u){return u.devId})}
@@ -2086,7 +2091,7 @@ function rAlerts(full){
    ['power',T('فصل الطاقة','Power cut')],['geo',T('السياج الجغرافي','Geofence')],['sos',T('زر الطوارئ','SOS')],['offline',T('انقطاع الاتصال','Offline after'),T('دقيقة','min')]];
   var h='<div class="grid g21"><div class="card"><h3>'+T('سجل التنبيهات','Alert log')+'<span class="row" style="gap:6px"><button class="btn sm" type="button" id="alAck">'+ic('check')+T('تعليم الكل كمقروء','Acknowledge all')+'</button><button class="btn sm" type="button" id="alCsv">'+ic('dl')+'CSV</button></span></h3>'+
   '<div class="row no-print" style="margin-bottom:10px;gap:8px"><select id="aSev" aria-label="Severity"><option value="all">'+T('كل المستويات','All severities')+'</option><option value="crit">'+T('حرج','Critical')+'</option><option value="warn">'+T('تحذير','Warning')+'</option><option value="info">'+T('معلومة','Info')+'</option></select><select id="aType" aria-label="Type"><option value="all">'+T('كل الأنواع','All types')+'</option>'+Object.keys(EVT).map(function(k){return '<option value="'+k+'">'+evName(k)+'</option>'}).join('')+'</select><select id="aUnit" aria-label="Unit"><option value="all">'+T('كل المركبات','All units')+'</option>'+sortUnits(units.slice()).map(function(u){return '<option value="'+u.id+'">'+esc(u.name)+'</option>'}).join('')+'</select><label class="row small" style="gap:6px"><span class="sw"><input type="checkbox" id="aUn"'+(aF.un?' checked':'')+'><span></span></span>'+T('غير المقروءة فقط','Unread only')+'</label></div><div class="tw"><table id="alTbl"><thead><tr><th>'+T('الوقت','Time')+'</th><th>'+T('المستوى','Severity')+'</th><th>'+T('النوع','Type')+'</th><th>'+T('المركبة','Unit')+'</th><th>'+T('التفاصيل','Details')+'</th><th>'+T('الموقع','Location')+'</th><th></th></tr></thead><tbody></tbody></table></div></div>'+
-  '<div class="card"><h3>'+T('قواعد التنبيه','Alert rules')+'</h3>'+(atOn()?'<p class="small muted">'+T('قواعد هذه الصفحة تعمل وهي مفتوحة فقط. قواعد خادم التتبع تحت تعمل على الخادم.','The rules on this page work only while it is open. The tracking server rules below run on the server.')+'</p>':'')+rules.map(function(r){var x=R[r[0]];return '<div class="rule"><label class="sw"><input type="checkbox" data-rule="'+r[0]+'"'+(x.on?' checked':'')+' aria-label="'+esc(r[1])+'"><span></span></label><div class="m"><b class="small">'+r[1]+'</b></div>'+(r[2]?'<input type="number" min="1" max="1000" value="'+x.v+'" data-rv="'+r[0]+'" aria-label="'+esc(r[1])+'"><span class="small muted">'+r[2]+'</span>':'')+'</div>'}).join('')+
+  '<div class="card"><h3>'+T('قواعد التنبيه','Alert rules')+'</h3>'+rulesNote()+rules.map(function(r){var x=R[r[0]];return '<div class="rule"><label class="sw"><input type="checkbox" data-rule="'+r[0]+'"'+(x.on?' checked':'')+' aria-label="'+esc(r[1])+'"><span></span></label><div class="m"><b class="small">'+r[1]+'</b></div>'+(r[2]?'<input type="number" min="1" max="1000" value="'+x.v+'" data-rv="'+r[0]+'" aria-label="'+esc(r[1])+'"><span class="small muted">'+r[2]+'</span>':'')+'</div>'}).join('')+rulesExtra()+
   '<div class="rule"><label class="sw"><input type="checkbox" id="rSound"'+(S.sound?' checked':'')+'><span></span></label><div class="m"><b class="small">'+T('صوت للتنبيهات الحرجة','Sound for critical alerts')+'</b></div></div><div class="rule"><label class="sw"><input type="checkbox" id="rToast"'+(S.toasts?' checked':'')+'><span></span></label><div class="m"><b class="small">'+T('إشعارات منبثقة','Pop-up notifications')+'</b></div></div></div></div>';
   // The Traccar part is kept as it is across the regular refresh, so a number being typed or a range picked is not lost
   var keep=$('#alTr');$('#v-alerts').innerHTML=h+(atOn()?'<div id="alTr"></div>':'');if(atOn()){if(keep&&keep.firstChild&&keep.dataset.k===S.lang+'|'+cuvSel()&&AT.gen===GEN&&AT.key===atKey()&&!AT.loading)$('#alTr').replaceWith(keep);else atRender()}
@@ -5799,6 +5804,38 @@ var _dxDash=rDash;rDash=function(full){var r=_dxDash.apply(this,arguments);dPerB
  '#dPer .kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}#dPer .kpi{flex-direction:column;align-items:flex-start;gap:8px}#dPer .kpi>div{min-width:0;max-width:100%}#dPer .kpi .v{font-size:clamp(17px,4.6vw,22px);overflow-wrap:anywhere}'+
  '.kpi>div{min-width:0}.rpick .btn{white-space:normal;text-align:start;max-width:100%;line-height:1.35}'+
  '@media print{body.per-print #v-dash>*:not(#dPer){display:none!important}body.per-print #dPer summary{display:none}body.per-print #dPer .per-head{display:flex}body.per-print #dPer{border:0}}';document.head.appendChild(st)})();
+/* Gap 17 (Jan 2027): the company's alert rules are kept on the server (api/alertrules) and judged round the clock beside the
+   receiver (api/_rules.js, scripts/rules-worker.mjs), with nobody's screen open. A company account reads them from the server;
+   its account admin and fleet manager change them there. Platform staff and the simulation keep them in this browser, as before. */
+var SRV_R={gen:-1,busy:false,state:'',canEdit:false,saved:null};
+function srvRulesLoad(){if(!atOn()||SRV_R.busy||SRV_R.gen===GEN)return;SRV_R.busy=true;var g=GEN;
+ fetch('api/alertrules',{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}}).then(function(r){return r.json().catch(function(){return {}}).then(function(j){return {ok:r.ok,code:r.status,j:j}})})
+ .then(function(x){SRV_R.busy=false;if(g!==GEN)return;SRV_R.gen=g;
+  if(!x.ok||!x.j||!x.j.rules){SRV_R.state=x.code===403?'none':'err'}
+  else{SRV_R.state='on';SRV_R.canEdit=!!x.j.canEdit;SRV_R.saved=x.j.saved||null;var r=x.j.rules;
+   Object.keys(r).forEach(function(k){if(R[k]&&r[k]&&typeof r[k]==='object')Object.keys(r[k]).forEach(function(y){if(y in R[k])R[k][y]=r[k][y]})});ls('dtp-rules',R)}
+  if($('#alTbl'))rAlerts(true)},function(){SRV_R.busy=false;SRV_R.gen=g;SRV_R.state='err';if($('#alTbl'))rAlerts(true)})}
+function rulesNote(){if(!atOn())return '';
+ if(SRV_R.state==='on')return '<p class="small muted">'+(SRV_R.canEdit?T('تُحفظ هذه القواعد على الخادم لحساب الشركة، وتُفحص على مدار الساعة ولو لم تكن الشاشة مفتوحة.','These rules are saved on the server for the company and checked round the clock, even with no screen open.')
+  :T('تُفحص هذه القواعد على الخادم على مدار الساعة. يحددها مدير حساب الشركة أو مدير الأسطول.','These rules are checked on the server round the clock. The company admin or fleet manager sets them.'))+'</p>';
+ if(SRV_R.state==='none')return '<p class="small muted">'+T('قواعد هذه الصفحة تعمل وهي مفتوحة فقط. تُحفظ على الخادم من حساب الشركة.','The rules on this page work only while it is open. They are saved on the server from a company account.')+'</p>';
+ if(SRV_R.state==='err')return '<p class="small" style="color:var(--warn)">'+T('تعذّرت قراءة قواعد الشركة من الخادم. القواعد المعروضة محفوظة في هذا المتصفح فقط.','The company rules could not be read from the server. The rules shown are kept in this browser only.')+'</p>';
+ return '<p class="small muted">'+T('جارٍ قراءة قواعد الشركة…','Reading the company rules…')+'</p>'}
+// Low voltage by system and temperature: judged on the server only, where a device sends the reading; off until the company sets a line
+function rulesExtra(){var lv=R.lowVolt,tp=R.temp,inp=function(k,v,mn,mx,st,lab){return '<input type="number" min="'+mn+'" max="'+mx+'" step="'+st+'" value="'+(v==null?'':v)+'" data-rx="'+k+'" aria-label="'+esc(lab)+'" style="width:76px">'};
+ return '<div class="rule"><label class="sw"><input type="checkbox" data-rule="lowVolt"'+(lv.on?' checked':'')+' aria-label="'+esc(T('انخفاض جهد البطارية','Low battery voltage'))+'"><span></span></label><div class="m"><b class="small">'+T('انخفاض جهد بطارية المركبة (10 دقائق)','Low vehicle battery voltage (10 min)')+'</b></div>'+
+  inp('lowVolt.v12',lv.v12,8,15,0.1,T('حد 12 فولت','12 V line'))+'<span class="small muted">12V</span>'+inp('lowVolt.v24',lv.v24,16,32,0.1,T('حد 24 فولت','24 V line'))+'<span class="small muted">24V</span></div>'+
+  '<div class="rule"><label class="sw"><input type="checkbox" data-rule="temp"'+(tp.on?' checked':'')+' aria-label="'+esc(T('ارتفاع الحرارة','High temperature'))+'"><span></span></label><div class="m"><b class="small">'+T('ارتفاع حرارة الحساس 1 (5 دقائق)','Sensor 1 temperature high (5 min)')+'</b></div>'+
+  inp('temp.v',tp.v,-40,150,0.5,T('حد الحرارة','Temperature limit'))+'<span class="small muted">°C</span></div>'+
+  '<p class="small muted">'+T('يُرسَل التنبيه مرة واحدة لكل حالة، ولا يُرسَل لجهاز لا يرسل القراءة.','Each alert is sent once per episode, and never for a device that does not send the reading.')+'</p>'}
+var _srvSave=saveRules,_srvT=null;saveRules=function(){_srvSave();if(!atOn()||SRV_R.state!=='on'||!SRV_R.canEdit)return;clearTimeout(_srvT);
+ _srvT=setTimeout(function(){fetch('api/alertrules',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({rules:R})})
+  .then(function(r){return r.json().catch(function(){return {}}).then(function(j){if(!r.ok)throw new Error(j.error||r.status);SRV_R.saved=j.saved||null;toast(T('حُفظت قواعد التنبيه على الخادم','Alert rules saved on the server'),'ok')})})
+  .catch(function(e){toast(T('لم تُحفظ قواعد التنبيه على الخادم: ','Alert rules not saved on the server: ')+String(e&&e.message||''),'err')})},800)};
+var _srvRA=rAlerts;rAlerts=function(full){srvRulesLoad();var fresh=full||!$('#alTbl');_srvRA.apply(this,arguments);if(!fresh)return;
+ $$('[data-rx]').forEach(function(c){c.addEventListener('change',function(){var k=c.dataset.rx.split('.'),lim={v12:[8,15],v24:[16,32],v:[-40,150]}[k[1]],v=c.value===''?null:Math.round(clamp(+c.value,lim[0],lim[1])*10)/10;
+  if(v!=null)c.value=v;R[k[0]][k[1]]=v;saveRules()})});
+ if(atOn()&&SRV_R.state==='on'&&!SRV_R.canEdit)$$('[data-rule],[data-rv],[data-rx]').forEach(function(c){c.disabled=true})};
 var baseRender=render;render=function(){var r=baseRender.apply(this,arguments);liveSampleNote();return r};liveSampleNote();
 setInterval(loop,2000);clock();
 window.DTP={source:function(){return S.source},setSource:function(s){setSource(s==='live'?'live':'demo')},setTheme:function(t,f){if(t!==S.theme)setTheme(t,f)},setLang:function(l,f){if(l!==S.lang)setLang(l,f)},go:go};
