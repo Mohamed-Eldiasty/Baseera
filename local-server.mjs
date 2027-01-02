@@ -14,7 +14,7 @@ const api = Object.fromEntries(await Promise.all(ROUTES.map(async n => ["/api/" 
 for (const v of ["analytics", "accounts", "readiness"]) api["/api/" + v] = api["/api/views"];
 const TYPES = { ".txt": "text/plain; charset=utf-8", ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".webmanifest": "application/manifest+json" };
 // Only site files are served: pages and scripts in the main folder, plus /assets and /icons
-const PUBLIC = /^\/(?:(?:assets|icons)\/)?[A-Za-z0-9_-]+\.(?:html|js|css|png|webmanifest|txt)$/;
+const PUBLIC = /^\/(?:(?:assets|icons)\/)?[A-Za-z0-9_-]+\.(?:html|js|css|png|svg|ico|webmanifest|txt)$/;
 const MAX_BODY = 5 * 1024 * 1024;
 
 async function callApi(handler, req, res, url) {
