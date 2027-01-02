@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startTraccar, startBaseera, freshDatabase, POSITIONS } from './helpers.mjs';
-import { driverReport, scoreOf, keyOf, sendsFrom, holds, spansMeet } from '../api/_drivers.js';
+import { driverReport, scoreOf, keyOf, sendsFrom, holds, spansMeet, weightsOf } from '../api/_drivers.js';
 
 const H = 3600000, T0 = Date.parse('2026-12-20T05:00:00Z');
 const at = h => new Date(T0 + h * H).toISOString();
@@ -43,6 +43,19 @@ test('finding 103: a vehicle whose device never sent overspeed and harsh events 
   // the same events on a longer drive weigh less: per 100 km
   assert.equal(scoreOf({ hours: 2, km: 100, overspeed: 2, harsh: 0, trips: 1 }).score, 90);
   assert.equal(scoreOf({ hours: 20, km: 1000, overspeed: 2, harsh: 0, trips: 9 }).score, 99);
+});
+
+test('a company\'s own points per event change the score; anything not a whole number 0 to 20 falls back to 5 and 3', () => {
+  const fig = { hours: 2, km: 100, overspeed: 2, harsh: 1, trips: 1 };
+  assert.equal(scoreOf(fig).score, 87, '100 - (2 x 5 + 1 x 3)');
+  assert.equal(scoreOf(fig, { overspeed: 10, harsh: 0 }).score, 80);
+  assert.equal(scoreOf(fig, { overspeed: 0, harsh: 0 }).score, 100, 'zero points is allowed: the company counts nothing');
+  for (const bad of [{ overspeed: 21, harsh: 3 }, { overspeed: -1, harsh: 3 }, { overspeed: 2.5, harsh: 3 }, { overspeed: 'x', harsh: 3 }, null, {}])
+    assert.equal(scoreOf(fig, bad).score, 87, JSON.stringify(bad));
+  assert.deepEqual(weightsOf({ overspeed: '7', harsh: 4 }), { overspeed: 7, harsh: 4 });
+  const r = driverReport({ sends: new Map([[1, { overspeed: true, harsh: true }]]), trips: [trip(1, 0, 2, 100, 'AA01')], events: [ev(1, 1, 'deviceOverspeed')], weights: { overspeed: 8, harsh: 2 } });
+  assert.deepEqual([r.drivers[0].score, r.rules.overspeedPoints, r.rules.harshPoints, r.rules.custom, r.rules.defaults.overspeedPoints], [92, 8, 2, true, 5]);
+  assert.equal(driverReport({ trips: [], events: [] }).rules.custom, false);
 });
 
 test('finding 104: a card belongs to a driver for a span of days, and a trip goes to the card holder on its day', () => {
@@ -190,6 +203,27 @@ async function suite(t, env) {
     assert.deepEqual([d.overspeed, d.harsh, d.score], [1, 2, 91]);
     assert.equal(r.noDriver.overspeed, 1, 'the overspeed with no driver stays with no driver');
     assert.deepEqual(r.noData, []);
+  });
+
+  await t.test('the company admin and the fleet manager set the score\'s points for their company only', async () => {
+    const w = (cookie, weights) => s.call('/api/drivers', { cookie, body: { op: 'weights', weights } });
+    assert.equal((await w(disp, { overspeed: 10, harsh: 0 })).status, 403, 'the dispatcher keeps the list, not the policy');
+    assert.equal((await w(viewer, { overspeed: 10, harsh: 0 })).status, 403);
+    assert.equal((await w(admin, { overspeed: 10, harsh: 0 })).status, 403, 'points belong to a company');
+    assert.equal((await w(a, { overspeed: 21, harsh: 0 })).status, 400);
+    assert.equal((await w(a, { overspeed: 2.5, harsh: 0 })).status, 400);
+    assert.equal((await w(fm, { overspeed: 10, harsh: 0 })).status, 200);
+    const r = await json(a, '/api/drivers' + span), d = r.drivers[0];
+    // 10 points for the one overspeed on 120 km = 8.33 per 100 km
+    assert.deepEqual([d.score, r.rules.overspeedPoints, r.rules.harshPoints, r.rules.custom, r.canWeigh], [92, 10, 0, true, true]);
+    assert.equal((await json(disp, '/api/drivers' + span)).canWeigh, false);
+    const only = await json(disp, '/api/drivers?weights=1');
+    assert.deepEqual([only.rules.overspeedPoints, only.rules.harshPoints, only.canWeigh, 'drivers' in only], [10, 0, false, false], 'the points alone, no drivers');
+    const other = await json(b, '/api/drivers' + span);
+    assert.deepEqual([other.rules.overspeedPoints, other.rules.harshPoints, other.rules.custom], [5, 3, false], 'company B keeps the defaults');
+    assert.equal((await json(admin, '/api/drivers' + span)).rules.custom, false, 'the platform admin scores with the defaults');
+    assert.equal((await w(a, null)).status, 200);
+    assert.deepEqual((await json(a, '/api/drivers' + span)).drivers[0].score, 91, 'back to 5 and 3');
   });
 
   await t.test('company B never sees A\'s drivers, names or events', async () => {

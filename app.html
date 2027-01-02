@@ -2022,8 +2022,8 @@ function atRender(){var el=$('#alTr');if(!el)return;if(!atOn()){el.innerHTML='';
   (AT.nErr?'<div class="note" style="color:var(--crit)">'+esc(AT.nErr)+'</div>':AT.notifs?ATRULES.map(function(r){var x=!!on[r[0]];return '<label class="row small" style="gap:8px;margin:4px 0"><input type="checkbox" data-atr="'+r[0]+'"'+(x?' checked disabled':'')+'> '+T(r[1],r[2])+(x?' '+chipH('st-moving',T('مفعّل','On')):'')+'</label>'}).join('')+
    '<button class="btn sm p" type="button" id="atOn" style="margin-top:6px">'+T('تفعيل المحدد','Turn on the ones ticked')+'</button>':'<div class="empty">'+T('جارٍ التحميل…','Loading…')+'</div>')+
   (adm?'<hr><h3>'+T('حد السرعة في خادم التتبع','Speed limit on the tracking server')+'</h3><div class="row" style="gap:6px;flex-wrap:wrap"><input type="number" id="atSp" min="20" max="200" value="120" style="width:90px" aria-label="km/h"> '+T('كم/س على','km/h on')+' <select id="atSpD">'+atOpts()+'</select><button class="btn sm" type="button" id="atSpB">'+T('تطبيق','Apply')+'</button></div>'+
-   '<hr><h3>'+T('واتساب العميل','Customer WhatsApp')+'</h3><div class="row" style="gap:6px;flex-wrap:wrap"><select id="atWaD">'+atOpts()+'</select><input id="atWa" dir="ltr" placeholder="9665XXXXXXXX" style="flex:1;min-width:160px"><button class="btn sm" type="button" id="atWaB">'+T('حفظ','Save')+'</button></div>'+
-   '<p class="small muted">'+T('بصيغة دولية بدون +، وافصل بين الأرقام بفاصلة.','International format without +, separated by commas.')+'</p>':'<p class="small muted">'+T('لتغيير حد السرعة أو أرقام واتساب تواصل مع Trackstations.','To change the speed limit or WhatsApp numbers, contact Trackstations.')+'</p>')+'</div></div>';
+   '<hr><h3>'+T('واتساب العميل','Customer WhatsApp')+'</h3><div class="row" style="gap:6px;flex-wrap:wrap"><select id="atWaD">'+atOpts()+'</select><select id="atWaT" aria-label="'+esc(T('نوع التنبيه','Alert type'))+'"><option value="">'+T('كل التنبيهات','Every alert')+'</option>'+AT_WA_TYPES.map(function(k){return '<option value="'+k+'">'+esc(atText({type:k}))+'</option>'}).join('')+'</select><input id="atWa" dir="ltr" placeholder="9665XXXXXXXX" style="flex:1;min-width:160px"><button class="btn sm" type="button" id="atWaB">'+T('حفظ','Save')+'</button></div>'+
+   '<p class="small muted">'+T('بصيغة دولية بدون +، وافصل بين الأرقام بفاصلة. مع «كل التنبيهات» تصل كل التنبيهات لهذه الأرقام. مع نوع واحد تصل هذه الأرقام تنبيهات هذا النوع فقط، فوق أرقام «كل التنبيهات»، واترك الخانة فارغة لإلغائها. يرسل الخادم الأنواع التي في قائمة تنبيهاته فقط.','International format without +, separated by commas. With Every alert, these numbers get every alert. With one type, these numbers get that type only, on top of the Every alert numbers; leave the box empty to remove them. The server sends only the types in its alert list.')+'</p>':'<p class="small muted">'+T('لتغيير حد السرعة أو أرقام واتساب تواصل مع Trackstations.','To change the speed limit or WhatsApp numbers, contact Trackstations.')+'</p>')+'</div></div>';
  el.dataset.k=S.lang+'|'+cuvSel();Object.keys(was).forEach(function(k){var x=$('#'+k);if(x&&(x.tagName!=='SELECT'||x.querySelector('option[value="'+was[k]+'"]')))x.value=was[k]});
  $('#atR').onchange=function(){AT.days=+this.value;atLoad()};
  var H=[T('الوقت','Time'),T('المركبة','Vehicle'),T('التنبيه','Alert')];
@@ -2033,10 +2033,14 @@ function atRender(){var el=$('#alTr');if(!el)return;if(!atOn()){el.innerHTML='';
   cuEach(pick,function(k){return trJson('/notifications',{method:'POST',body:{type:k,always:true,notificators:'web',attributes:k==='alarm'?{alarms:'powerCut,tampering,sos,hardBraking,hardAcceleration,lowBattery'}:{}}}).catch(function(e){bad=e.message})})
    .then(function(){if(g!==GEN)return;toast(bad||T('تم تفعيل القواعد','Rules turned on'),bad?'err':'ok');atLoad()})};
  if(adm){$('#atSpB').onclick=function(){var kmh=Math.round(clamp($('#atSp').value,20,200)),ids=atIds($('#atSpD').value);atDev(ids,T('حد السرعة ','Speed limit ')+kmh+T(' كم/س',' km/h'),function(a){a.speedLimit=kmh/1.852},this)};
-  $('#atWaB').onclick=function(){var all=$('#atWa').value.split(',').map(function(s){return s.replace(/\D/g,'')}).filter(Boolean),ns=all.filter(function(s){return s.length>=11&&s.length<=15});
+  $('#atWaB').onclick=function(){var all=$('#atWa').value.split(',').map(function(s){return s.replace(/\D/g,'')}).filter(Boolean),ns=all.filter(function(s){return s.length>=11&&s.length<=15}),ty=$('#atWaT').value,key=atWaKey(ty);
    if(ns.length<all.length){toast(T('رقم غير صحيح: ','Not a valid number: ')+all.filter(function(s){return ns.indexOf(s)<0}).join(', '),'err');return}
-   if(!ns.length){toast(T('أدخل رقمًا صحيحًا مثل 9665XXXXXXXX','Enter a valid number such as 9665XXXXXXXX'),'err');return}
-   atDev(atIds($('#atWaD').value),T('أرقام واتساب: ','WhatsApp numbers: ')+ns.join(', '),function(a){a.alertWhatsapp=ns.join(',')},this)}}}
+   if(!ns.length&&!ty){toast(T('أدخل رقمًا صحيحًا مثل 9665XXXXXXXX','Enter a valid number such as 9665XXXXXXXX'),'err');return}
+   var what=(ty?atText({type:ty})+': ':'')+(ns.length?T('أرقام واتساب: ','WhatsApp numbers: ')+ns.join(', '):T('إلغاء أرقام واتساب لهذا النوع','Remove the WhatsApp numbers for this type'));
+   atDev(atIds($('#atWaD').value),what,function(a){if(ns.length)a[key]=ns.join(',');else delete a[key]},this)}}}
+// A recipient per alert type (Jan 2027): a device attribute alertWhatsapp_<type> beside alertWhatsapp, read by api/events-hook.js
+var AT_WA_TYPES=['deviceOverspeed','geofenceEnter','geofenceExit','deviceOffline','alarm','maintenance','deviceFuelDrop','ignitionOn','ignitionOff'];
+function atWaKey(ty){return ty&&AT_WA_TYPES.indexOf(ty)>=0?'alertWhatsapp_'+ty:'alertWhatsapp'}
 function atOpts(){return '<option value="">'+esc(T('كل المركبات المعروضة','Every vehicle shown'))+'</option>'+sortUnits(atUnits()).map(function(u){return '<option value="'+u.devId+'">'+esc(u.name)+'</option>'}).join('')}
 function atIds(v){return v?[+v]:atUnits().map(function(u){return u.devId})}
 // The device is read from Traccar just before it is written, so nothing else on it changes
@@ -2092,7 +2096,23 @@ function drvLive(full){var el=$('#v-drivers');if(!el)return;var k=DV.days+'|'+GE
 function drvLoad(){var k=DV.days+'|'+GEN,to=new Date(),from=new Date(to.getTime()-DV.days*86400000);DV.key=k;DV.loading=true;DV.err=null;DV.r=null;DV.edit=null;drvRender();
  fetch('api/drivers?from='+encodeURIComponent(from.toISOString())+'&to='+encodeURIComponent(to.toISOString()),{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}})
   .then(function(r){return r.json().catch(function(){return {}}).then(function(j){if(!r.ok)throw new Error(j.error?String(j.error).slice(0,160):T('تعذّر تحميل السائقين','Could not load drivers')+' ('+r.status+')');return j})})
-  .then(function(j){if(DV.key!==k)return;DV.loading=false;DV.r=j;drvRender()},function(e){if(DV.key!==k)return;DV.loading=false;DV.err=e.message;drvRender()})}
+  .then(function(j){if(DV.key!==k)return;DV.loading=false;DV.r=j;drvRules(j);drvRender()},function(e){if(DV.key!==k)return;DV.loading=false;DV.err=e.message;drvRender()})}
+function drvRules(j){var ru=j&&j.rules;if(ru&&ru.overspeedPoints!=null&&ru.harshPoints!=null)DRW={gen:GEN,ov:+ru.overspeedPoints,ha:+ru.harshPoints}}
+// The company's points per event, for the company admin and the fleet manager (the server checks the role again)
+function drvWBox(r){var ru=r.rules||{},d=ru.defaults||{overspeedPoints:5,harshPoints:3},mx=ru.weightMax||20;if(!r.canWeigh)return '';
+ return '<details class="small" style="margin:6px 0 10px"><summary>'+T('نقاط درجة السائق لشركتك','Your company\'s driver score points')+(ru.custom?' · '+T('معدّلة','changed'):'')+'</summary>'+
+  '<div class="row" style="gap:10px;align-items:flex-end;flex-wrap:wrap;margin-top:8px">'+
+  '<label class="f">'+T('لكل تجاوز سرعة','Per overspeed')+'<input type="number" id="dvWo" min="0" max="'+mx+'" step="1" value="'+esc(ru.overspeedPoints)+'" style="max-width:90px"></label>'+
+  '<label class="f">'+T('لكل قيادة عنيفة','Per harsh event')+'<input type="number" id="dvWh" min="0" max="'+mx+'" step="1" value="'+esc(ru.harshPoints)+'" style="max-width:90px"></label>'+
+  '<button class="btn sm p" type="button" id="dvWs">'+T('حفظ النقاط','Save the points')+'</button>'+
+  (ru.custom?'<button class="btn sm" type="button" id="dvWd">'+T('رجوع إلى ','Back to ')+d.overspeedPoints+T(' و',' and ')+d.harshPoints+'</button>':'')+'</div>'+
+  '<div class="muted" style="margin-top:6px">'+T('أرقام صحيحة من 0 إلى '+mx+'. تُطبق على كل درجات السائقين في شركتك، هنا وفي تقرير سلوك القيادة.','Whole numbers 0 to '+mx+'. They apply to every driver score in your company, here and in the driver behaviour report.')+'</div><div id="dvWe" style="color:var(--crit)"></div></details>'}
+function drvWSave(w){var e=$('#dvWe'),b=$('#dvWs');if(w){var o=+w.overspeed,h=+w.harsh,mx=(DV.r&&DV.r.rules&&DV.r.rules.weightMax)||20,ok=function(x){return x%1===0&&x>=0&&x<=mx};
+  if(String(w.overspeed).trim()===''||String(w.harsh).trim()===''||!ok(o)||!ok(h)){if(e)e.textContent=T('النقاط أرقام صحيحة من 0 إلى ','The points are whole numbers 0 to ')+mx;return}w={overspeed:o,harsh:h}}
+ if(b)b.disabled=true;
+ fetch('api/drivers',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({op:'weights',weights:w})})
+  .then(function(r){return r.json().catch(function(){return {}}).then(function(j){if(!r.ok)throw new Error(j.error?String(j.error).slice(0,160):T('تعذّر الحفظ','Could not save')+' ('+r.status+')');return j})})
+  .then(function(){toast(T('تم حفظ نقاط درجة السائق','The driver score points are saved'));drvLoad()},function(x){if(b)b.disabled=false;var m=$('#dvWe');if(m)m.textContent=x.message})}
 function drvWhy(w){return w==='no_data'?T('لا توجد بيانات: أجهزة المركبات التي قادها لم ترسل أحداث السرعة والقيادة العنيفة بعد','No data: the devices on their vehicles have not sent overspeed and harsh events yet'):w==='too_little'?T('لا تقييم: قيادة قليلة','No score: too little driving'):''}
 function drvVeh(ids){return (ids||[]).map(function(v){return byId[v]?byId[v].name:'#'+v}).join('، ')}
 function drvRender(){var el=$('#v-drivers');if(!el)return;var r=DV.r;
@@ -2103,6 +2123,7 @@ function drvRender(){var el=$('#v-drivers');if(!el)return;var r=DV.r;
  if(!r){el.innerHTML=h+'</div>';drvWire();return}
  var ru=r.rules||{},sc=r.drivers.filter(function(x){return x.score!=null}),avg=sc.length?Math.round(sc.reduce(function(a,x){return a+x.score},0)/sc.length):null;
  h+='<p class="muted small">'+T('التقييم = 100 − ('+ru.overspeedPoints+' لكل تجاوز سرعة + '+ru.harshPoints+' لكل حدث قيادة عنيفة) لكل '+ru.perKm+' كم، على رحلات السائق فقط، وعلى المركبات التي ترسل أجهزتها هذه الأحداث فقط. لا تقييم لأقل من '+ru.minHours+' ساعة أو '+ru.minKm+' كم.','Score = 100 − ('+ru.overspeedPoints+' per overspeed + '+ru.harshPoints+' per harsh event) per '+ru.perKm+' km, on the driver\'s own trips only, and only on vehicles whose devices send these events. No score under '+ru.minHours+' h or '+ru.minKm+' km.')+'</p>';
+ h+=drvWBox(r);
  if(r.partial)h+='<p class="muted small">'+T('لم تُقرأ رحلات بعض المركبات، فالأرقام ناقصة.','Some vehicles\' trips could not be read, so the figures are incomplete.')+'</p>';
  if(r.truncated)h+='<p class="muted small">'+T('الأحداث كثيرة جداً في هذه الفترة، فاختر فترة أقصر.','Too many events in this period; pick a shorter one.')+'</p>';
  (r.notes||[]).forEach(function(n){h+='<p class="muted small">'+esc(n)+'</p>'});
@@ -2145,6 +2166,7 @@ function drvWire(){
  $$('#v-drivers [data-dvd]').forEach(function(b){b.onclick=function(){DV.days=+b.dataset.dvd;drvLoad()}});
  $$('#v-drivers [data-dvh]').forEach(function(b){b.onclick=function(){var k=b.dataset.dvh;DV.open=DV.open===k?null:k;drvRender()}});
  var hx=$('#dhCsv');if(hx)hx.onclick=function(){var s=dhSheet();csv('driving-hours',s.h,s.rows)};
+ var ws=$('#dvWs');if(ws)ws.onclick=function(){drvWSave({overspeed:$('#dvWo').value,harsh:$('#dvWh').value})};var wd=$('#dvWd');if(wd)wd.onclick=function(){drvWSave(null)};
  var re=$('#dvRe');if(re)re.onclick=drvLoad;var ad=$('#dvAdd');if(ad)ad.onclick=function(){DV.edit={};drvRender()};
  $$('#v-drivers [data-dve]').forEach(function(b){b.onclick=function(){DV.edit=Object.assign({},DV.r.list[+b.dataset.dve]);drvRender()}});
  var c=$('#dvC');if(c)c.onclick=function(){DV.edit=null;drvRender()};
@@ -3293,7 +3315,8 @@ function repGroups(){var sel=$('#rT');if(!sel||$('#rPick'))return;var used={},gs
  $('#rQ').oninput=function(){var q=this.value.trim().toLowerCase(),any=false;$$('.rg',box).forEach(function(g){var n=0;$$('[data-rt]',g).forEach(function(b){var k=b.dataset.rt,hit=!q||(REPS[k][0]+' '+REPS[k][1]).toLowerCase().indexOf(q)>=0;b.hidden=!hit;if(hit)n++});g.hidden=!n;if(n)any=true});$('#rNone').hidden=any};
  mark()}
 var _repRender=rReports;rReports=function(){_repRender();repGroups()};
-function repDays(){var f=$('#rF').value,t=$('#rTo').value;if(!f||!t)return {err:T('حدد التاريخين','Select both dates')};var a=dayStart(f),b=dayStart(t);if(b<a)return {err:T('تاريخ النهاية قبل البداية','End date is before start date')};if(a>Date.now())return {err:T('لا يمكن اختيار تاريخ مستقبلي','Future dates are not allowed')};var n=Math.round((b-a)/86400000)+1;if(n>31)return {err:T('الحد الأقصى 31 يومًا','Maximum range is 31 days')};var d=[];for(var i=0;i<n;i++)d.push(ymd(a+i*86400000+3600000));return {days:d,from:a,to:b+86400000}}
+function repDays(){return repDaysOf($('#rF').value,$('#rTo').value)}
+function repDaysOf(f,t){if(!f||!t)return {err:T('حدد التاريخين','Select both dates')};var a=dayStart(f),b=dayStart(t);if(b<a)return {err:T('تاريخ النهاية قبل البداية','End date is before start date')};if(a>Date.now())return {err:T('لا يمكن اختيار تاريخ مستقبلي','Future dates are not allowed')};var n=Math.round((b-a)/86400000)+1;if(n>31)return {err:T('الحد الأقصى 31 يومًا','Maximum range is 31 days')};var d=[];for(var i=0;i<n;i++)d.push(ymd(a+i*86400000+3600000));return {days:d,from:a,to:b+86400000}}
 function repUnits(){var u=$('#rU').value,g=$('#rG').value;return units.filter(function(x){return (u==='all'||x.id===u)&&(g==='all'||x.group===g)})}
 var trCache={};
 function trackOf(u,d){var k=u.id+d;if(!trCache[k]){trCache[k]=genTrack(u,d);var ks=Object.keys(trCache);if(ks.length>900)delete trCache[ks[0]]}return trCache[k]}
@@ -3786,13 +3809,16 @@ function demoRep(type,R0,us){
  if(CH)CH.labels=names;return {H:H,rows:rows,tot:tot,cap:false,chart:CH}}
 /* The old platform's fleet report: distance, engine hours, utilization, speeds, fuel, overspeed and harsh driving, and a
    driver score from them. The score is a plain formula shown under the table, not a rating from anyone. */
-function drvScore(ov,ha){return Math.max(0,100-ov*5-ha*3)}
+// The points per overspeed and per harsh event: the company's own, as the drivers screen last read them from the server,
+// or 5 and 3 until it has (a company admin or fleet manager sets them on the drivers screen).
+var DRW=null;function drvW(){var r=DRW;return r&&r.gen===GEN?{ov:r.ov,ha:r.ha}:{ov:5,ha:3}}
+function drvScore(ov,ha){var w=drvW();return Math.max(0,100-ov*w.ov-ha*w.ha)}
 function drvRows(R0,list,noEv){var av=R0.days.length*S.shiftH,t={km:0,eng:0,fuel:0,ov:0,ha:0,sc:0,n:0,en:0},fuelAny=false,H=[T('المركبة','Unit'),T('المسافة (كم)','Distance (km)'),T('ساعات المحرك','Engine h'),T('الاستغلال %','Utilization %'),T('أقصى سرعة','Max speed'),T('متوسط السرعة','Avg speed'),T('الوقود (لتر)','Fuel (L)'),T('تجاوزات السرعة','Overspeed'),T('قيادة عنيفة','Harsh driving'),T('درجة السائق','Driver score')];
  var rows=list.map(function(v){var sc=noEv?null:drvScore(v.ov,v.ha);t.km+=v.km;if(v.eng!=null){t.eng+=v.eng;t.en++}if(v.fuel!=null){t.fuel+=v.fuel;fuelAny=true}if(!noEv){t.ov+=v.ov;t.ha+=v.ha;t.sc+=sc;t.n++}
   return [v.name,num(v.km,1),v.eng==null?'—':num(v.eng,1),v.eng==null?'—':num(Math.min(100,v.eng/av*100)),v.mx==null?'—':num(v.mx),v.avg==null?'—':num(v.avg),v.fuel==null?'—':num(v.fuel,1),noEv?'—':v.ov,noEv?'—':v.ha,sc==null?'—':sc]});
  var tot=[T('الإجمالي','Total'),num(t.km,1),t.en?num(t.eng,1):'—',t.en?num(Math.min(100,t.eng/(av*t.en)*100)):'—','','',fuelAny?num(t.fuel,1):'—',noEv?'—':t.ov,noEv?'—':t.ha,t.n?num(t.sc/t.n):'—'];
- var note=T('الاستغلال = ساعات المحرك ÷ (عدد الأيام '+R0.days.length+' × ساعات العمل في اليوم '+S.shiftH+'). درجة السائق = 100 − 5 لكل تجاوز سرعة − 3 لكل قيادة عنيفة (فرملة أو تسارع أو انعطاف حاد)، ولا تقل عن صفر. سطر الإجمالي يعرض متوسط الاستغلال ومتوسط الدرجة.',
-  'Utilization = engine hours ÷ (days in the period, '+R0.days.length+', × work hours a day, '+S.shiftH+'). Driver score = 100 − 5 per overspeed − 3 per harsh event (braking, acceleration or cornering), never below zero. The total row shows the average utilization and the average score.');
+ var note=T('الاستغلال = ساعات المحرك ÷ (عدد الأيام '+R0.days.length+' × ساعات العمل في اليوم '+S.shiftH+'). درجة السائق = 100 − '+drvW().ov+' لكل تجاوز سرعة − '+drvW().ha+' لكل قيادة عنيفة (فرملة أو تسارع أو انعطاف حاد)، ولا تقل عن صفر. سطر الإجمالي يعرض متوسط الاستغلال ومتوسط الدرجة.',
+  'Utilization = engine hours ÷ (days in the period, '+R0.days.length+', × work hours a day, '+S.shiftH+'). Driver score = 100 − '+drvW().ov+' per overspeed − '+drvW().ha+' per harsh event (braking, acceleration or cornering), never below zero. The total row shows the average utilization and the average score.');
  if(noEv)note+=' '+T('تعذر تحميل أحداث السرعة والقيادة العنيفة، فلا تظهر الدرجة.','The overspeed and harsh driving events could not be loaded, so no score is shown.');
  return {H:H,rows:rows,tot:tot,note:note}}
 function showRep(r){showRepBase(r);if(r.chart&&r.chart.labels.length>1){var c=$('#rOut .card');if(!c)return;var d=document.createElement('div');d.style.marginBottom='12px';d.innerHTML=barChart({labels:r.chart.labels,series:[{name:r.chart.name,data:r.chart.data,color:'var(--acc)'}],target:r.chart.target,h:240,rot:r.chart.labels.length>8});var h3=c.querySelector('h3');h3.parentNode.insertBefore(d,h3.nextSibling)}}
@@ -5595,6 +5621,160 @@ var _saRep=rReports;rReports=function(){var r=_saRep.apply(this,arguments),b=$('
   s.innerHTML='<button class="btn sm" type="button" id="rPosX">'+ic('dl')+T('المواقع Excel','Positions Excel')+'</button><button class="btn sm" type="button" id="rPosC">'+ic('dl')+T('المواقع CSV','Positions CSV')+'</button>';
   b.parentNode.insertBefore(s,b.nextSibling);$('#rPosX').onclick=function(){saPos('xl')};$('#rPosC').onclick=function(){saPos('csv')}}
  return r};
+/* ================= Jan 2027: dashboard and report drafts =================
+   A period dashboard with a date range and a PDF, a live idle report, the top maintenance jobs and parts from work orders,
+   licence and insurance reminders and low-use vehicles on the dashboard. Every figure comes from the tracking server's
+   records and reports or from what people entered; outside the simulation nothing is made up. */
+// The driver behaviour report scores with the company's own points: read them first when the drivers screen has not
+var _dwLive=liveRep;liveRep=function(type,R0,us){if(type!=='driver'||S.via!=='session'||DRW&&DRW.gen===GEN)return _dwLive(type,R0,us);
+ return fetch('api/drivers?weights=1',{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}}).then(function(r){return r.ok?r.json():null}).then(drvRules,function(){}).then(function(){return _dwLive(type,R0,us)})};
+// At most n at a time, results in the order of the list
+function poolMap(list,n,fn){var out=new Array(list.length),i=0,next=function(){if(i>=list.length)return Promise.resolve();var k=i++;return Promise.resolve(fn(list[k])).then(function(v){out[k]=v}).then(next)},w=[];
+ for(var j=0;j<Math.min(n,list.length);j++)w.push(next());return Promise.all(w).then(function(){return out})}
+
+/* ---- Idle report: engine running while standing still, from each vehicle's own records (the same rules as the live screens) ---- */
+REPS.idle=['الخمول (المحرك يعمل والمركبة واقفة)','Idling (engine running, standing still)'];
+var IDLE_DAYS=7,IDLE_WHY={nokey:['لا يُعرف أي إشارة تحمل مفتاح المركبة، فلا يُفرّق الخمول عن التوقف','It is not known which signal carries the key, so idling is not told apart from stopped'],
+ notyet:['سجلات المركبة لم تُفحص بعد، أعد إنشاء التقرير بعد دقيقة','The vehicle\'s records are not checked yet; make the report again in a minute'],nodata:['لا توجد سجلات في الفترة','No records in the period'],err:['تعذر تحميل السجلات','The records could not be loaded']};
+function idleMin(){var v=R&&R.idle&&+R.idle.v;return v>=1?v:10}
+// Idle time in all, and the spells at or over the idle rule's minutes with the longest of them
+function idleOf(segs,min){var o={ms:0,n:0,long:null};(segs||[]).forEach(function(g){if(g.s!=='idle')return;var d=g.b-g.a;o.ms+=d;if(d>=min*60000){o.n++;if(!o.long||d>o.long.b-o.long.a)o.long=g}});return o}
+function idleRows(list,min){var H=[T('المركبة','Unit'),T('ساعات الخمول','Idle hours'),T('مرات خمول أطول من '+min+' دقيقة','Idle spells over '+min+' min'),T('أطول خمول','Longest idle'),T('بدأ','Started'),T('المكان','Place')],rows=[],t={ms:0,n:0};
+ list.slice().sort(function(a,b){return (a.why?1:0)-(b.why?1:0)||(b.o?b.o.ms:0)-(a.o?a.o.ms:0)}).forEach(function(x){
+  if(x.why){rows.push([x.name,'—','—','—','—',T(IDLE_WHY[x.why][0],IDLE_WHY[x.why][1])]);return}var o=x.o;t.ms+=o.ms;t.n+=o.n;
+  rows.push([x.name,num(o.ms/36e5,1),o.n,o.long?dur((o.long.b-o.long.a)/60000):'—',o.long?fDT(o.long.a):'—',o.long?(x.place||T('غير معروف','Not known')):'—'])});
+ return {H:H,rows:rows,tot:[T('الإجمالي','Total'),num(t.ms/36e5,1),t.n,'','',''],none:T('لا توجد مركبات في الفترة','No vehicles in the period'),
+  note:T('الخمول = المحرك يعمل والمركبة واقفة: المفتاح يعمل بالإشارة التي تحمل مفتاح المركبة، وجهد التغذية عند خط تشغيل المحرك أو فوقه، من سجلات المركبة نفسها. المفتاح يعمل والمحرك متوقف لا يُحسب خمولًا. حد المرات '+min+' دقيقة من قاعدة تنبيه الخمول. المكان من تقرير التوقفات في خادم التتبع. لا يُعرض وقود للخمول لأنه لا يُقدّر من الوقت.',
+   'Idling = the engine runs while the vehicle stands still: the key is on by the signal that carries the vehicle\'s key and the supply voltage is at or above the engine running line, from the vehicle\'s own records. The key on with the engine off is not idling. The spell limit, '+min+' min, is the idle alert rule\'s. The place comes from the tracking server\'s stops report. No idle fuel is shown, because it is not estimated from time.')}}
+function idleLive(R0,us){var from=R0.from,to=Math.min(R0.to,Date.now()),min=idleMin(),L=us.filter(function(u){return u.devId!=null});
+ if(R0.days.length>IDLE_DAYS)return Promise.reject(new Error(T('تقرير الخمول حتى '+IDLE_DAYS+' أيام في المرة','The idle report covers up to '+IDLE_DAYS+' days at a time')));
+ if(!L.length)return Promise.reject(new Error(T('لا توجد أجهزة','No devices')));
+ var base={deviceId:L.map(function(u){return u.devId}).join(','),from:new Date(from).toISOString(),to:new Date(to).toISOString()};
+ return repGet('stops',base).then(null,function(){return []}).then(function(ST){return poolMap(L,3,function(u){var s=engSrc(u);
+  if(!s){engWant(u,true);return {name:u.name,why:'notyet'}}if(!s.src)return {name:u.name,why:'nokey'};
+  return engFetch(u,from,to).then(function(P){if(!P.length)return {name:u.name,why:'nodata'};var o=idleOf(engSegs(u,P,from,to,to<Date.now()-5*60000),min),pl=null;
+   if(o.long){var m=(o.long.a+o.long.b)/2,st=(ST||[]).find(function(r){return r.deviceId===u.devId&&Date.parse(r.startTime)<=m&&Date.parse(r.endTime)>=m});if(st)pl=st.address||(st.latitude!=null?near(st.latitude,st.longitude):null)}
+   return {name:u.name,o:o,place:pl}},function(){return {name:u.name,why:'err'}})})}).then(function(list){return idleRows(list,min)})}
+// The simulation: idle = a point standing still with the ignition on, until the next point that is not
+function idleDemo(R0,us){var min=idleMin(),list=us.map(function(u){var o={ms:0,n:0,long:null},lp=null;
+  R0.days.forEach(function(ds){if(dayStart(ds)>Date.now())return;var P=trackOf(u,ds),a=null;
+   for(var i=0;i<P.length;i++){var p=P[i],idl=p.spd<=3&&!!p.ign;if(idl&&a==null)a=i;
+    if(a!=null&&(!idl||i===P.length-1)){var g={a:P[a].t,b:p.t},d=g.b-g.a;if(d>0){o.ms+=d;if(d>=min*60000){o.n++;if(!o.long||d>o.long.b-o.long.a){o.long=g;lp=P[a]}}}a=idl&&i<P.length-1?i:null}}});
+  return {name:u.name,o:o,place:lp?near(lp.lat,lp.lon):null}});var r=idleRows(list,min);r.cap=false;return r}
+
+/* ---- Top maintenance jobs and parts, from the work orders opened in the period ---- */
+REPS.jobs=['أكثر أعمال الصيانة','Top maintenance jobs'];REPS.parts=['أكثر قطع الغيار والإطارات','Top parts and tyres'];
+function woJob(w){var d=String(w.desc||w.title||'').split(/\r?\n/)[0].trim().replace(/\s+/g,' ').slice(0,80);if(d)return d;if(w.fault)return String(w.fault).slice(0,80);var t=MLWO[w.type];return t?T(t[0],t[1]):T('بدون وصف','No description')}
+function woNum(v){return v==null||v===''||!isFinite(+v)?null:+v}
+// Work orders as the maintenance screen keeps them: on the server for a signed-in company, otherwise in this browser
+function woAll(){if(S.source==='live'&&!mlBrowserOnly())return (MTL.gen===GEN&&MTL.wo&&!MTL.loading?Promise.resolve(MTL.wo):stAll('workOrders')).then(function(l){return (l||[]).map(function(w){var u=byId['L'+w.deviceId];
+   return {unit:u?u.id:null,dev:w.deviceId,name:u?u.name:String(w.vehicle||'#'+w.deviceId),job:woJob(w),t:Date.parse(w.opened),closed:w.closed?Date.parse(w.closed):null,down:woNum(w.downtimeH),cost:woNum(w.cost),lines:Array.isArray(w.lines)?w.lines:[]}})});
+ return Promise.resolve((arr(ls(WOK()))||wos||[]).map(function(w){var u=byId[w.unit];return {unit:w.unit,dev:u&&u.devId,name:u?u.name:String(w.unit||''),job:woJob(w),t:+w.created||Date.parse(w.created),closed:w.closed?+w.closed:null,down:woNum(w.downtimeH),cost:woNum(w.cost),lines:Array.isArray(w.lines)?w.lines:[]}}))}
+function woIn(list,R0,us){var ids={};us.forEach(function(u){ids[u.id]=1});return list.filter(function(w){return w.t>=R0.from&&w.t<R0.to&&w.unit!=null&&ids[w.unit]})}
+function jobRows(list){var by={},miss={cost:0,down:0};list.forEach(function(w){var k=w.job.toLowerCase(),x=by[k]||(by[k]={job:w.job,n:0,v:{},down:0,dn:0,cost:0,cn:0,last:0});x.n++;x.v[w.name]=1;x.last=Math.max(x.last,w.t);
+  if(w.down!=null){x.down+=w.down;x.dn++}else miss.down++;if(w.cost!=null){x.cost+=w.cost;x.cn++}else miss.cost++});
+ var L=Object.keys(by).map(function(k){return by[k]}).sort(function(a,b){return b.n-a.n||b.cost-a.cost}),cap=L.length>50;
+ return {H:[T('العمل','Job'),T('عدد الأوامر','Work orders'),T('المركبات','Vehicles'),T('ساعات التوقف','Downtime h'),T('التكلفة (ر.س)','Cost (SAR)'),T('آخر مرة','Last')],cap:cap,none:T('لا توجد أوامر عمل فُتحت في هذه الفترة','No work orders were opened in this period'),
+  rows:L.slice(0,50).map(function(x){return [x.job,x.n,Object.keys(x.v).length,x.dn?num(x.down,1):'—',x.cn?num(x.cost):'—',fD(x.last)]}),
+  note:T('من أوامر العمل التي فُتحت في الفترة، مجمعة بأول سطر من الوصف، أو بكود العطل، أو بنوع الأمر إن لم يكن له وصف.','From the work orders opened in the period, grouped by the first line of the description, or by the fault code, or by the order type when there is no description.')+
+   (miss.cost||miss.down?' '+T('أوامر بلا تكلفة: '+miss.cost+'، وبلا ساعات توقف: '+miss.down+'. لا تُحسب صفرًا.','Orders with no cost: '+miss.cost+', with no downtime: '+miss.down+'. They are not counted as zero.'):'')}}
+function partRows(list){var by={},n=0;list.forEach(function(w){w.lines.forEach(function(l){if(!l||(l.kind!=='part'&&l.kind!=='tyre'))return;var d=String(l.desc||'').trim().replace(/\s+/g,' ').slice(0,80);if(!d)return;n++;
+  var k=l.kind+'|'+d.toLowerCase(),x=by[k]||(by[k]={d:d,kind:l.kind,times:0,qty:0,cost:0,v:{}}),q=woNum(l.qty),u=woNum(l.unit);x.times++;x.v[w.name]=1;if(q!=null)x.qty+=q;if(q!=null&&u!=null)x.cost+=q*u})});
+ var L=Object.keys(by).map(function(k){return by[k]}).sort(function(a,b){return b.qty-a.qty||b.cost-a.cost}),cap=L.length>50;
+ return {H:[T('القطعة','Part'),T('النوع','Kind'),T('مرات الطلب','Times ordered'),T('الكمية','Quantity'),T('المركبات','Vehicles'),T('التكلفة (ر.س)','Cost (SAR)')],cap:cap,
+  none:T('لا توجد قطع أو إطارات في بنود تكلفة أوامر العمل لهذه الفترة','No parts or tyres in the cost lines of this period\'s work orders'),
+  rows:L.slice(0,50).map(function(x){return [x.d,T(MLLN[x.kind][0],MLLN[x.kind][1]),x.times,num(x.qty,1),Object.keys(x.v).length,num(x.cost)]}),
+  note:T('من بنود التكلفة (قطع غيار وإطارات) في أوامر العمل التي فُتحت في الفترة، مجمعة بوصف البند. أمر العمل بلا بنود لا يظهر هنا.','From the cost lines (parts and tyres) of the work orders opened in the period, grouped by the line\'s description. A work order with no lines does not show here.')}}
+function jobRep(type,R0,us){return woAll().then(function(l){var L=woIn(l,R0,us);return type==='jobs'?jobRows(L):partRows(L)})}
+var _jbLive=liveRep;liveRep=function(type,R0,us){if(type==='idle')return idleLive(R0,us);if(type==='jobs'||type==='parts')return jobRep(type,R0,us);return _jbLive(type,R0,us)};
+var _jbDemo=demoRep;demoRep=function(type,R0,us){if(type==='idle')return idleDemo(R0,us);if(type==='jobs'||type==='parts')return {H:[''],rows:[],_p:jobRep(type,R0,us)};return _jbDemo(type,R0,us)};
+// genReport takes a plain answer from demoRep; the work order reports read their list first, so they answer with a promise
+var _jbGen=genReport;genReport=function(){var sel=$('#rT');if(!sel||(sel.value!=='jobs'&&sel.value!=='parts')||S.source!=='demo')return _jbGen.apply(this,arguments);
+ var type=sel.value,R0=repDays(),msg=$('#rMsg');if(R0.err){msg.textContent=R0.err;return}var us=repUnits();if(!us.length){msg.textContent=T('لا توجد مركبات مطابقة','No matching units');return}
+ jobRep(type,R0,us).then(function(r){lastRep=r;r.title=T(REPS[type][0],REPS[type][1]);r.period=fD(R0.from)+' – '+fD(R0.to-1);msg.textContent=num(r.rows.length)+T(' صف',' rows');showRep(r)},function(e){msg.textContent=e.message})};
+REPG.forEach(function(g){if(g[3].indexOf('stops')>=0&&g[3].indexOf('idle')<0)g[3].push('idle');if(g[3].indexOf('maint')>=0)['jobs','parts'].forEach(function(k){if(g[3].indexOf(k)<0)g[3].push(k)})});
+
+/* ---- Trips and tonnes for the fleet: each calibrated truck's loads from its weight sensor (api/payload), side by side.
+   The same calculation as the analytics screen for one vehicle; a vehicle with no usable calibration gets no number. ---- */
+REPS.tonnes=['الأطنان لكل مركبة (حساس الوزن)','Tonnes per vehicle (weight sensor)'];
+var TON_MAX=30,TON_WHY={cal:['تحتاج معايرة بتذكرتي ميزان','Needs calibration with two weighbridge tickets'],none:['لا قراءات وزن والمركبة واقفة','No weight readings while standing'],
+ store:['قاعدة البيانات غير مُعدّة بعد','The database is not set up yet'],err:['تعذّر الحساب','Could not work it out']};
+function tonOne(u,R0){return fetch('api/payload?deviceId='+encodeURIComponent(u.devId)+'&from='+encodeURIComponent(new Date(R0.from).toISOString())+'&to='+encodeURIComponent(new Date(Math.min(R0.to,Date.now())).toISOString()),{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}})
+ .then(function(r){return r.json().catch(function(){return {}}).then(function(j){if(!r.ok)return {name:u.name,why:j.error==='store-not-configured'?'store':'err'};
+  if(j.status==='calibration_required')return {name:u.name,why:'cal'};if(j.status==='no_readings')return {name:u.name,why:'none'};return {name:u.name,r:j}})},function(){return {name:u.name,why:'err'}})}
+function tonRows(list,days){var H=[T('المركبة','Unit'),T('رحلات مكتملة','Complete trips'),T('أطنان مفرغة','Tonnes delivered'),T('طن للرحلة','Tonnes per trip'),T('طن في اليوم','Tonnes per day'),T('طن·كم','Tonne-km'),T('تكلفة الصيانة للطن (ر.س)','Maintenance cost per tonne (SAR)'),T('المعايرة','Calibration')],rows=[],t={n:0,w:0,k:0,cal:0},d=Math.max(1,days);
+ list.slice().sort(function(a,b){return (a.why?1:0)-(b.why?1:0)||((b.r&&b.r.totals||{}).tonnes||0)-((a.r&&a.r.totals||{}).tonnes||0)}).forEach(function(x){
+  if(x.why){rows.push([x.name,'—','—','—','—','—','—',T(TON_WHY[x.why][0],TON_WHY[x.why][1])]);return}
+  var tt=x.r.totals||{},n=tt.trips||0,w=tt.tonnes||0,c=x.r.cost,cal=x.r.calibration||{};t.n+=n;t.w+=w;t.k+=tt.tonKm||0;t.cal++;
+  rows.push([x.name,n,num(w,1),n?num(w/n,1):'—',num(w/d,1),num(tt.tonKm||0),c&&c.perTonne!=null?num(c.perTonne,2):'—',(cal.date?fD(Date.parse(cal.date)):'')+(x.r.partial?' · '+T('جزئي','partial'):'')])});
+ return {H:H,rows:rows,tot:[T('الإجمالي','Total'),t.n,num(t.w,1),t.n?num(t.w/t.n,1):'—',num(t.w/d,1),num(t.k),'',T('مركبات معايرة: ','Calibrated vehicles: ')+t.cal],
+  none:T('لا توجد مركبات','No vehicles'),note:T('الرحلة = ارتفاع ثابت في الوزن والمركبة واقفة ثم انخفاض ثابت، من قراءات حساس الوزن والمعايرة المحفوظة فقط. الرحلات التي تحتاج مراجعة لا تدخل في المجموع. تكلفة الطن من أوامر العمل التي لها تكلفة في الفترة. حتى '+TON_MAX+' مركبة و7 أيام في المرة.',
+   'A trip is a steady rise in weight while the vehicle stands, then a steady drop, from the weight sensor\'s readings and the saved calibration only. Trips that need a review are left out of the totals. The cost per tonne comes from the period\'s work orders that have a cost. Up to '+TON_MAX+' vehicles and 7 days at a time.')}}
+function tonLive(R0,us){var L=us.filter(function(u){return u.devId!=null});if(R0.days.length>7)return Promise.reject(new Error(T('هذا التقرير حتى 7 أيام في المرة','This report covers up to 7 days at a time')));
+ if(!L.length)return Promise.reject(new Error(T('لا توجد أجهزة','No devices')));if(L.length>TON_MAX)return Promise.reject(new Error(T('اختر '+TON_MAX+' مركبة أو أقل (مجموعة أو مركبة واحدة)','Pick '+TON_MAX+' vehicles or fewer (a group or one vehicle)')));
+ return poolMap(L,2,function(u){return tonOne(u,R0)}).then(function(list){return tonRows(list,R0.days.length)})}
+var _tnLive=liveRep;liveRep=function(type,R0,us){if(type==='tonnes')return tonLive(R0,us);return _tnLive(type,R0,us)};
+var _tnDemo=demoRep;demoRep=function(type,R0,us){if(type==='tonnes')return {H:[T('المركبة','Unit')],rows:[],none:T('هذا التقرير من حساس الوزن الحقيقي والمعايرة بتذكرتي ميزان، فلا يُعرض في المحاكاة.','This report comes from a real weight sensor and a calibration with two weighbridge tickets, so it is not shown in the simulation.')};return _tnDemo(type,R0,us)};
+REPG.forEach(function(g){if(g[3].indexOf('trips')>=0&&g[3].indexOf('tonnes')<0)g[3].push('tonnes')});
+
+/* ---- Dashboard: licence and insurance reminders, low-use vehicles, and a period view with a PDF ---- */
+function dxUnits(){return units.filter(function(u){return S.source==='demo'||u.devId!=null&&cuvHas(u.devId)})}
+function dDocs(){var demo=S.source==='demo',L=[],none=0;dxUnits().forEach(function(u){DOCS.forEach(function(d){var t=docDate(u,d[0]),s=docState(t);if(s==='none'){none++;return}if(s==='exp'||s==='soon')L.push({u:u,d:d,t:t})})});
+ L.sort(function(a,b){return a.t-b.t});
+ var li=L.length?L.slice(0,8).map(function(x){return '<div class="li" data-go="wasl"><div class="m"><b>'+esc(x.u.name)+'</b><div class="small muted">'+esc(T(x.d[1],x.d[2]))+' · '+fD(x.t)+'</div></div>'+docChip(x.t)+'</div>'}).join('')+(L.length>8?'<div class="small muted" style="padding:6px 2px">'+T('و','and ')+num(L.length-8)+T(' غيرها',' more')+'</div>':'')
+  :'<div class="empty">'+T('لا توجد وثائق منتهية أو تنتهي خلال 30 يومًا','No documents expired or expiring within 30 days')+'</div>';
+ return '<div class="card" id="dDocs"><h3>'+T('الرخص والتأمين والوثائق (30 يومًا)','Licences, insurance and documents (30 days)')+'<small>'+num(L.length)+'</small><button class="btn sm" type="button" data-go="wasl">'+T('الامتثال','Compliance')+'</button></h3><div class="list">'+li+'</div>'+
+  (!demo?'<p class="small muted" style="margin-top:6px">'+T('من تواريخ الانتهاء المُدخلة في شاشة الامتثال ووصل. ','From the expiry dates entered on the compliance and Wasl screen. ')+(none?T('وثائق بلا تاريخ بعد: ','Documents with no date yet: ')+num(none)+'.':'')+'</p>':'')+'</div>'}
+var LOWC={key:null,at:0,rows:null,err:null,loading:false};
+function lowLoad(){var k=GEN+'|'+S.source+'|'+lowKm();if(LOWC.key===k&&(LOWC.loading||Date.now()-LOWC.at<10*60000))return;var us=dxUnits();LOWC={key:k,at:0,rows:null,err:null,loading:true};
+ if(!us.length){LOWC.loading=false;LOWC.rows=[];LOWC.at=Date.now();return}
+ var now=Date.now(),R0=repDaysOf(ymd(now-6*864e5),ymd(now)),p=S.source==='demo'?Promise.resolve(demoRep('lowuse',R0,us)):liveRep('lowuse',R0,us);
+ p.then(function(r){if(LOWC.key!==k)return;LOWC.rows=r.rows;LOWC.loading=false;LOWC.at=Date.now();if(S.view==='dash')dX()},function(e){if(LOWC.key!==k)return;LOWC.err=e.message;LOWC.loading=false;LOWC.at=Date.now();if(S.view==='dash')dX()})}
+function dLow(){var c=LOWC,b='<div class="list">';
+ if(c.loading&&!c.rows)b+='<div class="empty">'+T('جارٍ التحميل…','Loading…')+'</div>';else if(c.err)b+='<div class="note">'+esc(c.err)+'</div>';
+ else if(!c.rows||!c.rows.length)b+='<div class="empty">'+T('كل المركبات فوق الحد في آخر 7 أيام','Every vehicle is over the limit in the last 7 days')+'</div>';
+ else b+=c.rows.slice().sort(function(a,b){return parseFloat(String(a[2]).replace(/[^\d.]/g,''))-parseFloat(String(b[2]).replace(/[^\d.]/g,''))}).slice(0,6).map(function(r){return '<div class="li"><div class="m"><b>'+esc(r[0])+'</b><div class="small muted">'+esc(r[1])+T(' كم في 7 أيام',' km in 7 days')+'</div></div><span class="chip sv-warn">'+esc(r[2])+T(' كم/يوم',' km/day')+'</span></div>'}).join('')+(c.rows.length>6?'<div class="small muted" style="padding:6px 2px">'+T('و','and ')+num(c.rows.length-6)+T(' غيرها',' more')+'</div>':'');
+ return '<div class="card" id="dLow"><h3>'+T('استخدام قليل (آخر 7 أيام)','Low use (last 7 days)')+'<small>'+T('أقل من ','Under ')+num(lowKm())+T(' كم في اليوم',' km a day')+'</small><button class="btn sm" type="button" id="dLowR">'+T('التقرير','Report')+'</button></h3>'+b+'</div>'+
+  '<p class="small muted" style="margin-top:6px">'+T('المسافة من ملخص خادم التتبع. المركبة التي لم يرسل جهازها شيئًا تظهر في تقرير «مركبات غير مستخدمة».','Distance from the tracking server\'s summary. A vehicle whose device sent nothing shows in the Unused vehicles report.')+'</p></div>'}
+function dX(){var root=$('#v-dash');if(!root)return;var el=$('#dX');if(!el){el=document.createElement('div');el.id='dX';el.className='grid g2';el.style.marginTop='14px';root.appendChild(el)}
+ lowLoad();el.innerHTML=dDocs()+dLow();var r=$('#dLowR');if(r)r.onclick=function(){go('reports');setTimeout(function(){var s=$('#rT');if(s&&s.querySelector('option[value="lowuse"]')){s.value='lowuse';s.dispatchEvent(new Event('change'));var b=$('[data-rt="lowuse"]');if(b)b.click()}},0)}}
+
+// The period view: the fleet over the chosen days, with a PDF of it alone (the printer's Save as PDF)
+var PER={f:null,t:null,busy:false,r:null,err:null,key:null};
+function perDef(){if(!PER.t){var n=Date.now();PER.t=ymd(n);PER.f=ymd(n-6*864e5)}}
+function perRep(type,R0,us){return S.source==='demo'?Promise.resolve(demoRep(type,R0,us)):liveRep(type,R0,us)}
+function perRun(){var R0=repDaysOf(PER.f,PER.t),us=dxUnits(),k=GEN+'|'+PER.f+'|'+PER.t;if(R0.err){PER.err=R0.err;PER.r=null;dPerBox();return}if(!us.length){PER.err=T('لا توجد مركبات','No vehicles');dPerBox();return}
+ PER.busy=true;PER.err=null;PER.key=k;dPerBox();var soft=function(p){return p.then(function(r){return r},function(e){return {err:e&&e.message||'Error'}})};
+ Promise.all([perRep('driver',R0,us),soft(perRep('trips',R0,us)),soft(perRep('alerts',R0,us)),soft(woAll())]).then(function(x){if(PER.key!==k)return;PER.busy=false;PER.r={R0:R0,dr:x[0],trips:x[1],al:x[2],wo:x[3].err?x[3]:woIn(x[3],R0,us),n:us.length,at:Date.now()};dPerBox()},
+  function(e){if(PER.key!==k)return;PER.busy=false;PER.err=e&&e.message||'Error';dPerBox()})}
+// Distance in whole km once it is over a thousand, so the figure fits its card
+function perKm(v){if(v==null||v==='')return '—';var n=parseFloat(String(v).replace(/[^\d.]/g,''));return isFinite(n)&&n>=1000?num(n):String(v)}
+function perBody(){var P=PER.r;if(!P)return '';var tot=P.dr.tot||[],tr=P.trips,al=P.al,wo=P.wo,wk=function(){if(wo.err)return {n:'—',c:'—',cl:'—'};var c=0,cn=0,cl=0;wo.forEach(function(w){if(w.cost!=null){c+=w.cost;cn++}if(w.closed!=null&&w.closed<P.R0.to)cl++});return {n:num(wo.length),c:cn?num(c):'—',cl:num(cl)}}(),
+  cnt=function(r){return r.err?'—':num(r.rows.length)+(r.cap?'+':'')};
+ var h='<div class="kpis" style="margin:10px 0">'+kpi('route',perKm(tot[1]),T('المسافة (كم)','Distance (km)'))+kpi('clock',tot[2]||'—',T('ساعات المحرك','Engine hours'))+kpi('equip',tot[3]?tot[3]+'%':'—',T('متوسط الاستغلال','Average utilization'))+
+  kpi('trips',cnt(tr),T('الرحلات','Trips'))+kpi('alerts',cnt(al),T('التنبيهات','Alerts'),'#d97706')+kpi('speed',tot[7]==null?'—':tot[7],T('تجاوزات السرعة','Overspeed'),'#dc2626')+kpi('drivers',tot[8]==null?'—':tot[8],T('قيادة عنيفة','Harsh driving'))+kpi('check',tot[9]==null?'—':tot[9],T('متوسط درجة السائق','Average driver score'))+
+  kpi('reports',wk.n,T('أوامر عمل فُتحت','Work orders opened'),'#2563eb')+kpi('maint',wk.c,T('تكلفة الصيانة (ر.س)','Maintenance cost (SAR)'))+'</div>';
+ var d=P.dr;h+=d.rows.length?'<div class="tw"><table><thead><tr>'+d.H.map(function(x){return '<th>'+esc(x)+'</th>'}).join('')+'</tr></thead><tbody>'+d.rows.map(function(r){return '<tr>'+r.map(function(c){return '<td>'+esc(c)+'</td>'}).join('')+'</tr>'}).join('')+'</tbody>'+(d.tot?'<tfoot><tr>'+d.tot.map(function(c){return '<td>'+esc(c)+'</td>'}).join('')+'</tr></tfoot>':'')+'</table></div>':'<div class="empty">'+T('لا توجد بيانات للفترة المحددة','No data for the selected period')+'</div>';
+ var notes=[d.note];if(tr.err)notes.push(T('تعذر تحميل الرحلات: ','Trips could not be loaded: ')+tr.err);if(al.err)notes.push(T('تعذر تحميل التنبيهات: ','Alerts could not be loaded: ')+al.err);
+ if(wo.err)notes.push(T('تعذر تحميل أوامر العمل: ','Work orders could not be loaded: ')+wo.err);else notes.push(T('أوامر العمل التي فُتحت في الفترة: '+wk.n+'، أُغلق منها '+wk.cl+'. التكلفة من الأوامر التي لها تكلفة فقط.','Work orders opened in the period: '+wk.n+', of which '+wk.cl+' are closed. The cost is from orders that have a cost only.'));
+ return h+notes.filter(Boolean).map(function(n){return '<p class="small muted" style="margin-top:6px">'+esc(n)+'</p>'}).join('')}
+function dPerBox(){var root=$('#v-dash');if(!root)return;perDef();var el=$('#dPer');
+ if(!el){el=document.createElement('div');el.id='dPer';el.className='card';el.style.marginBottom='14px';root.insertBefore(el,root.firstChild)}
+ var open=el.querySelector('details')?el.querySelector('details').open:!!PER.r,P=PER.r;
+ el.innerHTML='<details'+(open||PER.busy?' open':'')+'><summary class="row" style="cursor:pointer;gap:8px;list-style:none"><b>'+T('لوحة الفترة','Period view')+'</b><span class="small muted">'+T('المسافة والساعات والسائقون والتنبيهات والصيانة لأيام تختارها، مع ملف PDF','Distance, hours, drivers, alerts and maintenance for the days you pick, with a PDF')+'</span></summary>'+
+  '<div class="per-head"><img src="icons/favicon.svg" alt="" width="28" height="28"><b>Trackstations</b><span>'+T('لوحة الفترة','Period view')+(P?' · '+esc(fD(P.R0.from)+' – '+fD(P.R0.to-1))+' · '+T('أُنشئت ','Made ')+esc(fDT(P.at)):'')+' · '+(S.source==='demo'?T('بيانات محاكاة','Demo data'):T('بيانات خادم التتبع','Tracking server data'))+'</span></div>'+
+  '<div class="row no-print" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:10px"><label class="f">'+T('من','From')+'<input type="date" id="perF" value="'+esc(PER.f)+'" max="'+ymd(Date.now())+'"></label><label class="f">'+T('إلى','To')+'<input type="date" id="perT" value="'+esc(PER.t)+'" max="'+ymd(Date.now())+'"></label>'+
+  [[7,T('7 أيام','7 days')],[30,T('30 يومًا','30 days')]].map(function(x){return '<button class="btn sm" type="button" data-perd="'+x[0]+'">'+x[1]+'</button>'}).join('')+
+  '<button class="btn sm p" type="button" id="perGo"'+(PER.busy?' disabled':'')+'>'+T('عرض','Show')+'</button><button class="btn sm" type="button" id="perPdf"'+(P&&!PER.busy?'':' disabled')+'>'+ic('print')+T('PDF','PDF')+'</button></div>'+
+  (PER.busy?'<div class="empty">'+T('جارٍ التحميل…','Loading…')+'</div>':PER.err?'<div class="note">'+esc(PER.err)+'</div>':perBody())+'</details>';
+ var f=$('#perF'),t=$('#perT');f.onchange=function(){PER.f=this.value};t.onchange=function(){PER.t=this.value};
+ $$('[data-perd]').forEach(function(b){b.onclick=function(){var n=Date.now();PER.t=ymd(n);PER.f=ymd(n-(+b.dataset.perd-1)*864e5);perRun()}});
+ $('#perGo').onclick=perRun;$('#perPdf').onclick=function(){var d=el.querySelector('details');if(d)d.open=true;document.body.classList.add('per-print');var done=function(){document.body.classList.remove('per-print');window.removeEventListener('afterprint',done)};window.addEventListener('afterprint',done);window.print();setTimeout(done,1500)}}
+var _dxDash=rDash;rDash=function(full){var r=_dxDash.apply(this,arguments);dPerBox();dX();return r};
+(function(){var st=document.createElement('style');st.textContent='#dPer summary::-webkit-details-marker{display:none}#dPer .per-head{display:none;align-items:center;gap:10px;margin-top:8px}#dPer .per-head img{width:28px;height:28px}'+
+ '#dPer .kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}#dPer .kpi{flex-direction:column;align-items:flex-start;gap:8px}#dPer .kpi>div{min-width:0;max-width:100%}#dPer .kpi .v{font-size:clamp(17px,4.6vw,22px);overflow-wrap:anywhere}'+
+ '.kpi>div{min-width:0}.rpick .btn{white-space:normal;text-align:start;max-width:100%;line-height:1.35}'+
+ '@media print{body.per-print #v-dash>*:not(#dPer){display:none!important}body.per-print #dPer summary{display:none}body.per-print #dPer .per-head{display:flex}body.per-print #dPer{border:0}}';document.head.appendChild(st)})();
 var baseRender=render;render=function(){var r=baseRender.apply(this,arguments);liveSampleNote();return r};liveSampleNote();
 setInterval(loop,2000);clock();
 window.DTP={source:function(){return S.source},setSource:function(s){setSource(s==='live'?'live':'demo')},setTheme:function(t,f){if(t!==S.theme)setTheme(t,f)},setLang:function(l,f){if(l!==S.lang)setLang(l,f)},go:go};

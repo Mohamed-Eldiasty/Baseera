@@ -13,7 +13,7 @@ const between = (a, b) => { const i = app.indexOf(a); assert.ok(i > 0, a); const
 function reports(rows, live = {}, fix = {}, get = null) {
   const ctx = { S: { shiftH: 10, fuelPrice: 2.33 }, byId: { L1: { name: 'With fuel', live: live[1] || {} }, L2: { name: 'No fuel sensor', live: live[2] || {} } },
     engHrsFix: (ids, from, to) => { ctx.asked = { ids, from, to }; return Promise.resolve(Object.fromEntries(Object.entries(fix).filter(([k]) => ids.includes(+k)))); },
-    T: (a, b) => b, num: (v, d) => (+v).toFixed(d || 0), fDT: () => 't', dur: () => 'd', drvScore: () => 100, atText: () => '',
+    T: (a, b) => b, num: (v, d) => (+v).toFixed(d || 0), fDT: () => 't', dur: () => 'd', drvScore: () => 100, drvW: () => ({ ov: 5, ha: 3 }), atText: () => '',
     near: () => 'place', Promise, Object, Math, Date, String,
     repGet: get || (() => Promise.resolve(rows)) };
   vm.createContext(ctx);

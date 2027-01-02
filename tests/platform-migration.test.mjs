@@ -504,7 +504,7 @@ test('reports: the old fleet report as Driver behaviour, the live alert log from
   assert.match(app, /if\(type==='alerts'\)return repGet\('events',base\)/);
   assert.match(app, /repGet\('events',Object\.assign\(\{eventType:'deviceOverspeed'\},base\)\)\.then\(function\(a\)\{return a\},function\(\)\{return null\}\)/);
   assert.match(app, /else if\(S\.view==='reports'\)repSync\(\);/, 'the vehicle list follows the picker');
-  const s0 = app.indexOf('function drvScore('), src = app.slice(s0, app.indexOf('return {H:H,rows:rows,tot:tot,note:note}}', s0) + 41);
+  const s0 = app.indexOf('var DRW=null;'), src = app.slice(s0, app.indexOf('return {H:H,rows:rows,tot:tot,note:note}}', s0) + 41);
   const ctx = { T: (a) => a, S: { shiftH: 10 }, num: (v, d) => String(d ? Math.round(v * 10) / 10 : Math.round(v)) }; vm.createContext(ctx);
   vm.runInContext(src, ctx);
   assert.equal(vm.runInContext('drvScore(1,1)', ctx), 92);
@@ -557,8 +557,9 @@ test('alerts: the Traccar event history, server rules, speed limit and customer 
   assert.match(r, /trJson\('\/devices',\{q:'id='\+id\}\)\.then\(function\(l\)\{var d=Array\.isArray\(l\)\?l\[0\]:null;if\(!d\|\|d\.id!==id\)throw/, 'the device is read just before it is written');
   assert.match(r, /trJson\('\/devices\/'\+id,\{method:'PUT',body:Object\.assign\(\{\},d,\{attributes:a\}\)\}\)/);
   assert.match(r, /a\.speedLimit=kmh\/1\.852/, 'Traccar keeps the limit in knots');
-  assert.match(r, /a\.alertWhatsapp=ns\.join\(','\)/, 'the attribute the alert hook on the server reads');
-  assert.match(readFileSync(new URL('../api/events-hook.js', import.meta.url), 'utf8'), /dev\.attributes\?\.alertWhatsapp/);
+  assert.match(r, /a\[key\]=ns\.join\(','\)/, 'the attribute the alert hook on the server reads');
+  assert.match(r, /function atWaKey\(ty\)\{return ty&&AT_WA_TYPES\.indexOf\(ty\)>=0\?'alertWhatsapp_'\+ty:'alertWhatsapp'\}/, 'alertWhatsapp for every type, alertWhatsapp_<type> for one');
+  assert.match(readFileSync(new URL('../api/events-hook.js', import.meta.url), 'utf8'), /dev\??\.attributes\?\.alertWhatsapp/);
   // The event text, as the old screen
   const ctx = { T: (a) => a, num: n => String(Math.round(n)), geos: [{ tid: 30, name: 'Yard' }] }; vm.createContext(ctx);
   vm.runInContext(r.slice(r.indexOf('var ATEV='), r.indexOf('function atOn(')) + r.slice(r.indexOf('function atText('), r.indexOf('function atUnits(')), ctx);
