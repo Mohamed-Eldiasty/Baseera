@@ -173,7 +173,7 @@ test('unused vehicles: a silent device is "no data", not 0 km, and missing engin
   const live = app.slice(app.indexOf('var _useLive=liveRep'), app.indexOf('var _useDemo=demoRep'));
   assert.match(live, /nodata:true/);
   assert.match(live, /eng:engHrsRow\(r,fx\)/, 'hours are unknown when Traccar has no hour counter for the device, and Baseera\'s own where the ignition does not follow the key');
-  assert.match(app, /function engHrsRow\(r,fx\)\{var f=fx&&fx\[r\.deviceId\];if\(f\)return f\.h;return \(\+r\.startHours\|\|0\)>0/);
+  assert.match(app, /function engHrsRow\(r,fx\)\{var f=fx&&fx\[r\.deviceId\];if\(f\)return f\.h;if\(r\._dh!=null\)return r\._dh;return \(\+r\.startHours\|\|0\)>0/);
 });
 
 test('the low-use limit is kept per account (127)', () => {

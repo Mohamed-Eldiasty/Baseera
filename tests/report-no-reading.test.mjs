@@ -10,15 +10,15 @@ const app = readFileSync(new URL('../app.html', import.meta.url), 'utf8');
 const between = (a, b) => { const i = app.indexOf(a); assert.ok(i > 0, a); const j = app.indexOf(b, i + a.length); assert.ok(j > i, b); return app.slice(i, j); };
 
 // fix: what engHrsFix finds for the vehicles whose ignition reading does not follow the key (none by default)
-function reports(rows, live = {}, fix = {}) {
+function reports(rows, live = {}, fix = {}, get = null) {
   const ctx = { S: { shiftH: 10, fuelPrice: 2.33 }, byId: { L1: { name: 'With fuel', live: live[1] || {} }, L2: { name: 'No fuel sensor', live: live[2] || {} } },
     engHrsFix: (ids, from, to) => { ctx.asked = { ids, from, to }; return Promise.resolve(Object.fromEntries(Object.entries(fix).filter(([k]) => ids.includes(+k)))); },
     T: (a, b) => b, num: (v, d) => (+v).toFixed(d || 0), fDT: () => 't', dur: () => 'd', drvScore: () => 100, atText: () => '',
     near: () => 'place', Promise, Object, Math, Date, String,
-    repGet: () => Promise.resolve(rows) };
+    repGet: get || (() => Promise.resolve(rows)) };
   vm.createContext(ctx);
-  vm.runInContext(between('var ENG_OWN_DAYS=', 'function engHrsFix(') + between('function engHrsNote(', '\n// Every record between from and to') + '\n' + between('function liveRep(', 'function showRepBase(') + '\n' + between('function drvRows(', '\n return {') + '\n return {H:H,rows:rows,tot:tot,note:note}}', ctx);
-  return (type) => ctx.liveRep(type, { from: 0, to: Date.now(), days: [1, 2] }, [{ devId: 1 }, { devId: 2 }]);
+  vm.runInContext(between('var ENG_OWN_DAYS=', 'function engHrsFix(') + between('function engHrsNote(', '\n// Every record between from and to') + '\n' + between('function repMx(', 'var IGN_NOTE=') + '\n' + between('function liveRep(', 'function showRepBase(') + '\n' + between('function drvRows(', '\n return {') + '\n return {H:H,rows:rows,tot:tot,note:note}}', ctx);
+  return (type, base) => ctx.liveRep(type, base || { from: 0, to: Date.now(), days: [1, 2] }, [{ devId: 1 }, { devId: 2 }]);
 }
 const ROWS = [{ deviceId: 1, deviceName: 'With fuel', distance: 100000, spentFuel: 30, engineHours: 2 * 3600000, endHours: 9e6 },
   { deviceId: 2, deviceName: 'No fuel sensor', distance: 40000, spentFuel: 0, engineHours: 0, startHours: 0, endHours: 0 }];
@@ -83,4 +83,47 @@ test('0,0 is no location yet: never a place, never on the replay map', () => {
   const P = ctx.rpClean([{ t: 2, lat: 24.7, lon: 46.7 }, { t: 1, lat: 0, lon: 0 }, { t: 3, lat: 0, lon: 46.7 }]);
   assert.deepEqual(P.map(p => p.t), [2, 3], 'the 0,0 record is dropped; a real point on a zero line stays');
   assert.match(app, /rp\.pts=pts\.filter\(function\(x\)\{return !noFixAt\(x\.lat,x\.lon\)&&isFinite\(x\.t\)\}\)/);
+});
+
+// Dec 31 review of #80, points 2 and 3: over a period longer than a day the tracking server answers from the first and last
+// records only. It sends top speed 0 for a truck that drove, and engine hours 0 where the first record has no hours counter.
+test('a week with no top speed from the server shows a dash and says why, never 0 km/h for a truck that drove', async () => {
+  const period = [{ deviceId: 1, deviceName: 'Truck 467', distance: 820000, maxSpeed: 0, engineHours: 30 * 3600000, startHours: 1 },
+    { deviceId: 2, deviceName: 'Parked', distance: 0, maxSpeed: 0, engineHours: 0, startHours: 0 }];
+  const rep = reports(period, {}, {}, () => Promise.resolve(period));
+  const sum = await rep('summary');
+  assert.equal(sum.rows[0][3], '—', 'top speed of the truck that drove: a dash');
+  assert.equal(sum.rows[1][3], '0', 'a vehicle that did not move keeps a real 0');
+  assert.match(sum.note, /sent no top speed/);
+  const trip = [{ deviceId: 1, deviceName: 'Truck 467', duration: 3600000, distance: 60000, maxSpeed: 0, startAddress: 'a', endAddress: 'b' }];
+  const trips = await reports(trip, {}, {}, () => Promise.resolve(trip))('trips');
+  assert.equal(trips.rows[0][5], '—'); assert.match(trips.note, /sent no top speed/);
+  const drv = await rep('driver');
+  assert.match(drv.note, /sent no top speed/);
+  // a real top speed stays as it is, and no note
+  const fast = reports([{ ...period[0], maxSpeed: 50 }], {}, {}, () => Promise.resolve([{ ...period[0], maxSpeed: 50 }]));
+  const s2 = await fast('summary');
+  assert.equal(s2.rows[0][3], String(Math.round(50 * 1.852)));
+  assert.doesNotMatch(s2.note, /sent no top speed/);
+});
+test('engine hours over several days are the days added up, and days with distance and no counter are named, not counted', async () => {
+  const period = [{ deviceId: 1, deviceName: 'Truck 467', distance: 820000, maxSpeed: 0, engineHours: 0, startHours: 0, endHours: 9e7 }];
+  const daily = [
+    { deviceId: 1, distance: 120000, engineHours: 0, startHours: 0, endHours: 5e7 }, // first day: no counter at its first record
+    { deviceId: 1, distance: 300000, engineHours: 6 * 3600000, startHours: 5e7, endHours: 5e7 + 6 * 3600000 },
+    { deviceId: 1, distance: 400000, engineHours: 7.5 * 3600000, startHours: 6e7, endHours: 6e7 + 7.5 * 3600000 },
+    { deviceId: 1, distance: 0, engineHours: 0, startHours: 7e7, endHours: 7e7 } // a day parked: a real 0
+  ];
+  const rep = reports(period, {}, {}, (action, base) => Promise.resolve(base.daily ? daily : period));
+  const sum = await rep('summary');
+  assert.equal(sum.rows[0][2], '13.5', 'not the server\'s 0 for the week');
+  assert.match(sum.note, /days added up/); assert.match(sum.note, /\(1\)/, 'the one day with distance and no reading is named');
+  const util = await rep('util');
+  assert.match(util.note, /days added up/);
+  // one day or less: the daily summary is not asked for
+  let asked = 0;
+  const fresh = [{ ...period[0], endHours: 0 }]; delete fresh[0]._dh;
+  const day = reports(fresh, {}, {}, (action, base) => { if (base.daily) asked++; return Promise.resolve(fresh); });
+  const one = await day('summary', { from: Date.parse('2026-12-30T00:00:00Z'), to: Date.parse('2026-12-31T00:00:00Z'), days: [1] });
+  assert.equal(asked, 0); assert.equal(one.rows[0][2], '—', 'a day the server has no hours for: a dash, not 0');
 });
