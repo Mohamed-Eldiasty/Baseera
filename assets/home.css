@@ -55,6 +55,10 @@ html[dir="ltr"] .st-pic::after{background:linear-gradient(to right,rgba(1,4,3,.8
 .st[data-mode="3d"] .st-ch{display:block;z-index:1;height:175vh;height:175lvh;pointer-events:none}
 .st[data-mode="3d"] .st-ch:first-of-type{height:150vh;height:150lvh}
 .st[data-mode="3d"] .st-ch:last-of-type{height:135vh;height:135lvh}
+.st-rail{display:contents}
+.st[data-mode="3d"] .st-rail{display:block;position:absolute;inset:-50vh 0;inset:-50lvh 0}
+.st[data-mode="3d"] .st-ch:first-of-type .st-rail{top:0}
+.st[data-mode="3d"] .st-ch:last-of-type .st-rail{bottom:0}
 .st[data-mode="3d"] .st-box{position:sticky;top:0;height:100vh;height:100svh}
 .st[data-mode="3d"] .st-copy{pointer-events:auto;will-change:opacity,transform}
 .st[data-mode="3d"] .st-copy .l,.st[data-mode="3d"] .st-copy p{transition:none}

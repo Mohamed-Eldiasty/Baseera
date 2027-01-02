@@ -125,6 +125,11 @@ function start() {
   }
   for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(ev, e => { if (auto && !(e.target.closest && e.target.closest('#st-auto,#st-play,#st-again')) && !(ev === 'keydown' && /^(Tab|Shift|Control|Alt|Meta)$/.test(e.key))) play(false); }, { passive: true });
   $('st-auto').addEventListener('click', () => play(!auto));
+  // a keyboard user who tabs to a button of another chapter is taken to that chapter
+  story.addEventListener('focusin', e => {
+    const c = mode === '3d' && e.target.closest('.st-ch'); if (!c) return; const k = +c.dataset.k, v = at(scrollY);
+    if (v < k + (k ? .2 : 0) || v > k + .85) requestAnimationFrame(() => go(k === LAST - 1 ? k + .8 : k ? k + .5 : 0));
+  });
   $('st-play').addEventListener('click', () => play(true));
   $('st-again').addEventListener('click', () => { go(0); goal = p = 0; play(true); });
   $('st-light').addEventListener('click', () => use('light', true));
