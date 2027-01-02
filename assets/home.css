@@ -120,7 +120,7 @@ html[dir="rtl"] .st-line .fill{transform-origin:right}
 header{transition:background .3s,border-color .3s}
 header .wrap{max-width:1480px}
 @media(max-width:1460px){.hact{margin-inline-start:auto}.menu{margin-inline-start:0}}
-@media(min-width:760px) and (max-width:1460px){.hact .btn.p{display:inline-flex}}
+@media(min-width:760px) and (max-width:1460px){.hact .btn.p{display:inline-flex}nav.tabs.open{inset-inline:auto 22px;width:280px;top:78px;border:1px solid var(--line);border-radius:18px;box-shadow:0 24px 60px rgba(0,0,0,.35)}}
 header.over{background:linear-gradient(rgba(1,4,3,.72),rgba(1,4,3,0)) no-repeat;background-clip:padding-box;backdrop-filter:none;border-bottom-color:transparent;color:var(--tx)}
 header.over .sadu{visibility:hidden}
 
