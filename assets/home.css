@@ -122,6 +122,8 @@ header .wrap{max-width:1480px}
 @media(max-width:1460px){.hact{margin-inline-start:auto}.menu{margin-inline-start:0}}
 @media(min-width:760px) and (max-width:1460px){.hact .btn.p{display:inline-flex}nav.tabs.open{inset-inline:auto 22px;width:280px;top:78px;border:1px solid var(--line);border-radius:18px;box-shadow:0 24px 60px rgba(0,0,0,.35)}}
 header.over{background:linear-gradient(rgba(1,4,3,.72),rgba(1,4,3,0)) no-repeat;background-clip:padding-box;backdrop-filter:none;border-bottom-color:transparent;color:var(--tx)}
+/* in the light version the words scroll under it, so it turns dark once the page has moved */
+header.over.dim{background:rgba(1,8,6,.9);border-bottom-color:rgba(243,238,227,.12)}
 header.over .sadu{visibility:hidden}
 
 @media(max-aspect-ratio:105/100){

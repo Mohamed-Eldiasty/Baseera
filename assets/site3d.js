@@ -142,6 +142,7 @@ function start() {
   /* ---- header over the story, and what wakes the page up ---- */
   function scrolled() {
     moved = performance.now(); const on = home.classList.contains('on'), r = on ? story.getBoundingClientRect() : null, over = !!r && r.bottom > head.offsetHeight; inView = !!r && r.bottom > 0 && r.top < innerHeight;
+    head.classList.toggle('dim', over && mode !== '3d' && scrollY > 40);
     if (over !== head.classList.contains('over')) { head.classList.toggle('over', over); if (over) head.dataset.theme = 'navy'; else delete head.dataset.theme; }
     if (on && top.length) goal = at(scrollY); run();
   }
