@@ -915,7 +915,7 @@ html[dir="rtl"] .it.sel{box-shadow:inset -3px 0 0 var(--acc)}
 /* Phone: the menu opens from a button as a sheet with the six sections, in place of the row of unnamed icons. */
 .mnb{display:none}.mback{display:none}
 @media(max-width:860px){
-  .mnb{display:inline-flex}
+  .mnb{display:inline-flex;align-items:center;justify-content:center}
   .side{position:fixed;top:0;bottom:0;inset-inline-start:0;width:min(86vw,320px);z-index:2001;flex-direction:column;overflow-x:hidden;overflow-y:auto;
     transform:translateX(-105%);visibility:hidden;transition:transform .2s,visibility 0s .2s;box-shadow:0 0 40px rgba(0,0,0,.35)}
   [dir=rtl] .side{transform:translateX(105%)}
@@ -929,8 +929,11 @@ html[dir="rtl"] .it.sel{box-shadow:inset -3px 0 0 var(--acc)}
   .nav .cnt{position:static;font-size:11px;padding:0 7px;min-width:20px}
   .top h1{display:block;flex:1;min-width:0;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
-@media(max-width:460px){.top h1{display:none}}
 @media(max-width:460px){.top{gap:6px;padding:8px}.ib{width:34px;height:34px}.top .srch input{width:96px}.src span.t{display:none}}
+/* Phone top bar: the screen's name stays, cut with an ellipsis when long; the search box shrinks to its icon until it is used,
+   and the full-screen button goes on the narrowest phones so nothing runs past the edge. */
+@media(max-width:460px){.top h1{display:block;font-size:15px}.top .sp{display:none}.top .srch input{width:34px;padding:8px 0;padding-inline-start:32px;cursor:pointer}.top .srch input:focus{width:150px;padding-inline-end:8px;cursor:text}}
+@media(max-width:400px){#fsBtn{display:none}}
 @media print{
   body{overflow:visible;background:#fff;color:#000}
   .side,.top,.no-print,.toasts{display:none!important}
