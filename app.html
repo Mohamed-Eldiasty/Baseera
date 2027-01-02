@@ -1595,6 +1595,7 @@ var IC={
  audit:'<path d="M12 8v4l3 2"/><path d="M3.05 11a9 9 0 1 1 .5 4M3 4v5h5"/>',
  registry:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
  accounts:'<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M8 6V4h8v2M3 11h18M10 14h4"/>',
+ protocols:'<circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/>',
  onboard:'<path d="M12 3v10"/><path d="M8 9l4 4 4-4"/><rect x="4" y="15" width="16" height="5" rx="1.5"/>',
  customers:'<circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.2 3-5 6-5s5.4 1.8 6 5"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14.2c2.6.2 4.4 1.8 5 4.8"/>',
 companies:'<path d="M3 21h18M5 21V7l7-4 7 4v14"/><path d="M9 10h1M14 10h1M9 14h1M14 14h1"/>',
@@ -3861,14 +3862,14 @@ var VAT=0.15;
 function sar(v){return num(v)+T(' ر.س',' SAR')}
 function chipH(cls,txt){return '<span class="chip '+cls+'">'+txt+'</span>'}
 function addView(id){if($('#v-'+id))return;var s=document.createElement('section');s.className='view';s.id='v-'+id;$('.views').appendChild(s)}
-['insights','trips','cold','wasl','rental','billing','integ','tco','driverapp'].forEach(addView);
+['insights','trips','cold','wasl','rental','billing','integ','tco','driverapp','protocols'].forEach(addView);
 NAV.length=0;
 // Six short sections instead of one long list. Every screen keeps its id, so an old #link still opens it.
 // A section entry is ['sec', Arabic, English, icon]; the screens under it follow until the next section.
 [['sec','المتابعة','Monitoring','map'],['dash','لوحة المتابعة','Dashboard'],['map','الخريطة الحية','Live map'],['alerts','التنبيهات','Alerts'],['replay','إعادة المسار','Trip replay'],['geo','السياج الجغرافي','Geofences'],['trips','الرحلات والتوزيع','Trips & dispatch'],
  ['sec','التقارير والتحليلات','Reports & analytics','reports'],['reports','التقارير','Reports'],['analytics','التحليلات','Analytics'],['insights','رؤى ذكية','Smart insights'],['tco','تكلفة الملكية','Cost of ownership'],
  ['sec','الأسطول','Fleet','assets'],['assets','الأصول','Assets'],['drivers','السائقون','Drivers'],['driverapp','تطبيق السائق','Driver app'],['fuel','الوقود','Fuel'],['cold','سلسلة التبريد','Cold chain'],['maint','الصيانة','Maintenance'],['equip','إدارة المعدات','Equipment'],['insp','الفحص الرقمي','Inspections'],
- ['sec','الأجهزة والشرائح','Devices & SIM cards','devices'],['devices','حالة الأجهزة','Device health'],['sens','الحساسات','Sensors'],['cam','الكاميرات','Cameras'],['onboard','تركيب الأجهزة','Install devices'],['registry','سجل الأجهزة والمركبات','Device and vehicle registry'],['sims','تجديد شرائح SIM','SIM renewals'],['ready','اكتمال بيانات التسجيل','Registration data check'],
+ ['sec','الأجهزة والشرائح','Devices & SIM cards','devices'],['devices','حالة الأجهزة','Device health'],['sens','الحساسات','Sensors'],['cam','الكاميرات','Cameras'],['onboard','تركيب الأجهزة','Install devices'],['protocols','الأجهزة والبروتوكولات المدعومة','Supported devices and protocols'],['registry','سجل الأجهزة والمركبات','Device and vehicle registry'],['sims','تجديد شرائح SIM','SIM renewals'],['ready','اكتمال بيانات التسجيل','Registration data check'],
  ['sec','العملاء والأعمال','Customers & business','billing'],['customers','العملاء','Customers'],['accounts','حسابات الشركات ومستوى الخدمة','Company accounts and service levels'],['companies','الشركات والمستخدمون','Companies and users'],['wasl','الامتثال ووصل','Compliance & Wasl'],['rental','التأجير','Rental'],['billing','الفوترة','Billing'],['integ','التكاملات','Integrations'],
  ['sec','الإعدادات والدعم','Settings & support','settings'],['settings','الإعدادات','Settings'],['support','الدعم الفني','Support'],['audit','سجل التغييرات','Change log']].forEach(function(n){NAV.push(n)});
 /* The menu shows the section headers; a section opens with a click and stays as the user left it.
@@ -4604,7 +4605,7 @@ function dvSms(d,settings){var s=settings||{},m=String(d.model||'').toUpperCase(
  if(!host)return '<div class="note">'+T('عنوان خادم التتبع غير مسجل في إعدادات الشركة، فلا يمكن كتابة رسائل الإعداد. سجّله من الإعدادات، خانة عنوان خادم GPS.','The tracking server address is not set in the company settings, so the setup text cannot be written. Set it in Settings, in the GPS server address field.')+'</div>';
  if(/^FM[BCTP]|^FMM|^FMU/.test(m)){txt='  setparam 2001:'+apn+';2004:'+host+';2005:5027;2006:0';note=T('Teltonika: المنفذ 5027 (TCP). المسافتان في البداية مطلوبتان إن لم يوجد اسم مستخدم وكلمة مرور SMS على الجهاز.','Teltonika: port 5027 (TCP). The two leading spaces are needed when the device has no SMS user name and password.')}
  else if(/VL|GT06|JM|JC|CONCOX|JIMI/.test(m)){txt='APN,'+apn+'#\nSERVER,1,'+host+',5023,0#';note=T('Jimi/Concox (بروتوكول GT06): المنفذ 5023. أكّد صيغة الأوامر من دليل Jimi؛ وإن كان الجهاز يعمل بـ JT808 فاستخدم المنفذ 5015.','Jimi/Concox (GT06 protocol): port 5023. Check the command format in the Jimi manual; a device on JT808 uses port 5015.')}
- else{txt='Server: '+host+'\nPort: '+T('حسب بروتوكول الجهاز','by the device protocol');note=T('الخادم يستقبل الآن Teltonika على المنفذ 5027 وJimi/Concox (GT06) على 5023. جهاز ببروتوكول آخر يحتاج فتح منفذه على الخادم أولًا.','The server takes Teltonika on port 5027 and Jimi/Concox (GT06) on 5023 now. A device on another protocol needs its port opened on the server first.')}
+ else{txt='Server: '+host+'\nPort: '+T('حسب بروتوكول الجهاز','by the device protocol');note=T('اعرف بروتوكول الجهاز ومنفذه من شاشة الأجهزة والبروتوكولات المدعومة. جهاز على بروتوكول لم يستقبل عليه الخادم بعد قد يحتاج فتح منفذه هناك أولًا.','Find the device protocol and its port on the Supported devices and protocols screen. A device on a protocol the server has not received on yet may need its port opened there first.')}
  return '<p class="small muted">'+esc(note)+'</p><pre class="mono" id="dvSmsT" dir="ltr" style="white-space:pre-wrap;background:var(--bg2,#f4f4f4);padding:10px;border-radius:8px">'+esc(txt)+'</pre><p class="small muted">'+T('IMEI في المنصة: ','IMEI on the platform: ')+'<b class="mono" dir="ltr">'+esc(d.uniqueId||'')+'</b>. '+T('يجب أن يطابق IMEI الجهاز تمامًا. هذه الرسائل للنسخ فقط، والمنصة لا ترسل شيئًا للجهاز.','It must match the device IMEI exactly. This text is for copying only; the platform sends nothing to the device.')+'</p>'}
 function dvWire(ed){function done(){SRV.devedit=null;if(typeof liveRefresh==='function')liveRefresh();rDevices(true)}
  $$('[data-dve]').forEach(function(b){b.onclick=function(){var d=ed.raw[+b.dataset.dve];if(!d)return;var before=d.attributes&&d.attributes.customer||'';
@@ -4748,6 +4749,86 @@ function rDevices(full){
 
 // Screens that read the company database on the server (old platform: readiness, audit). The server decides who may
 // read them from the signed-in account; the access key alone is not enough. One request per open of the screen.
+// ---------- Devices and protocols: every device type and protocol the receiver can decode, searchable ----------
+// The list comes from assets/protocols.js (default ports only), loaded the first time the screen opens.
+// Whether a protocol works on this server is read at run time: a protocol shows as receiving only when the latest
+// positions of the signed-in account's own devices arrived on it. Nothing here says which ports are open.
+var PR={q:'',tr:'',lv:'',max:60,live:null,host:null},PRJS=null;
+var PRNOTE={teltonika:['في إعدادات الجهاز اجعل Data Protocol على Codec 8 أو Codec 8 Extended؛ Codec JSON لا يُقرأ. قراءات الشاحنة في FMC650 تصل بأرقامها وتحتاج تسمية بجهاز حقيقي.','In the device settings set Data Protocol to Codec 8 or Codec 8 Extended; Codec JSON is not read. FMC650 truck readings arrive by number and need naming with a real device.'],
+ jt808:['أجهزة Jimi JC450 وJC451: الموقع والحالة فقط، والفيديو يمر عبر jt1078 ولم يُجرَّب.','Jimi JC450 and JC451: location and status only; video goes through jt1078 and was not tried.'],
+ jt1078:['بث الفيديو لكاميرات JT808. لم يُجرَّب.','Video from JT808 cameras. Not tried.'],
+ gt06:['رسائل التجربة مكتوبة من مستندات GT06 وLL301.','The test messages were written from the GT06 and LL301 documents.']};
+function prData(){if(window.BASEERA_PROTOCOLS)return Promise.resolve(window.BASEERA_PROTOCOLS);if(PRJS)return PRJS;
+ PRJS=new Promise(function(res,rej){var s=document.createElement('script');s.src='/assets/protocols.js';s.onload=function(){window.BASEERA_PROTOCOLS?res(window.BASEERA_PROTOCOLS):rej(new Error('protocols'))};s.onerror=function(){PRJS=null;rej(new Error('protocols'))};document.head.appendChild(s)});return PRJS}
+// The latest position of each of the account's devices, grouped by the protocol it arrived on, and the server address for devices.
+function prLive(full){var c=PR.live;if(c&&c.gen===GEN&&(c.loading||!full))return c;
+ if(S.source!=='live'||S.via!=='session')return PR.live={gen:GEN};
+ var g=GEN,me=PR.live={gen:g,loading:true,by:c&&c.gen===g?c.by:null};
+ Promise.all([trJson('/positions'),fetch('api/store',{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}}).then(function(r){return r.ok?r.json():null},function(){return null})])
+  .then(function(x){var by={};(x[0]||[]).forEach(function(p){var k=String(p.protocol||'');if(!k)return;var t=Date.parse(p.serverTime||p.fixTime||'')||0,b=by[k]||(by[k]={dev:{},n:0,last:0});
+    if(!b.dev[p.deviceId]){b.dev[p.deviceId]=1;b.n++}if(t>b.last)b.last=t});
+   var st=x[1]&&x[1].settings,l=ls('dtp-gpshost');return {by:by,host:st&&st.gpsHost||l&&l.host||'',apn:st&&st.apn||l&&l.apn||''}})
+  .then(function(d){if(g!==GEN||PR.live!==me)return;me.loading=false;me.by=d.by;me.host=d.host;me.apn=d.apn;if(S.view==='protocols')rProtocols(false)},
+   function(e){if(g!==GEN||PR.live!==me)return;me.loading=false;me.err=e.message;if(S.view==='protocols')rProtocols(false)});
+ return me}
+function prTr(t){return t==='t'?'TCP':t==='u'?'UDP':t==='tu'?'TCP / UDP':T('الخادم يتصل بالمزوّد','The server connects out')}
+function prLvl(n){return n===2?chipH('sv-info',T('جرّبناه برسائل تجريبية','Tried by us with test messages')):n===1?'<span class="chip">'+T('له اختبار في الكود','Has a code test')+'</span>':chipH('sv-warn',T('بلا اختبار','No test'))}
+function prRecv(b){if(!b)return '';var fresh=Date.now()-b.last<864e5;
+ return fresh?chipH('st-moving',T('يستقبل الآن: ','Receiving now: ')+num(b.n)+T(' جهاز',' devices')):chipH('sv-warn',T('آخر بيانات ','Last data ')+(b.last?fDT(b.last):'—'))}
+function prMatch(r,q){if(!q)return true;if(r[0].indexOf(q)>=0||String(r[1])===q)return true;for(var i=0;i<r[5].length;i++)if(r[5][i].toLowerCase().indexOf(q)>=0)return true;return false}
+function prRows(all,lv){var q=PR.q.trim().toLowerCase(),by=lv&&lv.by||{};
+ return all.filter(function(r){if(PR.tr==='tcp'&&r[2].indexOf('t')<0)return false;if(PR.tr==='udp'&&r[2].indexOf('u')<0)return false;
+  if(PR.lv==='recv'&&!by[r[0]])return false;if(PR.lv==='tried'&&r[3]!==2)return false;if(PR.lv==='test'&&r[3]<1)return false;return prMatch(r,q)})}
+function prList(all,lv){var rows=prRows(all,lv),by=lv&&lv.by||{},q=PR.q.trim().toLowerCase(),show=rows.slice(0,PR.max);
+ var models=function(r){var m=r[5];if(!m.length)return '<span class="muted">—</span>';
+  var hit=q?m.filter(function(x){return x.toLowerCase().indexOf(q)>=0}):[],first=(hit.length?hit:m).slice(0,4);
+  return esc(first.join('، '))+(m.length>first.length?' <span class="muted small">'+T('و','+')+num(m.length-first.length)+T(' أخرى',' more')+'</span>':'')};
+ var h='<p class="small muted" style="margin:8px 0">'+T('النتائج: ','Results: ')+'<b>'+num(rows.length)+'</b> '+T('بروتوكول','protocols')+'</p>';
+ if(/vl863/.test(q))h+='<div class="note">'+T('Jimi VL863P: بروتوكوله غير مؤكد، فاسمه ليس في قائمة الأجهزة المعروفة ولم تنشر Jimi مستنده. اطلب من Jimi أو المورد مستند البروتوكول واسأل: GT06 أم JT808؟','Jimi VL863P: its protocol is not confirmed. The name is not in the known device list and Jimi has not published its document. Ask Jimi or the supplier for the protocol document: GT06 or JT808?')+'</div>';
+ if(!rows.length)return h+'<p class="muted">'+T('لا توجد نتائج. جرّب اسم الشركة المصنعة أو رقم الموديل أو اسم البروتوكول.','No results. Try the maker, the model number or the protocol name.')+'</p>';
+ h+='<div class="tw"><table><thead><tr><th>'+T('البروتوكول','Protocol')+'</th><th>'+T('المنفذ','Port')+'</th><th>'+T('النقل','Transport')+'</th><th>'+T('الحالة','Status')+'</th><th>'+T('الأجهزة','Devices')+'</th><th></th></tr></thead><tbody>'+
+  show.map(function(r){return '<tr><td class="mono" dir="ltr"><b>'+esc(r[0])+'</b></td><td class="mono" dir="ltr">'+(r[1]||'—')+'</td><td dir="ltr">'+prTr(r[2])+'</td><td><div class="row" style="gap:4px;flex-wrap:wrap">'+prLvl(r[3])+prRecv(by[r[0]])+'</div></td><td class="small">'+models(r)+'</td><td><button class="btn sm" type="button" data-prh="'+esc(r[0])+'">'+T('طريقة التوصيل','How to connect')+'</button></td></tr>'}).join('')+'</tbody></table></div>';
+ if(rows.length>show.length)h+='<button class="btn sm" type="button" id="prMore" style="margin-top:8px">'+T('عرض المزيد','Show more')+' ('+num(rows.length-show.length)+')</button>';
+ return h}
+// The steps to point a device at the server for one protocol. The server address comes from the company settings.
+function prHow(r,lv){var host=lv&&lv.host||'',apn=lv&&lv.apn||'<APN>',h='<h4>'+T('توصيل جهاز على ','Connect a device on ')+'<span class="mono" dir="ltr">'+esc(r[0])+'</span></h4>';
+ if(r[2]==='s')return h+'<p>'+T('هذا البروتوكول بلا منفذ: الخادم هو الذي يتصل بخدمة المزوّد بحساب لديه، فيحتاج إعدادًا خاصًا من فريق الخادم قبل أي جهاز.','This protocol has no port: the server connects to the provider\'s service with an account there, so it needs special setup by the server team before any device.')+'</p>';
+ var addr=host?'<b class="mono" dir="ltr">'+esc(host)+'</b>':'<span style="color:var(--crit)">'+T('غير مسجل بعد. سجّله في الإعدادات، خانة عنوان خادم GPS.','Not set yet. Set it in Settings, in the GPS server address field.')+'</span>';
+ h+='<ol style="padding-inline-start:20px;line-height:1.9">'+
+  '<li>'+T('سجّل الجهاز في Trackstations برقم IMEI من شاشة تركيب الأجهزة.','Register the device in Trackstations by its IMEI on the Install devices screen.')+'</li>'+
+  '<li>'+T('في إعدادات الجهاز (رسالة SMS أو برنامج الشركة المصنعة) اكتب: عنوان الخادم ','In the device settings (an SMS or the maker\'s configurator) enter: server address ')+addr+T('، المنفذ ',', port ')+'<b class="mono" dir="ltr">'+r[1]+'</b>'+T('، النقل ',', transport ')+'<b dir="ltr">'+prTr(r[2])+'</b>'+T('، وAPN الشريحة.',', and the SIM APN.')+'</li>'+
+  '<li>'+T('شغّل الجهاز وانتظر دقائق: يظهر الجهاز متصلًا، ويظهر هذا البروتوكول هنا بحالة يستقبل الآن.','Power the device and wait a few minutes: the device shows online, and this protocol shows here as receiving now.')+'</li>'+
+  '<li>'+T('إن لم تصل بيانات: تأكد من باقة البيانات وAPN والعنوان والمنفذ وتطابق IMEI. وإن كان هذا أول جهاز على البروتوكول فقد لا يكون منفذه مفتوحًا على الخادم بعد؛ يفتحه فريق الخادم في المستقبل وفي جدار الحماية.','If no data arrives: check the data plan, APN, address, port and that the IMEI matches. If this is the first device on the protocol, its port may not be open on the server yet; the server team opens it in the receiver and in the firewall.')+'</li>'+
+  '<li>'+T('إن وصلت المواقع بأوقات خاطئة فراجع ساعة الجهاز ومنطقته الزمنية.','If positions arrive with wrong times, check the device clock and time zone.')+'</li></ol>';
+ var txt='';if(host&&r[0]==='teltonika')txt='  setparam 2001:'+apn+';2004:'+host+';2005:'+r[1]+';2006:0';
+ else if(host&&r[0]==='gt06')txt='APN,'+apn+'#\nSERVER,1,'+host+','+r[1]+',0#';
+ if(txt)h+='<p class="small muted">'+T('رسالة SMS للإعداد (راجع صيغتها في دليل الجهاز):','Setup SMS (check its format in the device manual):')+'</p><pre class="mono" dir="ltr" style="white-space:pre-wrap;background:var(--bg2,#f4f4f4);padding:10px;border-radius:8px">'+esc(txt)+'</pre>';
+ if(PRNOTE[r[0]])h+='<div class="note">'+T(PRNOTE[r[0]][0],PRNOTE[r[0]][1])+'</div>';
+ h+='<p class="small muted">'+(r[3]===2?T('جرّبنا فك رسائل هذا البروتوكول برسائل كتبناها من مستندات الشركة، وليس بجهاز حقيقي.','We tried decoding this protocol with messages written from the maker\'s documents, not with a real device.'):r[3]===1?T('لمفكّك هذا البروتوكول اختبار في الكود، ولم نجرّبه نحن. جرّبه بجهاز حقيقي قبل أي عميل.','This protocol\'s decoder has a test in the code, and we have not tried it ourselves. Try it with a real device before any customer.'):T('لا يوجد اختبار لهذا البروتوكول. جرّبه بجهاز حقيقي قبل أي عميل.','There is no test for this protocol. Try it with a real device before any customer.'))+(r[4]?' '+T('يدعم ','It supports ')+num(r[4])+T(' نوعًا من الأوامر.',' command types.'):'')+'</p>';
+ if(r[5].length)h+='<details><summary class="small">'+T('الأجهزة المعروفة على هذا البروتوكول (','Known devices on this protocol (')+num(r[5].length)+')</summary><p class="small">'+esc(r[5].join('، '))+'</p></details>';
+ return h}
+function rProtocols(full){var el=$('#v-protocols');if(!el)return;var data=window.BASEERA_PROTOCOLS;
+ if(!data){el.innerHTML='<p class="muted">'+T('جارِ تحميل القائمة…','Loading the list…')+'</p>';prData().then(function(){if(S.view==='protocols')rProtocols(false)},function(){if(S.view==='protocols')el.innerHTML='<div class="note">'+T('تعذر تحميل قائمة البروتوكولات. أعد المحاولة.','The protocol list could not be loaded. Try again.')+'</div>'});return}
+ var all=data.rows,lv=prLive(full),live=S.source==='live'&&S.via==='session',recv=lv.by?Object.keys(lv.by).length:null,nm=0;all.forEach(function(r){nm+=r[5].length});
+ var h='<div class="kpis">'+kpi('devices',num(all.length),T('بروتوكول يفهمه المستقبل','Protocols the receiver decodes'))+kpi('assets',num(nm),T('موديل جهاز معروف','Known device models'))+
+  kpi('route',recv==null?'—':num(recv),T('بروتوكول يستقبل من أجهزتك','Protocols receiving from your devices'),'#16a34a')+kpi('check',num(all.filter(function(r){return r[3]===2}).length),T('جرّبناه برسائل تجريبية','Tried by us with test messages'))+'</div>';
+ h+='<div class="note">'+T('هذه القائمة هي ما يستطيع برنامج المستقبل فك رسائله، وليست وعدًا بأن كل جهاز يعمل اليوم. البروتوكول يعمل على خادمك بعد فتح منفذه هناك، وتظهر حالة «يستقبل الآن» فقط عندما تصل بيانات أجهزتك عليه فعلًا. جرّبنا ثلاثة بروتوكولات فقط (teltonika وgt06 وjt808) برسائل كتبناها من مستندات الشركات، لا بأجهزة حقيقية. جرّب كل جهاز بوحدة حقيقية قبل أي عميل.','This list is what the receiver software can decode, not a promise that every device works today. A protocol works on your server after its port is opened there, and «Receiving now» shows only when data from your devices really arrives on it. We tried three protocols only (teltonika, gt06 and jt808), with messages written from the makers\' documents, not real devices. Try every device with a real unit before any customer.')+
+  (live?(lv.err?' <b>'+T('تعذر قراءة آخر المواقع: ','The latest positions could not be read: ')+esc(lv.err)+'</b>':lv.loading&&!lv.by?' '+T('جارِ قراءة آخر المواقع…','Reading the latest positions…'):''):' '+T('سجّل الدخول بالمصدر المباشر لترى أي البروتوكولات تستقبل من أجهزتك الآن.','Sign in with the live source to see which protocols receive from your devices now.'))+'</div>';
+ h+='<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">'+
+  '<label class="f" style="flex:1;min-width:220px">'+T('ابحث بالشركة المصنعة أو الموديل أو البروتوكول أو المنفذ','Search by maker, model, protocol or port')+'<input type="search" id="prQ" autocomplete="off" dir="auto" value="'+esc(PR.q)+'" placeholder="Teltonika, Concox, Queclink, gt06, 5027…"></label>'+
+  '<label class="f">'+T('النقل','Transport')+'<select id="prTr"><option value="">'+T('الكل','All')+'</option><option value="tcp"'+(PR.tr==='tcp'?' selected':'')+'>TCP</option><option value="udp"'+(PR.tr==='udp'?' selected':'')+'>UDP</option></select></label>'+
+  '<label class="f">'+T('الحالة','Status')+'<select id="prLv"><option value="">'+T('الكل','All')+'</option>'+(live?'<option value="recv"'+(PR.lv==='recv'?' selected':'')+'>'+T('يستقبل من أجهزتك','Receiving from your devices')+'</option>':'')+'<option value="tried"'+(PR.lv==='tried'?' selected':'')+'>'+T('جرّبناه','Tried by us')+'</option><option value="test"'+(PR.lv==='test'?' selected':'')+'>'+T('له اختبار','Has a test')+'</option></select></label>'+
+  '</div><div id="prList">'+prList(all,lv)+'</div></div>';
+ el.innerHTML=h;
+ var redo=function(){$('#prList').innerHTML=prList(all,lv);wire()};
+ function wire(){$$('[data-prh]').forEach(function(b){b.onclick=function(){var r=all.find(function(x){return x[0]===b.dataset.prh});if(!r)return;
+   openModal(prHow(r,PR.live)+'<div class="ft">'+(S.user&&S.user.admin&&live?'<button class="btn" type="button" id="prGo">'+T('تركيب الأجهزة','Install devices')+'</button>':'')+'<button class="btn p" type="button" id="mC">'+T('إغلاق','Close')+'</button></div>');
+   $('#mC').onclick=closeModal;var g=$('#prGo');if(g)g.onclick=function(){closeModal();go('onboard')}}});
+  var m=$('#prMore');if(m)m.onclick=function(){PR.max+=120;redo()}}
+ wire();
+ $('#prQ').oninput=function(){PR.q=this.value;PR.max=60;redo()};
+ $('#prTr').onchange=function(){PR.tr=this.value;PR.max=60;redo()};
+ $('#prLv').onchange=function(){PR.lv=this.value;PR.max=60;redo()}}
 var SRV={};
 function srvLoad(k,path,full){var c=SRV[k];if(!full&&c)return c;if(c&&c.loading&&c.gen===GEN)return c;
  if(S.source!=='live'||S.via!=='session'){SRV[k]={gen:GEN};return SRV[k]}
@@ -5348,8 +5429,8 @@ var _crRAlerts=rAlerts;
 rAlerts=function(full){var fresh=full||!$('#alTbl');_crRAlerts.apply(this,arguments);if(fresh||!$('#crCard'))crRender()};
 /* ---------- Overrides ---------- */
 var _render=render;
-render=function(v,full){switch(v){case 'trips':rTrips();break;case 'cold':rCold();break;case 'wasl':rWasl(full);break;case 'rental':rRental();break;case 'billing':rBilling(full);break;case 'integ':rInteg();break;case 'tco':rTco();break;case 'driverapp':rDriverApp();break;case 'insights':rInsights();break;case 'sims':rSims();break;case 'devices':rDevices(full);break;case 'ready':rReady(full);break;case 'audit':rAudit(full);break;case 'support':rSupport(full);break;case 'companies':rCompanies(full);break;case 'registry':rRegistry(full);break;case 'accounts':rAccounts(full);break;case 'customers':rCustomers(full);break;case 'onboard':rOnboard(full);break;default:_render(v,full)}};
-refreshAll=function(){badges();badgeSrc();var still=['ready','audit','support','companies','registry','accounts','customers','onboard','reports','settings','replay','insp','cam','equip','assets','analytics','wasl','rental','billing','integ','tco','driverapp','insights','cold'];if(still.indexOf(S.view)<0&&!(S.view==='maint'&&S.source==='live'&&(mlTab==='ins'||$('#modal').classList.contains('on'))))render(S.view,false);else if(S.view==='analytics'&&S.source==='live'&&$('#anSrv')&&AN2.uk!==atKey())rAnalytics();else if(S.view==='reports')repSync();else if(S.view==='replay'&&$('#rpU')&&($('#rpU').options.length!==units.length||rpDL&&byId[rpDL]))rpUnits();else if(S.view==='equip'&&S.source==='live'&&$('#eqLive')&&EQ.k!==eqKey()&&!$('#modal').classList.contains('on')&&(!document.activeElement||document.activeElement.id!=='eT'))rEquip();else if(S.view==='assets'&&!$('#modal').classList.contains('on')&&document.activeElement&&document.activeElement.id!=='aQq'&&document.activeElement.tagName!=='SELECT')rAssets()};
+render=function(v,full){switch(v){case 'trips':rTrips();break;case 'cold':rCold();break;case 'wasl':rWasl(full);break;case 'rental':rRental();break;case 'billing':rBilling(full);break;case 'integ':rInteg();break;case 'tco':rTco();break;case 'driverapp':rDriverApp();break;case 'insights':rInsights();break;case 'sims':rSims();break;case 'devices':rDevices(full);break;case 'ready':rReady(full);break;case 'audit':rAudit(full);break;case 'support':rSupport(full);break;case 'companies':rCompanies(full);break;case 'registry':rRegistry(full);break;case 'accounts':rAccounts(full);break;case 'customers':rCustomers(full);break;case 'onboard':rOnboard(full);break;case 'protocols':rProtocols(full);break;default:_render(v,full)}};
+refreshAll=function(){badges();badgeSrc();var still=['ready','audit','support','companies','registry','accounts','customers','onboard','reports','settings','replay','insp','cam','equip','assets','analytics','wasl','rental','billing','integ','tco','driverapp','insights','cold','protocols'];if(still.indexOf(S.view)<0&&!(S.view==='maint'&&S.source==='live'&&(mlTab==='ins'||$('#modal').classList.contains('on'))))render(S.view,false);else if(S.view==='analytics'&&S.source==='live'&&$('#anSrv')&&AN2.uk!==atKey())rAnalytics();else if(S.view==='reports')repSync();else if(S.view==='replay'&&$('#rpU')&&($('#rpU').options.length!==units.length||rpDL&&byId[rpDL]))rpUnits();else if(S.view==='equip'&&S.source==='live'&&$('#eqLive')&&EQ.k!==eqKey()&&!$('#modal').classList.contains('on')&&(!document.activeElement||document.activeElement.id!=='eT'))rEquip();else if(S.view==='assets'&&!$('#modal').classList.contains('on')&&document.activeElement&&document.activeElement.id!=='aQq'&&document.activeElement.tagName!=='SELECT')rAssets()};
 // The drawn area's "Now" list is drawn again when the vehicles refresh and who is inside, or their status, changed;
 // not while the person is using a control in that panel, so nothing they are on moves under them.
 var _areaRefresh=refreshAll;refreshAll=function(){_areaRefresh();var p=$('#apanel');if(!p||!area.rect||area.tab!=='now'||!p.classList.contains('on'))return;
