@@ -6,6 +6,9 @@ import vm from 'node:vm';
 
 const app = fs.readFileSync(new URL('../app.html', import.meta.url), 'utf8');
 const src = app.slice(app.indexOf('/* Live: the server\'s events of the last 24 hours by type'), app.indexOf('function dMid('));
+// the one alert filter the vehicle card, the dashboard's list and its counter share (finding 144)
+const line = name => app.slice(app.indexOf('function ' + name + '('), app.indexOf('\n', app.indexOf('function ' + name + '(')));
+const alShownSrc = line('alShown') + '\n' + line('dshAlerts');
 
 function ctx(extra) {
   const c = vm.createContext(Object.assign({
@@ -16,7 +19,7 @@ function ctx(extra) {
     engIgnAt: u => !!u && u.src === 'ignition', liveState: u => u.state || 'stopped',
     dayStart: () => extra.from, ymd: () => 'today',
   }, extra));
-  vm.runInContext(src, c);
+  vm.runInContext(alShownSrc + '\n' + src, c);
   return c;
 }
 
