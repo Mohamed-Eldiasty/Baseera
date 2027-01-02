@@ -115,7 +115,7 @@ function start() {
   /* ---- switch between the two versions without losing the place ---- */
   function use(m, chosen) {
     if (chosen) keep(m); const v = top.length ? at(scrollY) : 0, deep = scrollY > 40; mode = m; story.dataset.mode = m; if (m !== '3d') { play(false); copies.forEach(el => { el._o = null; el.style.opacity = el.style.transform = el.style.pointerEvents = ''; }); }
-    $('st-to3d').hidden = m === '3d' || !chip || dead; W = 0; measure(); if (deep && v < LAST) go(v); goal = p = at(scrollY); shownStop = -1; words3d(); run(); if (m === '3d') { stillFor(p); load(); }
+    $('st-to3d').hidden = m === '3d' || !chip || dead; W = 0; measure(); if (deep && v < LAST) go(m === '3d' ? v : Math.floor(v + .04)); goal = p = at(scrollY); shownStop = -1; words3d(); run(); if (m === '3d') { stillFor(p); load(); }
   }
   const words3d = () => { if (mode === '3d') words(); };
 
@@ -134,7 +134,7 @@ function start() {
   $('st-play').addEventListener('click', () => play(true));
   $('st-again').addEventListener('click', () => { go(0); goal = p = 0; play(true); });
   $('st-light').addEventListener('click', () => use('light', true));
-  $('st-to3d').addEventListener('click', () => { dead = false; use('3d', true); });
+  $('st-to3d').addEventListener('click', () => { dead = false; scrollTo({ top: 0, behavior: 'instant' }); use('3d', true); }); // the button is at the end, the journey starts at the beginning
   $('st-skip').addEventListener('click', e => { e.preventDefault(); const t = $('after-story'); t.scrollIntoView({ behavior: 'instant' }); t.focus({ preventScroll: true }); });
   stops.forEach(s => s.addEventListener('click', () => go(+s.dataset.k + (+s.dataset.k ? .5 : 0), !calm.matches)));
   $('st-light').setAttribute('aria-label', 'نسخة خفيفة / Light version');
