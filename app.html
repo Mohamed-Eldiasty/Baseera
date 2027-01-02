@@ -1628,12 +1628,7 @@ function show(v){
  render(v,true);
  setTimeout(function(){Object.keys(maps).forEach(function(k){maps[k].invalidateSize()})},60);
 }
-function render(v,full){
- switch(v){case 'dash':rDash();break;case 'map':rList();rDrawer();updMarkers();break;case 'assets':rAssets();break;case 'replay':if(full)rpUnits();break;case 'geo':gtrSync();rGeoList();break;
- case 'alerts':rAlerts(full);break;case 'drivers':rDrivers(full);break;case 'fuel':rFuel();break;case 'maint':rMaint(full);break;case 'reports':if(full)rReports();break;case 'settings':if(full)rSettings();break;
- case 'equip':rEquip();break;case 'insp':rInsp();break;case 'sens':rSens();break;case 'cam':rCam();break}
-}
-function refreshAll(){badges();badgeSrc();if(['reports','settings','replay','insp','cam','equip','assets'].indexOf(S.view)<0)render(S.view,false);else if(S.view==='assets'&&!$('#modal').classList.contains('on')&&document.activeElement&&document.activeElement.id!=='aQq'&&document.activeElement.tagName!=='SELECT')rAssets()}
+// render(), refreshAll(), rDash() and toolState() are declared once, further down (the newer versions).
 function unack(){var n=0;for(var i=0;i<events.length;i++)if(!events[i].ack&&events[i].sev!=='info')n++;return n}
 function badges(){var n=unack(),a=$('#navAl'),b=$('#bellN'),e=$('#navEq'),f=faults().length;if(a){a.hidden=!n;a.textContent=n>99?'99+':n}if(b){b.hidden=!n;b.textContent=n>99?'99+':n}if(e){e.hidden=!f;e.textContent=f}}
 function badgeSrc(){var b=$('#srcBadge');if(!b)return;var c=S.source==='demo'?'demo':(S.conn==='ok'?'live':'err');b.className='src '+c;
@@ -1652,27 +1647,6 @@ function kpi(icon,v,l,col){return '<div class="kpi"><span class="ki" style="'+(c
 function counts(){var c={moving:0,idle:0,keyon:0,standing:0,stopped:0,offline:0,nofix:0,nodata:0,online:0};units.forEach(function(u){var s=cc(u);c[s]++;if(s!=='offline'&&s!=='nodata'){c.online++;if(gpsLost(u)||u.lat==null)c.nofix++}});return c}
 // The states each mode shows. Live: Idle only when the engine is known to run (engNow); Key on and Standing are their own states.
 function SL(){return S.source==='live'?['moving','idle','keyon','stopped','standing','offline','nodata']:['moving','idle','stopped','offline']}
-function rDash(){
- var c=counts(),tot=units.length,dist=0,eng=0,fuelL=0,on=0,hasD=false;
- units.forEach(function(u){if(u.distToday!=null){dist+=u.distToday;hasD=true}if(u.engToday!=null)eng+=u.engToday;var t=TYPES[u.type]||TYPES.device;if(u.distToday!=null)fuelL+=u.distToday*t.cons/100+(t.hv?(u.engToday||0)*t.cons*.6:0);if(st(u)!=='offline')on++});
- var util=tot?Math.min(100,eng/(tot*S.shiftH)*100):0,ua=unack(),fl=faults().length;
- var h='<div class="kpis">'+kpi('assets',tot,T('إجمالي الأصول','Total assets'))+kpi('route',c.moving,T('يتحرك','Moving'),'#16a34a')+kpi('clock',c.idle,T('خامل','Idle'),'#f59e0b')+kpi('power',c.stopped,T('متوقف','Stopped'),'#ef4444')+kpi('off',c.offline,T('غير متصل','Offline'),'#94a3b8')+kpi('alerts',ua,T('تنبيهات غير مقروءة','Unread alerts'),'#dc2626')+'</div>';
- h+='<div class="kpis">'+kpi('route',hasD?num(dist)+T(' كم',' km'):'—',T('المسافة اليوم','Distance today'))+kpi('clock',S.source==='demo'?num(eng,1)+T(' س',' h'):'—',T('ساعات التشغيل اليوم','Engine hours today'))+kpi('speed',S.source==='demo'?num(util)+'%':'—',T('نسبة الاستغلال','Utilization'))+kpi('fuel',S.source==='demo'?num(fuelL)+T(' لتر',' L'):'—',T('الوقود المستهلك (تقديري)','Fuel used (est.)'))+kpi('equip',fl,T('أعطال معدات نشطة','Active equipment faults'),fl?'#dc2626':null)+'</div>';
- var top=units.filter(function(u){return u.distToday!=null}).sort(function(a,b){return b.distToday-a.distToday}).slice(0,8).map(function(u){return {l:u.name,v:u.distToday}});
- var byT={};events.forEach(function(e){if(Date.now()-e.t<86400000)byT[e.type]=(byT[e.type]||0)+1});
- var evb=Object.keys(byT).sort(function(a,b){return byT[b]-byT[a]}).slice(0,7).map(function(k){return {l:evName(k),v:byT[k],c:(EVT[k]||[0,0,'info'])[2]==='crit'?'#dc2626':(EVT[k]||[0,0,'info'])[2]==='warn'?'#d97706':'#2563eb'}});
- h+='<div class="grid g3" style="margin-bottom:14px">';
- h+='<div class="card"><h3>'+T('حالة الأسطول','Fleet status')+'<small>'+on+'/'+tot+' '+T('متصل','online')+'</small></h3><div class="row" style="justify-content:center;gap:18px">'+donut([{v:c.moving,c:'#16a34a'},{v:c.idle,c:'#f59e0b'},{v:c.stopped,c:'#ef4444'},{v:c.offline,c:'#94a3b8'}],tot,T('أصل','assets'))+'<div class="small" style="display:grid;gap:6px">'+['moving','idle','stopped','offline'].map(function(s){return '<span class="row" style="gap:6px"><i class="dotS" style="background:var(--'+{moving:'mv',idle:'id',stopped:'sp',offline:'of'}[s]+')"></i>'+stName(s)+' <b>'+c[s]+'</b></span>'}).join('')+'</div></div></div>';
- h+='<div class="card"><h3>'+T('الأعلى مسافة اليوم','Top distance today')+'</h3>'+hbars(top,T('كم','km'))+'</div>';
- h+='<div class="card"><h3>'+T('التنبيهات (24 ساعة)','Alerts (24h)')+'</h3>'+hbars(evb,'')+'</div></div>';
- var rec=events.slice(0,7),due=(plans||[]).map(function(p){return {p:p,s:planState(p)}}).filter(function(x){return x.s&&x.s.s!=='ok'}).sort(function(a,b){return b.s.pct-a.s.pct}).slice(0,6);
- var drv=drvStats().slice(0,5);
- h+='<div class="grid g3">';
- h+='<div class="card"><h3>'+T('آخر التنبيهات','Latest alerts')+'<button class="btn sm" type="button" data-go="alerts">'+T('عرض الكل','View all')+'</button></h3><div class="list">'+(rec.length?rec.map(evLi).join(''):'<div class="empty">'+T('لا توجد تنبيهات','No alerts')+'</div>')+'</div></div>';
- h+='<div class="card"><h3>'+T('صيانة مستحقة','Maintenance due')+'<button class="btn sm" type="button" data-go="maint">'+T('الصيانة','Maintenance')+'</button></h3><div class="list">'+(due.length?due.map(function(x){var u=byId[x.p.unit];return '<div class="li" data-go="maint"><span class="chip '+(x.s.s==='over'?'sv-crit':'sv-warn')+'">'+(x.s.s==='over'?T('متأخرة','Overdue'):T('قريبًا','Soon'))+'</span><div class="m"><b>'+esc(u.name)+'</b><div class="small muted">'+taskName(x.p)+' · '+(x.s.rem<0?T('متأخرة ','over by '):T('متبقي ','left '))+num(Math.abs(x.s.rem))+' '+unitLabel(x.p.basis)+'</div></div></div>'}).join(''):'<div class="empty">'+T('لا توجد صيانة مستحقة','Nothing due')+'</div>')+'</div></div>';
- h+='<div class="card"><h3>'+T('أفضل السائقين','Top drivers')+'<button class="btn sm" type="button" data-go="drivers">'+T('السائقون','Drivers')+'</button></h3><div class="list">'+(drv.length?drv.map(function(d){return '<div class="li" data-go="drivers"><div class="m"><b>'+esc(d.name)+'</b><div class="small muted">'+esc(d.unit)+'</div></div><div class="score" style="min-width:110px"><div class="bar"><i style="width:'+d.score+'%;background:'+scoreCol(d.score)+'"></i></div><b>'+d.score+'</b></div></div>'}).join(''):'<div class="empty">'+T('لا توجد بيانات سائقين','No driver data')+'</div>')+'</div></div></div>';
- $('#v-dash').innerHTML=h;
-}
 function evLi(e){var u=byId[e.unit];return '<div class="li" data-ev="'+e.id+'"><span class="chip sv-'+e.sev+'">'+evName(e.type)+'</span><div class="m"><b>'+esc(u?u.name:'—')+'</b><div class="small muted">'+evText(e)+'</div></div><span class="small muted">'+fT(e.t)+'</span></div>'}
 
 /* ---------- Live map ---------- */
@@ -1699,8 +1673,6 @@ function initLiveMap(){
  m.on('dragstart',function(){if(S.follow){S.follow=false;rDrawer()}});
  heatInit(m);toolState();updMarkers();setTimeout(fitAll,80);
 }
-function toolState(){$('#tLbl').classList.toggle('on',!!S.labels);$('#tGeo').classList.toggle('on',!!S.geoLayer);$('#tTrail').classList.toggle('on',!!S.trails);$('#tNear').classList.toggle('on',!!S.nearMode);
- $('#legend').innerHTML=SL().map(function(s){return '<span><i class="dotS" style="background:'+({moving:'var(--mv)',idle:'var(--id)',stopped:'var(--sp)',offline:'var(--of)'}[s]||SC[s])+'"></i>'+stName(s)+'</span>'}).join('')}
 function fitAll(){var m=maps.live;if(!m)return;var pts=units.filter(function(u){return u.lat!=null}).map(function(u){return [u.lat,u.lon]});if(pts.length)m.fitBounds(pts,{padding:[40,40],maxZoom:14})}
 function drawGeos(layer){layer.clearLayers();geos.forEach(function(g){var o={color:'#7c3aed',weight:2,fillOpacity:.08,dashArray:'6 4'},s;s=g.kind==='c'?L.circle([g.lat,g.lon],Object.assign({radius:g.r},o)):L.polygon(g.pts,o);s.bindTooltip(esc(g.name));s.addTo(layer)})}
 function mkIcon(u,s){return L.divIcon({className:'',html:'<div class="mk '+s+(S.sel===u.id?' sel':'')+'"><i style="transform:rotate('+(s==='moving'?Math.round(u.course||0):0)+'deg)">'+(s==='moving'?ARROW:DOT)+'</i>'+(S.labels?'<b>'+esc(u.name)+'</b>':'')+'</div>',iconSize:[30,30],iconAnchor:[15,15]})}
@@ -1786,14 +1758,14 @@ function fallbackCopy(t,done){var a=document.createElement('textarea');a.value=t
 /* ---------- Replay ---------- */
 var rp={pts:[],i:0,timer:null,layer:null,mk:null},rpSel=null,rpDL=null;
 function initReplay(){if(maps.replay||!HASL)return;maps.replay=newMap('mapReplay');rp.layer=L.layerGroup().addTo(maps.replay);
- $('#rpD').value=$('#rpD2').value=ymd(Date.now());$('#rpD').max=$('#rpD2').max=ymd(Date.now());
+ $('#rpD').value=ymd(Date.now());$('#rpD2').value='';$('#rpD').max=$('#rpD2').max=ymd(Date.now());
  $('#rpLoad').onclick=rpLoad;$('#rpPlay').onclick=function(){rp.timer?rpStop():rpPlay()};
  $('#rpRange').addEventListener('input',function(){rp.i=clamp(this.value,0,Math.max(0,rp.pts.length-1))|0;rpDraw()});rpBtn();}
 /* An old route history link (platform.html#history?d=ID) leaves the Traccar id in this tab's session storage; the vehicle's
    route for today loads once the vehicle is in the list. */
 function rpLink(){try{var d=sessionStorage.getItem('bsr_replay');if(d!=null){sessionStorage.removeItem('bsr_replay');if(/^\d{1,10}$/.test(d))rpDL='L'+d}}catch(e){}}
 function rpUnits(){rpLink();var s=$('#rpU');var cur=s.value||rpSel||(units[0]&&units[0].id);if(rpDL&&byId[rpDL])cur=rpDL;s.innerHTML=sortUnits(units.slice()).map(function(u){return '<option value="'+u.id+'">'+esc(u.name)+'</option>'}).join('');if(cur&&byId[cur])s.value=cur;
- if(rpDL&&byId[rpDL]){rpDL=null;rpSel=cur;if($('#rpD')){$('#rpD').value=$('#rpD2').value=ymd(Date.now());setTimeout(rpLoad,0)}}if(!rp.pts.length)$('#rpSide').innerHTML='<div class="empty">'+T('اختر مركبة وتاريخًا ثم اضغط تحميل المسار','Pick a unit and date, then load the track')+'</div>';rpBtn()}
+ if(rpDL&&byId[rpDL]){rpDL=null;rpSel=cur;if($('#rpD')){$('#rpD').value=ymd(Date.now());$('#rpD2').value='';setTimeout(rpLoad,0)}}if(!rp.pts.length)$('#rpSide').innerHTML='<div class="empty">'+T('اختر مركبة وتاريخًا ثم اضغط تحميل المسار','Pick a unit and date, then load the track')+'</div>';rpBtn()}
 function rpBtn(){var e=$('#rpPlayT');if(e)e.innerHTML=rp.timer?ic('pause')+' '+T('إيقاف مؤقت','Pause'):ic('play')+' '+T('تشغيل','Play')}
 function genTrack(u,dstr){if(!u.rk||!ROUTES[u.rk])return [];var r=rng(hash(u.id+dstr)),ty=TYPES[u.type]||TYPES.device,route=ROUTES[u.rk],t=dayStart(dstr)+6*3600000+Math.floor(r()*3600000),end=dayStart(dstr)+19*3600000,pts=[],d=r()*route.len,dir=1,mode='drive',left=1800,spd=0,tgt=pickTgt(u,r),now=Date.now();
  if(u.dead)end=Math.min(end,u.last);
@@ -2948,6 +2920,9 @@ function engText(u){var s=engSrc(u),d=u.live||{},v=d.power;engWant(u,true);
   ' · '+T('الجهد ','supply ')+(v==null?'—':num(v,1)+' V')+(ln?T(' مقابل حد التشغيل ',' against the running line ')+num(ln,1)+' V':T('، حد التشغيل غير معروف',', running line not known'))}
 // Today in the vehicle card: a bar from midnight, coloured by state, its totals, and today's alerts in time order.
 var ENG_ORDER=['moving','idle','keyon','stopped','standing','nofix','nodata'],ENG_AL_SKIP={deviceMoving:1,deviceStopped:1,deviceOnline:1,deviceUnknown:1,commandResult:1};
+// Whether an event is an alert to show: not a plain status event, and an ignition event only where that vehicle's ignition
+// reading follows the key at that time. One filter for the vehicle card, the dashboard's list and its counter, so they agree.
+function alShown(e,u){return !ENG_AL_SKIP[e.type]&&!((e.type==='ignitionOn'||e.type==='ignitionOff')&&!engIgnAt(u,Date.parse(e.eventTime)))}
 function engAl(u){var id=u.devId,a=ENG.al[id],g=GEN;if(a&&(a.loading||Date.now()-a.at<5*60000))return;a=ENG.al[id]={loading:true,at:Date.now(),rows:a&&a.rows||null,err:null};
  var to=new Date(),from=new Date(dayStart(ymd(to)));
  repGet('events',{deviceId:String(id),from:from.toISOString(),to:to.toISOString()}).then(function(r){if(g!==GEN)return;a.rows=Array.isArray(r)?r:[];a.err=null},function(e){if(g!==GEN)return;a.err=e.message}).then(function(){if(g!==GEN)return;a.loading=false;a.at=Date.now();engAgain()})}
@@ -2959,7 +2934,7 @@ function engDay(u){engReset();engWant(u,true);engAl(u);var z=ENG.ser[u.devId]||{
    '<div class="ebx"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>'+
    '<div class="small" style="display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px">'+ENG_ORDER.filter(function(k){return tot[k]||k==='moving'||k==='idle'||k==='stopped'}).map(function(k){return '<span class="row" style="gap:5px;flex-wrap:nowrap"><i class="dotS" style="background:'+SC[k]+'"></i>'+stName(k)+' <b>'+dur((tot[k]||0)/60000)+'</b></span>'}).join('')+'</div>'+
    (!s||!s.src?'<div class="small muted" style="margin-top:4px">'+T('الخمول والتوقف لا يُفرَّق بينهما لهذه المركبة حتى تُعرف إشارة مفتاحها، فوقت وقوفها يظهر «واقف».','Idling and stopped are not told apart for this vehicle until its key signal is known, so its standing time shows as Standing.')+'</div>':'')}
- var a=ENG.al[u.devId]||{},src=s&&s.src,rows=(a.rows||[]).filter(function(e){return !ENG_AL_SKIP[e.type]&&!((e.type==='ignitionOn'||e.type==='ignitionOff')&&!engIgnAt(u,Date.parse(e.eventTime)))}).sort(function(x,y){return String(x.eventTime).localeCompare(String(y.eventTime))});
+ var a=ENG.al[u.devId]||{},src=s&&s.src,rows=(a.rows||[]).filter(function(e){return alShown(e,u)}).sort(function(x,y){return String(x.eventTime).localeCompare(String(y.eventTime))});
  h+='<div style="margin-top:10px"><b style="font-size:13px">'+T('تنبيهات اليوم','Today\'s alerts')+(a.rows?' ('+rows.length+')':'')+'</b>';
  if(!a.rows)h+='<div class="small muted">'+(a.err?esc(a.err):T('جارٍ التحميل…','Loading…'))+'</div>';
  else h+=rows.length?'<div class="list">'+rows.slice(0,30).map(function(e){return '<div class="li"><span class="small muted" style="flex:none;min-width:44px">'+fT(Date.parse(e.eventTime)||0)+'</span><div class="m small">'+esc(atText(e))+'</div></div>'}).join('')+(rows.length>30?'<div class="small muted">'+T('و','and ')+num(rows.length-30)+T(' غيرها',' more')+'</div>':'')+'</div>'
@@ -3376,7 +3351,7 @@ function repGet1(action,base){if(S.useKey)return api(Object.assign({action:actio
   function(){throw new Error(T('تعذر الوصول للخادم. تحقق من الاتصال بالإنترنت','Server unreachable. Check the internet connection'))})}
 function liveRep(type,R0,us){var ids=us.map(function(u){return u.devId}).filter(Boolean).join(',');if(!ids)return Promise.reject(new Error(T('لا توجد أجهزة','No devices')));
  var base={deviceId:ids,from:new Date(R0.from).toISOString(),to:new Date(Math.min(R0.to,Date.now())).toISOString()},kn=1.852,nm=function(id){var u=byId['L'+id];return u?u.name:'#'+id};
- if(type==='summary'||type==='util'||type==='fuel')return Promise.all([repGet('summary',base),type==='fuel'?null:repDaily(base)]).then(function(z){var a=z[0],DY=z[1];dailyFix(a,DY);
+ if(type==='summary'||type==='util'||type==='fuel')return Promise.all([repGet('summary',base),type==='fuel'?null:repDailyHours(base)]).then(function(z){var a=z[0],DY=z[1];dailyFix(a,DY);
   return (type==='fuel'?Promise.resolve({}):engHrsFix(a.map(function(r){return r.deviceId}),Date.parse(base.from),Date.parse(base.to))).then(function(fx){var H,rows=[],note=null;
   // engine hours known only with an hours reading in the period (Traccar sends 0 when there is none); average speed only when sent
   var fuelOf=function(r){var u=byId['L'+r.deviceId],d=u&&u.live,f=r.spentFuel==null?null:+r.spentFuel;return f!=null&&(f>0||(d&&(d.fuelLevel!=null||d.fuelLitres!=null)))?f:null};
@@ -3391,7 +3366,7 @@ function liveRep(type,R0,us){var ids=us.map(function(u){return u.devId}).filter(
  if(type==='stops')return repGet('stops',base).then(function(a){return {H:[T('المركبة','Unit'),T('البداية','Start'),T('النهاية','End'),T('المدة','Duration'),T('الموقع','Location')],rows:a.map(function(r){return [r.deviceName||nm(r.deviceId),fDT(Date.parse(r.startTime)),fDT(Date.parse(r.endTime)),dur((r.duration||0)/60000),r.address||(r.latitude!=null?near(r.latitude,r.longitude):'—')]})}});
  if(type==='overspeed')return repGet('events',Object.assign({eventType:'deviceOverspeed'},base)).then(function(a){return {H:[T('المركبة','Unit'),T('الوقت','Time'),T('السرعة','Speed'),T('الحد','Limit')],rows:a.map(function(r){var at=r.attributes||{};return [nm(r.deviceId),fDT(Date.parse(r.eventTime)),at.speed!=null?num(at.speed*kn):'—',at.speedLimit!=null?num(at.speedLimit*kn):'—']})}});
  if(type==='geo')return repGet('events',Object.assign({eventType:'geofenceEnter'},base)).then(function(a){return {H:[T('المركبة','Unit'),T('الوقت','Time'),T('رقم السياج','Geofence ID')],rows:a.map(function(r){return [nm(r.deviceId),fDT(Date.parse(r.eventTime)),r.geofenceId||'—']})}});
- if(type==='driver')return Promise.all([repGet('summary',base).then(function(a){return repDaily(base).then(function(D){dailyFix(a,D);a._D=D;return a})}),repGet('events',Object.assign({eventType:'deviceOverspeed'},base)).then(function(a){return a},function(){return null}),repGet('events',Object.assign({eventType:'alarm'},base)).then(function(a){return a},function(){return null})]).then(function(x){
+ if(type==='driver')return Promise.all([repGet('summary',base).then(function(a){return repDailyHours(base).then(function(D){dailyFix(a,D);a._D=D;return a})}),repGet('events',Object.assign({eventType:'deviceOverspeed'},base)).then(function(a){return a},function(){return null}),repGet('events',Object.assign({eventType:'alarm'},base)).then(function(a){return a},function(){return null})]).then(function(x){
   return engHrsFix(x[0].map(function(r){return r.deviceId}),Date.parse(base.from),Date.parse(base.to)).then(function(fx){
   var noEv=!x[1]||!x[2],cnt=function(a,id,f){return (a||[]).filter(function(e){return e.deviceId===id&&(!f||f(e))}).length},hard=function(e){return /^hard/.test((e.attributes||{}).alarm||'')};
   var fuelOf=function(r){var u=byId['L'+r.deviceId],d=u&&u.live,f=r.spentFuel==null?null:+r.spentFuel;return f!=null&&(f>0||(d&&(d.fuelLevel!=null||d.fuelLitres!=null)))?f:null};
@@ -3694,11 +3669,13 @@ function dshLoad(){var k=atKey(),g=GEN;if(DSH.loading&&DSH.gen===g&&DSH.key===k)
   function(e){if(g!==GEN||DSH.key!==k)return;DSH.loading=false;DSH.err=e&&e.message||'Error';if(S.view==='dash'){dMid();dLive()}})}
 function dshHealth(){var o=[];units.forEach(function(u){if(!u.live||u.devId==null||!cuvHas(u.devId))return;devHealth(u).forEach(function(h){o.push({u:u,h:h})})});
  return o.sort(function(a,b){return (a.h[0]==='sv-crit'?0:1)-(b.h[0]==='sv-crit'?0:1)||String(a.u.name).localeCompare(String(b.u.name))})}
+// The server's events of the last 24 hours that are alerts to show (alShown), for this customer: the list and its counter (dAlLive).
+function dshAlerts(){return (DSH.rows||[]).filter(function(e){return cuvHas(e.deviceId)&&alShown(e,byId['L'+e.deviceId])})}
 function dshSims(){return simRows().filter(function(r){return r.u.live&&r.u.devId!=null&&cuvHas(r.u.devId)&&r.days!=null&&r.days<=30})}
 function dshWait(busy){clearTimeout(dshT);if(busy)dshT=setTimeout(function(){if(S.view==='dash'&&S.source==='live')dLive()},900)}
 function dLive(){var el=$('#dRest');if(!el)return;var ses=S.via==='session';dshLoad();
  if(ses){mlLoad(false);if(TK.gen!==GEN&&!TK.loading)tkLoad(false)}
- var ev=(DSH.rows||[]).filter(function(e){return cuvHas(e.deviceId)}),hl=dshHealth(),sm=dshSims(),more=function(n,s){return n>s?'<div class="small muted" style="padding:6px 2px">'+T('و','and ')+num(n-s)+T(' غيرها',' more')+'</div>':''};
+ var ev=dshAlerts(),hl=dshHealth(),sm=dshSims(),more=function(n,s){return n>s?'<div class="small muted" style="padding:6px 2px">'+T('و','and ')+num(n-s)+T(' غيرها',' more')+'</div>':''};
  var evH=DSH.err&&!DSH.rows?'<div class="note">'+esc(DSH.err)+'</div>':!DSH.rows?'<div class="empty">'+T('جارٍ التحميل…','Loading…')+'</div>':ev.length?ev.slice(0,8).map(function(e){var u=byId['L'+e.deviceId];
    return '<div class="li" data-go="alerts"><div class="m"><b>'+esc(u?u.name:'#'+e.deviceId)+'</b><div class="small muted">'+esc(atText(e))+'</div></div><span class="small muted">'+fDT(Date.parse(e.eventTime)||0)+'</span></div>'}).join('')+more(ev.length,8)
   :'<div class="empty">'+T('لا توجد تنبيهات خلال 24 ساعة','No alerts in the last 24 hours')+'</div>';
@@ -3755,8 +3732,7 @@ function dWeek(){var el=$('#dWeek');if(!el)return;if(S.source!=='demo'){dWeekLiv
   '<div class="stat4" style="margin-top:10px"><div><small>'+T('المسافة','Distance')+'</small><b>'+fk(A.T.km)+T(' كم',' km')+'</b></div><div><small>'+T('الوقود','Fuel')+'</small><b>'+fk(A.T.fuel)+T(' لتر',' L')+'</b></div><div><small>'+T('ساعات التشغيل','Engine h')+'</small><b>'+fk(A.T.eng)+'</b></div><div><small>'+T('المخالفات','Violations')+'</small><b>'+num(A.T.ov+A.T.ha)+'</b></div></div>'}
 /* Live: the server's events of the last 24 hours by type, for the vehicles in view. Status changes the server raises on its own
    are left out, and so are the ignition events of a vehicle whose ignition reading does not follow its key (as in the vehicle card). */
-function dAlLive(){var by={};(DSH.rows||[]).forEach(function(e){if(!cuvHas(e.deviceId)||ENG_AL_SKIP[e.type])return;
-  if((e.type==='ignitionOn'||e.type==='ignitionOff')&&!engIgnAt(byId['L'+e.deviceId],Date.parse(e.eventTime)))return;by[e.type]=(by[e.type]||0)+1});return by}
+function dAlLive(){var by={};dshAlerts().forEach(function(e){by[e.type]=(by[e.type]||0)+1});return by}
 /* Live: time moving and idling in each hour of today, added up over the connected vehicles whose records of today are loaded and recent.
    Idling is told apart from standing only for a vehicle whose key signal is known. */
 function dActLive(){var from=dayStart(ymd(Date.now())),now=Date.now(),hr=Math.floor((now-from)/36e5),mv=[],id=[],n=0,m=0;
@@ -4370,7 +4346,7 @@ function mxNote(a){return a.some(function(r){return repMx(r)==null})?' '+T(MX_NO
    first record (a real 0); a day with distance, 0 hours and no counter at its first record is the same fault, so it is
    left out of the total and named (miss). Resolves to {deviceId: {h, n, miss}}, or null for a day or less, or when the
    daily summary fails. */
-function repDaily(base){if(Date.parse(base.to)-Date.parse(base.from)<=864e5+36e5)return Promise.resolve(null);
+function repDailyHours(base){if(Date.parse(base.to)-Date.parse(base.from)<=864e5+36e5)return Promise.resolve(null);
  return repGet('summary',Object.assign({daily:true},base)).then(function(a){var D={};(a||[]).forEach(function(r){var d=D[r.deviceId]||(D[r.deviceId]={h:0,n:0,miss:0});
   var h=+r.engineHours||0;if(h>0||(+r.startHours||0)>0){d.h+=h/36e5;d.n++}else if((+r.distance||0)>0)d.miss++});return D},function(){return null})}
 function dailyFix(a,D){if(!D)return;a.forEach(function(r){var d=D[r.deviceId];if(d)r._dh=d.n?d.h:null})}
