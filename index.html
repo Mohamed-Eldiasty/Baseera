@@ -260,7 +260,7 @@ table.cmp td:nth-child(3){color:var(--mut)}
 <div class="view" id="v-home">
   <div class="st" id="story" data-theme="navy" data-mode="light">
     <a class="st-skip" href="#after-story" id="st-skip"><span class="ar">تخطَّ القصة</span><span class="en">Skip the story</span></a>
-    <div class="st-stage" id="st-stage">
+    <div class="st-hold"><div class="st-stage" id="st-stage">
       <img class="st-still" id="st-still" data-base="/assets/scene-" alt="" aria-hidden="true">
       <canvas id="st-cv" aria-hidden="true"></canvas>
       <div class="st-tags" id="st-tags" aria-hidden="true">
@@ -271,7 +271,7 @@ table.cmp td:nth-child(3){color:var(--mut)}
         <div class="tg card" id="tg-card2"><span class="ar">فُتح أمر عمل</span><span class="en">Work order opened</span></div>
         <div class="tg card" id="tg-card3"><span class="ar">استلمته الورشة</span><span class="en">Workshop has it</span></div>
         <div class="tg up load" id="tg-load"><span><span class="ar">الرحلة</span><span class="en">Trip</span> <b id="tg-trip">1</b></span><b class="ton"><span id="tg-ton">0.0</span> <small><span class="ar">طن</span><span class="en">t</span></small></b></div>
-        <div class="tg up" id="tg-clock"><b id="tg-clock">05:00</b></div>
+        <div class="tg up" id="tg-clock"><b id="tg-time">05:00</b></div>
       </div>
       <div class="st-hud" id="st-hud"><div class="st-bar">
         <div class="st-now" aria-hidden="true"><b id="st-pct">0%</b><span id="st-name">المدار</span></div>
@@ -290,7 +290,7 @@ table.cmp td:nth-child(3){color:var(--mut)}
           <svg class="pin" viewBox="20 0 60 90" aria-hidden="true"><path d="M24.373 44.877A29.756 29.756 0 1 1 75.627 44.877L52.929 83.343A3.401 3.401 0 0 1 47.071 83.343ZM37.673 29.756A12.327 12.327 0 1 0 62.327 29.756A12.327 12.327 0 1 0 37.673 29.756Z"/></svg></nav>
         <div class="st-btns"><button type="button" id="st-auto" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pl" d="M8 5v14l11-7z"/><path class="pa" d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/></svg><span class="t"><span class="ar">تشغيل تلقائي</span><span class="en">Autoplay</span></span></button><button type="button" id="st-light"><span class="t"><span class="ar">نسخة خفيفة</span><span class="en">Light version</span></span><span class="m" aria-hidden="true">3D</span></button></div>
       </div></div>
-    </div>
+    </div></div>
     <section class="st-ch" data-k="0" data-ar="المدار" data-en="Orbit">
       <picture class="st-pic"><source media="(max-aspect-ratio:105/100)" srcset="/assets/scene-01-p.webp"><img src="/assets/scene-01.webp" width="1920" height="800" alt="" decoding="async"></picture>
       <div class="st-box"><div class="wrap"><div class="st-copy">

@@ -67,7 +67,7 @@ function start() {
     const d = out.data, put = (id, v) => { const e = $(id); if (e._v !== v) { e._v = v; e.textContent = v; } };
     if (d.speed != null) put('tg-kmh', Math.round(d.speed));
     if (d.tons != null) { put('tg-ton', d.tons.toFixed(1)); put('tg-trip', Math.max(1, d.trips)); }
-    if (d.hour != null) { const m = Math.round(d.hour * 60 / 5) * 5; put('tg-clock', pad(Math.floor(m / 60) % 24) + ':' + pad(m % 60)); }
+    if (d.hour != null) { const m = Math.round(d.hour * 60 / 5) * 5; put('tg-time', pad(Math.floor(m / 60) % 24) + ':' + pad(m % 60)); }
   }
 
   /* ---- one frame ---- */

@@ -11,7 +11,8 @@
 .st .wrap{max-width:1480px;width:100%}
 .st-ch{position:relative;padding:0;min-height:100vh;min-height:100svh;display:flex}
 .st-box{position:relative;z-index:1;display:flex;align-items:center;width:100%;min-height:100vh;min-height:100svh;padding:calc(var(--hh) + 10px) 0 120px}
-.st-copy{width:min(47%,680px)}
+.st-copy{width:min(47%,680px);text-shadow:0 1px 22px rgba(1,4,3,.7)}
+.st-copy .btn.p{text-shadow:none}
 .st-copy h1,.st-copy h2{font-weight:800;font-size:clamp(38px,4.9vw,84px);line-height:1.38;letter-spacing:0;text-wrap:balance}
 .st-copy .l{display:block}
 .st-copy h1 .l:first-child{font-family:"TS Wide","TS Latin",sans-serif;font-stretch:118%;font-weight:760;font-size:.74em;letter-spacing:-.02em;line-height:1.3;color:var(--ink)}
@@ -48,7 +49,8 @@ html[dir="ltr"] .st-pic::after{background:linear-gradient(to right,rgba(1,4,3,.8
 .st-to3d:hover{border-color:var(--gold);color:var(--gold)}
 
 /* 3D: one stage stays in place, the chapters scroll over it */
-.st[data-mode="3d"] .st-stage{display:block;position:sticky;top:0;height:100vh;height:100lvh;margin-bottom:-100vh;margin-bottom:-100lvh;overflow:hidden;z-index:0}
+.st[data-mode="3d"] .st-hold{position:absolute;inset:0;z-index:0}
+.st[data-mode="3d"] .st-stage{display:block;position:sticky;top:0;height:100vh;height:100lvh;overflow:hidden}
 .st[data-mode="3d"] .st-pic{display:none}
 .st[data-mode="3d"] .st-ch{display:block;z-index:1;height:175vh;height:175lvh;pointer-events:none}
 .st[data-mode="3d"] .st-ch:first-of-type{height:150vh;height:150lvh}
@@ -112,7 +114,7 @@ header{transition:background .3s,border-color .3s}
 header .wrap{max-width:1480px}
 @media(max-width:1460px){.hact{margin-inline-start:auto}.menu{margin-inline-start:0}}
 @media(min-width:760px) and (max-width:1460px){.hact .btn.p{display:inline-flex}}
-header.over{background:linear-gradient(rgba(1,4,3,.72),rgba(1,4,3,0));backdrop-filter:none;border-bottom-color:transparent;color:var(--tx)}
+header.over{background:linear-gradient(rgba(1,4,3,.72),rgba(1,4,3,0)) no-repeat;background-clip:padding-box;backdrop-filter:none;border-bottom-color:transparent;color:var(--tx)}
 header.over .sadu{visibility:hidden}
 
 @media(max-aspect-ratio:105/100){
