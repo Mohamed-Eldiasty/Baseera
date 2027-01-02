@@ -30,13 +30,13 @@
       const r = await fetch('/api/lead', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
       const j = await r.json(); if (!r.ok) throw new Error(j.error);
       form.reset(); msg.style.color = '#1f8a4c';
-      msg.textContent = ar ? '✅ تم حفظ طلبك برقم ' + j.id + '. فتحنا واتساب برسالة فيها الطلب، اضغط إرسال هناك عشان يوصلنا أسرع.'
+      msg.textContent = ar ? '✅ تم حفظ طلبك برقم ' + j.id + '. فُتح واتساب برسالة تتضمن الطلب، اضغط «إرسال» هناك ليصلنا أسرع.'
         : '✅ Request saved, ref ' + j.id + '. WhatsApp opened with your request: press send there so it reaches us sooner.';
       toWhatsApp(j.id);
     } catch {
       // Not saved: WhatsApp is the only way the request reaches the company
       msg.style.color = '#1f8a4c';
-      msg.textContent = ar ? 'فتحنا واتساب برسالة فيها طلبك. اضغط إرسال هناك عشان يوصلنا.' : 'WhatsApp opened with your request. Press send there so it reaches us.';
+      msg.textContent = ar ? 'فُتح واتساب برسالة تتضمن طلبك. اضغط «إرسال» هناك ليصلنا الطلب.' : 'WhatsApp opened with your request. Press send there so it reaches us.';
       toWhatsApp('');
     }
     finally { if (btn) btn.disabled = false; }

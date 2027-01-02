@@ -163,7 +163,7 @@
         ${admin ? `<label>الشركة<select name="tenantId">${opts(tenants.map(t => [t.id, t.name]), a?.tenantId, 'بدون شركة')}</select></label>` : ''}
         <label>الحالة<select name="status">${opts([['active', 'تعمل'], ['inactive', 'متوقفة']], a?.status || 'active')}</select></label></div>
         <label>ملاحظات<textarea name="notes" maxlength="1000">${esc(a?.notes || '')}</textarea></label>
-        <p class="muted">هدف الحمولة والساعات المخططة تُستخدم في حساب الإنتاجية والإتاحة. اتركها فاضية لو غير معروفة.</p>`,
+        <p class="muted">هدف الحمولة والساعات المخططة تُستخدم في حساب الإنتاجية والإتاحة. اتركها فارغة إن لم تكن معروفة.</p>`,
         async f => { const asset = Object.fromEntries([...f.entries()].map(([k, v]) => [k, v === '' ? null : v])); if (a) asset.id = a.id;
           await B.srv('registry', { body: { op: 'saveAsset', asset } }); B.toast('تم الحفظ'); V.registry(el, params); });
       if ($('#as-new')) $('#as-new').onclick = () => form(null);
@@ -229,7 +229,7 @@
         <div class="kpis small"><div class="kpi move"><div class="v">${s.online ?? '—'}</div><div class="t">متصل</div></div><div class="kpi idle"><div class="v">${s.stale ?? '—'}</div><div class="t">متأخر</div></div>
         <div class="kpi off"><div class="v">${s.offline ?? '—'}</div><div class="t">غير متصل</div></div><div class="kpi"><div class="v">${s.withEngineData ?? '—'}</div><div class="t">يرسل بيانات محرك</div></div>
         <div class="kpi off"><div class="v">${s.withFaults ?? '—'}</div><div class="t">عليها أكواد أعطال</div></div></div>
-        <div class="card"><p class="muted">القراءات كما أرسلها الجهاز. القراءة غير الموجودة تظهر فاضية ولا تُقدَّر. الأحمر يعني قيمة خارج النطاق المعقول.</p><div class="scroll"><table>
+        <div class="card"><p class="muted">القراءات كما أرسلها الجهاز. القراءة غير الموجودة تظهر فارغة ولا تُقدَّر. الأحمر يعني قيمة خارج النطاق المعقول.</p><div class="scroll"><table>
         <tr><th>المركبة</th><th>الاتصال</th><th>آخر رسالة</th><th>السرعة</th><th>المحرك</th><th>القراءات</th><th>أكواد الأعطال</th></tr>
         ${list.map(v => `<tr><td><b>${esc(v.name)}</b><br><small class="mono">${esc(v.imei)}</small></td><td>${conn(v)}</td><td>${B.ago(v.lastUpdate)}</td>
           <td>${v.position ? B.n(v.position.speedKmh) + ' كم/س' : '—'}</td><td>${v.position?.ignition == null ? '—' : v.position.ignition ? 'يعمل' : 'مطفأ'}</td>

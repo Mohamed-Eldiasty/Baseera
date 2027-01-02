@@ -120,14 +120,14 @@
   function relHtml(r) {
     const f = r.fleet, rows = r.vehicles.slice().sort((a, b) => (a.reliability.availability ?? -1) - (b.reliability.availability ?? -1));
     const partOf = n => n < f.vehicles ? ` · من ${n} من ${f.vehicles} مركبة` : '';
-    const noH = f.failuresWithoutHours ? ` · ${f.failuresWithoutHours} من غير ساعات` : '', noCost = f.workOrdersWithoutCost ? ` · ${f.workOrdersWithoutCost} أمر بدون تكلفة` : '';
+    const noH = f.failuresWithoutHours ? ` · ${f.failuresWithoutHours} بلا ساعات` : '', noCost = f.workOrdersWithoutCost ? ` · ${f.workOrdersWithoutCost} أمر بدون تكلفة` : '';
     const cell = (v, x, fmt, why) => v === null || v === undefined ? (why ? MISSING(why) : '—') : fmt(v);
     return `${B.demo ? DEMO_NOTE : ''}${notesHtml(r)}<div class="kpis small">${kpi(pct(f.availability), 'الإتاحة للأسطول' + partOf(f.vehiclesWithDowntimeHours ?? f.vehicles))}${kpi(f.failures, 'الأعطال' + noH)}
       ${kpi(f.mtbfH === null ? '—' : B.n(f.mtbfH), 'MTBF (ساعة)')}${kpi(f.mttrH === null ? '—' : B.n(f.mttrH, 1), 'MTTR (ساعة)')}${kpi(B.n(f.maintenanceCost), 'تكلفة الصيانة (ر.س)' + noCost)}</div>
-      <div class="card"><p class="muted">من أوامر العمل المفتوحة في الفترة (${B.n(r.period.days)} يوم). الإتاحة = (ساعات الفترة − التوقف) ÷ ساعات الفترة، وساعات الفترة هي ساعات التشغيل المخططة للمركبة إن وُجدت، وإلا 24 ساعة. MTBF = ساعات الإتاحة ÷ الأعطال، MTTR = توقف الإصلاح ÷ الأعطال. العطل = أمر عمل "عطل" أو "تصحيحية". أمر العمل اللي ساعات توقفه فاضية بيخلي الإتاحة وMTBF «ناقص بيانات»، ولا يُحسب صفرًا. إجمالي الأسطول من المركبات المعروف رقمها فقط.</p>
+      <div class="card"><p class="muted">من أوامر العمل المفتوحة في الفترة (${B.n(r.period.days)} يوم). الإتاحة = (ساعات الفترة − التوقف) ÷ ساعات الفترة، وساعات الفترة هي ساعات التشغيل المخططة للمركبة إن وُجدت، وإلا 24 ساعة. MTBF = ساعات الإتاحة ÷ الأعطال، MTTR = توقف الإصلاح ÷ الأعطال. العطل = أمر عمل "عطل" أو "تصحيحية". أمر العمل الذي تُركت ساعات توقفه فارغة يجعل الإتاحة وMTBF «ناقص بيانات»، ولا يُحسب صفرًا. إجمالي الأسطول من المركبات المعروف رقمها فقط.</p>
       <div class="scroll"><table><tr><th>المركبة</th><th>الأعطال</th><th>توقف الإصلاح (س)</th><th>توقف مخطط (س)</th><th>الإتاحة</th><th>MTBF</th><th>MTTR</th><th>أوامر مفتوحة</th><th>التكلفة</th></tr>
       ${rows.map(v => { const x = v.reliability, noHours = x.missingHours ? `${x.missingHours} أمر عمل بدون ساعات توقف` : '';
-        return `<tr><td>${esc(v.name)}</td><td>${x.failures}${x.failuresWithoutHours ? ` <small class="muted">(${x.failuresWithoutHours} من غير ساعات)</small>` : ''}</td><td>${B.n(x.repairDownH, 1)}</td><td>${B.n(x.plannedDownH, 1)}</td>
+        return `<tr><td>${esc(v.name)}</td><td>${x.failures}${x.failuresWithoutHours ? ` <small class="muted">(${x.failuresWithoutHours} بلا ساعات)</small>` : ''}</td><td>${B.n(x.repairDownH, 1)}</td><td>${B.n(x.plannedDownH, 1)}</td>
         <td>${x.availability === null && noHours ? MISSING(noHours) : tagPct(x.availability, 95, 90)}</td><td>${cell(x.mtbfH, x, B.n, x.failures && noHours)}</td>
         <td>${cell(x.mttrH, x, v => B.n(v, 1), x.failuresWithoutHours ? `${x.failuresWithoutHours} عطل بدون ساعات` : '')}</td><td>${x.openWorkOrders}</td>
         <td>${B.n(x.cost)}${x.missingCost ? ` <small class="muted">(${x.missingCost} بدون تكلفة)</small>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="9" class="empty">لا توجد مركبات</td></tr>'}</table></div></div>`;
@@ -149,7 +149,7 @@
     if (tab === 'rel') { out.innerHTML = relHtml(r).replace(DEMO_NOTE, ''); }
     else {
       const f = r.fleet;
-      out.innerHTML = `${notesHtml(r)}<div class="kpis small">${kpi(pct(f.productivity), 'الإنتاجية' + (f.vehiclesWithTarget < f.vehicles ? ` · من ${f.vehiclesWithTarget} من ${f.vehicles} مركبة` : ''), 'الحمولة الفعلية ÷ الحمولة المستهدفة، من المركبات اللي ليها هدف وحمولات مسجلة فقط')}${kpi(B.n(f.tonnage, 1), 'الحمولة (طن)')}
+      out.innerHTML = `${notesHtml(r)}<div class="kpis small">${kpi(pct(f.productivity), 'الإنتاجية' + (f.vehiclesWithTarget < f.vehicles ? ` · من ${f.vehiclesWithTarget} من ${f.vehicles} مركبة` : ''), 'الحمولة الفعلية ÷ الحمولة المستهدفة، من المركبات التي لها هدف وحمولات مسجلة فقط')}${kpi(B.n(f.tonnage, 1), 'الحمولة (طن)')}
         ${kpi(pct(f.utilization), 'نسبة الاستغلال')}${kpi(pct(f.availability), 'الإتاحة')}${kpi(f.overheating, 'حرارة محرك مرتفعة')}${kpi(f.withFaults, 'مركبات بها أكواد أعطال')}</div>
         <div class="card"><p class="muted">الإنتاجية = الحمولة الفعلية ÷ الحمولة المستهدفة × 100، والهدف = هدف المركبة اليومي × أيام الفترة (${f.vehiclesWithTarget} من ${f.vehicles} مركبة لها هدف). الحمولة من سجلات الحمولات (ميزان أو إدخال يدوي)، وليست من GPS. نسبة الاستغلال = ساعات المحرك من خادم التتبع ÷ ساعات الفترة (${f.vehiclesWithEngineHours} مركبة ترسل ساعات المحرك).</p>
         <div class="scroll"><table id="an-table"><tr><th>المركبة</th><th>الحمولة (طن)</th><th>الرحلات</th><th>الهدف (طن)</th><th>الإنتاجية</th><th>ساعات المحرك</th><th>المسافة (كم)</th><th>الاستغلال</th><th>الوقود (لتر)</th><th>المحرك</th></tr>

@@ -21,7 +21,7 @@
  */
 
 import { sameSecret } from "./_lib.js";
-import { simFrom } from "./_tracking.js";
+import { simFrom, engineFrom, signalsFrom, faultsFrom, connectionOf } from "./_tracking.js";
 
 const REPORTS = {
   route: "route",
@@ -174,7 +174,6 @@ function normalizeDevice(device, position) {
   const io9 = numberOrNull(a.io9) ?? (numberOrNull(a.adc1) === null ? null : Math.round(numberOrNull(a.adc1) * 1000));
 
   const odometer = numberOrNull(a.odometer);
-  const totalDistance = numberOrNull(a.totalDistance);
   const hours = numberOrNull(a.hours);
 
   return {
@@ -189,6 +188,8 @@ function normalizeDevice(device, position) {
     model: device.model || null,
     phone: device.phone || null,
     sim: simFrom(device),
+    // Which signal follows the key, as set on the device in Baseera (see engineFrom in api/_tracking.js)
+    engine: engineFrom(device),
 
     // GPS information
     lat: p.latitude ?? null,
@@ -276,18 +277,23 @@ function normalizeDevice(device, position) {
     io248: numberOrNull(a.io248),
 
     // Distance
+    // The device's own odometer only. Traccar's totalDistance is added up from GPS points on this server and a jump
+    // (a first fix at 0,0) can put thousands of km into it, so it is never shown as the odometer.
     odometerKm:
       odometer !== null
         ? roundOrNull(odometer / 1000)
-        : totalDistance !== null
-          ? roundOrNull(totalDistance / 1000)
-          : null,
+        : null,
 
     // Operating hours
     hours:
       hours !== null
         ? roundOrNull(hours / 3600000)
         : null,
+
+    // Engine signals, fault codes and connection, read the same way as for an account signed in (api/_tracking.js)
+    signals: signalsFrom(a, p.fixTime ?? null),
+    faults: faultsFrom(a),
+    connection: connectionOf(device),
 
     // Preserve raw Traccar attributes
     attributes: a
@@ -516,6 +522,11 @@ export default async function handler(req, res) {
       range.to.toISOString()
     );
 
+    // One row per vehicle per day (the dashboard's last 7 days)
+    if (action === "summary" && q.get("daily") === "true") {
+      params.set("daily", "true");
+    }
+
     // Event type filter
     if (action === "events") {
       const eventType = q.get("eventType");
@@ -551,13 +562,18 @@ export default async function handler(req, res) {
         });
       }
 
+      // Thinned evenly to MAX_ROUTE_POINTS, first and last kept, and the reply says so (it used to stop at the first
+      // MAX_ROUTE_POINTS without saying, which cut off the end of a busy period)
+      const step = Math.max(1, Math.ceil(data.length / MAX_ROUTE_POINTS));
       const points = data
-        .slice(0, MAX_ROUTE_POINTS)
+        .filter((position, i) => i % step === 0 || i === data.length - 1)
         .map(position => {
           const attributes = getAttributes(position);
 
           return {
             time: position.fixTime ?? null,
+            // when the device sent the record (a record with no GPS fix carries an older fix time)
+            sent: position.deviceTime ?? null,
             lat: position.latitude ?? null,
             lon: position.longitude ?? null,
             course: position.course ?? null,
@@ -569,12 +585,17 @@ export default async function handler(req, res) {
 
             valid: position.valid ?? null,
             ignition: attributes.ignition ?? null,
+            // the key on input 1 and the external volts, for idle against stopped (Dec 31)
+            in1: [true, 1, "1", "true"].includes(attributes.in1) ? true : [false, 0, "0", "false"].includes(attributes.in1) ? false : null,
+            power: numberOrNull(attributes.power),
             io9: numberOrNull(attributes.io9) ?? (numberOrNull(attributes.adc1) === null ? null : Math.round(numberOrNull(attributes.adc1) * 1000))
           };
         });
 
       return res.status(200).json({
         count: points.length,
+        total: data.length,
+        thinned: step > 1,
         points
       });
     }

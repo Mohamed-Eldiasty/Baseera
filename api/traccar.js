@@ -85,6 +85,30 @@ export default async function handler(req, res) {
       if (!allowed) return res.status(403).json({ error: 'غير مصرّح — تواصل مع إدارة Trackstations' });
     }
   }
+  // Review finding 74: staff may not link a device that the registry gives to a company to someone outside that company.
+  // The registry move archives the old record and starts a new one; a plain link would show the new customer the old trips.
+  // Review finding 93: the same guard for /permissions/bulk, and for ids sent as text ("3"), which Traccar also accepts.
+  if (req.method === 'POST' && (p === '/permissions' || p === '/permissions/bulk') && storeReady()) {
+    const body = typeof req.body === 'string' ? parse(req.body) : req.body;
+    const items = (Array.isArray(body) ? body : [body]).filter(x => x && typeof x === 'object' && 'userId' in x && 'deviceId' in x);
+    const asId = v => typeof v === 'number' ? v : typeof v === 'string' && /^\s*\d{1,15}\s*$/.test(v) ? Number(v) : NaN;
+    if (items.some(x => !Number.isSafeInteger(asId(x.userId)) || !Number.isSafeInteger(asId(x.deviceId))))
+      return res.status(400).json({ error: 'invalid userId or deviceId' });
+    const pairs = items.map(x => ({ userId: asId(x.userId), deviceId: asId(x.deviceId) }));
+    if (pairs.length) {
+      let clash;
+      try {
+        clash = await transaction(null, async t => {
+          for (const x of pairs) {
+            const reg = (await t.rows('devices', { traccarId: x.deviceId })).find(d => d.tenantId != null);
+            if (reg && ((await t.membership(x.userId))?.tenantId ?? null) !== reg.tenantId) return true;
+          }
+          return false;
+        });
+      } catch (e) { console.error('registry not checked:', e.message); return res.status(503).json({ error: 'تعذّر التحقق من سجل الأجهزة، حاول لاحقًا' }); }
+      if (clash) return res.status(409).json({ error: 'هذا الجهاز مسجل لشركة في سجل الأجهزة. انقله من سجل الأجهزة: يؤرشف سجله القديم ويبدأ سجلًا جديدًا للشركة الجديدة.' });
+    }
+  }
   const url = B + p + (qs.toString() ? '?' + qs : '');
   const headers = { ...sessionHeaders(req), Accept: req.headers.accept || 'application/json' };
 

@@ -44,7 +44,7 @@ test('the SIM cards screen shows live SIM facts as recorded, sorts by renewal, a
   const sim = ctx.simRows();
   assert.equal(sim.every(r => r.op && r.ren), true, 'the simulation has sample operators and dates');
   const r0 = app.indexOf('function rSims('), r = app.slice(r0, app.indexOf('/* ---------- Overrides', r0));
-  assert.match(r, /S\.source==='live'\?T\('كما سُجّلت على كل جهاز في خادم التتبع','As recorded on each device on the tracking server'\):T\('بيانات محاكاة','Simulated data'\)/);
+  assert.match(r, /S\.source==='live'\?T\('كما سُجّلت في بيانات كل جهاز','As recorded in each device\\'s details'\):T\('بيانات محاكاة','Simulated data'\)/);
   assert.match(r, /csv\('sims'/, 'the list exports');
   assert.match(app, /phone:v\.sim&&v\.sim\.phone\|\|'',sim:v\.sim\|\|null,/, 'a signed-in account reads the same SIM facts');
   assert.equal((app.match(/\['sims','تجديد شرائح SIM','SIM renewals'\]/g) || []).length, 1, 'the screen is in the menu once, named apart from the registry\'s SIM tab');
@@ -74,7 +74,7 @@ test('the migration map lists every old screen and redirects none before it is m
   const nav = [...legacy.matchAll(/\['([a-z]+)', '[^']+', '[^']+'\]/g)].map(x => x[1]);
   assert.equal(nav.length, 22);
   for (const k of nav) assert.match(doc, new RegExp('\\(`' + k + '`\\)'), k);
-  assert.match(doc, /each one is redirected only once it is Moved/);
+  assert.match(doc, /Every old screen is now Moved, so\n  every old link, and `\/platform\.html` with no screen, opens the unified platform/);
   assert.equal([...legacy.matchAll(/location\.(replace|href\s*=)/g)].length, 1, 'the old platform sends away only from a Moved screen (see the old links test)');
 });
 
@@ -356,7 +356,7 @@ test('the install screen is for a signed-in system administrator, keeps the old 
   const k = c.obCheck(rows, { 1: { uniqueId: '350000000000014' } });
   assert.equal(JSON.stringify(k.ok.map(x => x.name)), JSON.stringify(['Unit, A', 'Zeros']));
   assert.equal(k.bad.length, 5); assert.match(k.bad.join('|'), /سطر 3: IMEI مكرر 350000000000014/); assert.match(k.bad.join('|'), /سطر 8: IMEI مكرر 350000000000101/);
-  assert.match(k.bad.join('|'), /ICCID لازم يبدأ بـ 89/); assert.equal(JSON.stringify(k.warn), JSON.stringify(['سطر 7: 89966000000000000000']));
+  assert.match(k.bad.join('|'), /يجب أن يبدأ ICCID بـ 89/); assert.equal(JSON.stringify(k.warn), JSON.stringify(['سطر 7: 89966000000000000000']));
   assert.equal(c.obCell(89966000000000000000), '~89966000000000000000', 'a long number Excel rounded is marked');
   assert.match(c.iccidProblem(c.obCell(89966000000000000000)), /اتقرّب في Excel/);
   const d = c.obDevice(k.ok[1]); assert.equal([d.category, d.attributes.assetType, d.uniqueId].join('|'), 'default|أخرى|350000000000143');
@@ -418,6 +418,248 @@ test('one customer view: an administrator signed in narrows the vehicles and rec
   assert.match(doc, /customer picker/);
 });
 
+test('equipment: each machine with the readings its device sent, and a work order from its fault codes', () => {
+  const e0 = app.indexOf('var EQHV='), e = app.slice(e0, app.indexOf('function rEquip(', e0));
+  assert.ok(e0 > 0);
+  assert.match(e, /var EQHV=\['truck','tractor','crane','excavator','trailer','loader','dumper','tanker'\]/, 'the old screen\'s heavy types and more');
+  assert.match(e, /return units\.filter\(function\(u\)\{return u\.live&&u\.devId!=null&&cuvHas\(u\.devId\)&&eqHeavy\(u\)\}\)/, 'follows the customer picker');
+  assert.match(e, /'<\/td><td>'\+hrsCell\(u\)\+'<\/td><td>'/, 'a reading not sent stays empty, and a wrong counter says so');
+  assert.match(app, /function hrsTxt\(u,sfx\)\{return u\.hours==null\?\(u\.hrsBad\?T\('غير صحيح','Wrong'\):'—'\):num\(u\.hours\)\+\(sfx\|\|''\)\}/);
+  assert.match(e, /d\.power<lv\?'sv-crit'/);
+  assert.match(e, /EQ\.lvSet=v>=5&&v<=30;EQ\.lv=EQ\.lvSet\?v:11\.5/, 'the company\'s low voltage limit, as the settings form shows it');
+  assert.match(e, /mlWoForm\(\{deviceId:id,type:'CM',desc:T\('أكواد أعطال: ','Fault codes: '\)\+eqDtc\(u\.live\)\}/);
+  assert.match(e, /var wo=S\.via==='session'|wo=S\.via==='session'/, 'work orders need an account signed in');
+  assert.match(app, /function mlWoForm\(w,after\)/);
+  assert.match(app, /var l=c==='workOrders'\?MTL\.wo:MTL\.ins;if\(l\)\{/, 'saving before the maintenance screen was opened');
+  assert.match(app, /S\.view==='equip'&&S\.source==='live'&&\$\('#eqLive'\)&&EQ\.k!==eqKey\(\)/);
+  const ctx = { T: (a) => a, num: (v) => String(v) }; vm.createContext(ctx);
+  vm.runInContext(e.slice(e.indexOf('function eqFuel('), e.indexOf('function eqSheet(')), ctx);
+  assert.equal(vm.runInContext("eqFuel({fuelLevel:45,fuelLitres:null})", ctx), '45%');
+  assert.equal(vm.runInContext("eqFuel({fuelLevel:null,fuelLitres:120})", ctx), '120 لتر');
+  assert.equal(vm.runInContext("eqFuel({fuelLevel:null,fuelLitres:null})", ctx), '—');
+  assert.equal(vm.runInContext("eqDtc({attributes:{dtcs:' P0217 '}})+'|'+eqDtc({attributes:{}})", ctx), 'P0217|');
+  assert.match(doc, /\| Heavy equipment \(`equipment`\) \| `equip` \| Moved \|/);
+});
+
+test('route history: a period of up to seven days, says when the route was thinned, and old links name the vehicle', () => {
+  assert.match(app, /<input type="date" id="rpD2">/);
+  // The period and the vehicles to compare come from PR #72's replay; the seven-day limit and the thinning note stay.
+  const r = app.slice(app.indexOf('var _rpLoad1=rpLoad;'), app.indexOf('var _rpBuild1=rpBuild;'));
+  assert.match(app, /RP_MAXD=7;/);
+  assert.match(r, /if\(\(b-a\)\/86400000\+1>RP_MAXD\)\{msg\.textContent=T\('الحد الأقصى للإعادة 7 أيام','Replay is limited to 7 days'\);return\}/);
+  assert.match(r, /if\(b<a\)/);
+  assert.match(r, /to=Math\.min\(b\+86400000,Date\.now\(\)\)/);
+  assert.match(r, /rpThinMsg\(all\[0\]&&all\[0\]\.thin\)/, 'a period says when the first vehicle\'s route was thinned');
+  assert.match(app, /function rpThinMsg\(th\)\{return th\?T\(' \(المسار فيه ',' \(the route has '\)/);
+  assert.match(app, /rpCutMsg\(pts\.cut\)\+rpThinMsg\(pts\.thin\)/, 'one day says it too');
+  assert.match(app, /P\.thin=j\.thinned\?\{total:j\.total,count:j\.count\}:null;if\(j\.thinned===undefined&&a\.length>=RP_KEYMAX\)/, 'a route the server thinned is not called cut short');
+  assert.match(app, /if\(j\.thinned\)a\.thin=\{total:j\.total,count:j\.count\}/, 'the signed-in route says when it was thinned');
+  assert.match(app, /sessionStorage\.getItem\('bsr_replay'\)/);
+  assert.match(legacy, /if \(k === 'history' && MOVED\.includes\(k\)\) \{ const d = new URLSearchParams\(qs \|\| ''\)\.get\('d'\); if \(d && \/\^\\d\{1,10\}\$\/\.test\(d\)\) try \{ sessionStorage\.setItem\('bsr_replay', d\); \} catch \{\} \}/);
+  assert.match(doc, /\| Route history \(`history`\) \| `replay` \| Moved \|/);
+  assert.match(doc, /\| Live map \(`map`\) \| `map` \| Moved \|/);
+});
+
+test('dashboard: the old dashboard\'s live cards, from Traccar and the server, never the simulation\'s', () => {
+  const d0 = app.indexOf('var DSH='), d = app.slice(d0, app.indexOf('function rDash(full){', d0));
+  assert.ok(d0 > 0);
+  assert.match(app, /dTop\(\);dWeek\(\);dMid\(\);if\(S\.source==='live'\)dLive\(\);else dRest\(\);updMini\(\);/, 'live mode no longer shows the local alerts, plans and driver scores');
+  assert.match(d, /repGet\('events',\{deviceId:k,from:from\.toISOString\(\),to:to\.toISOString\(\)\}\)/, 'alerts from Traccar, 24 hours');
+  assert.match(d, /new Date\(to-864e5\)/);
+  assert.match(d, /filter\(function\(e\)\{return cuvHas\(e\.deviceId\)&&alShown\(e,byId\['L'\+e\.deviceId\]\)\}\)/, 'follows the customer picker, and the one alert filter (finding 144)');
+  assert.match(d, /devHealth\(u\)/, 'the same checks as the device health screen');
+  assert.match(d, /r\.days!=null&&r\.days<=30/);
+  assert.match(d, /cuvRecs\(MTL\.wo,'device'\)\.filter\(function\(w\)\{return w\.status!=='closed'\}\)/);
+  assert.match(d, /cuvRecs\(TK\.list,'user'\)\.filter\(function\(t\)\{return t\.status!=='closed'\}\)/);
+  assert.match(d, /if\(!ses\)wk=/, 'the access key does not read work orders or tickets');
+  assert.doesNotMatch(d, /events\.slice|plans|drvStats/, 'nothing from the simulation');
+  assert.match(doc, /\| Dashboard \(`dash`\) \| `dash` \| Moved \|/);
+});
+
+test('vehicles: the old vehicles screen\'s counts, engine signals and fault codes on the sensor screen, for both ways in', () => {
+  const s0 = app.indexOf('var SNSIG='), s = app.slice(s0, app.indexOf('function liveSensors(', s0));
+  assert.ok(s0 > 0);
+  assert.match(s, /coolantTemp:\['حرارة سائل التبريد','Coolant temperature'\]/);
+  assert.match(s, /bad=x\.quality!=='ok'/, 'out of range is marked, never hidden');
+  assert.match(app, /h=snKpis\(L\)\+h;/);
+  assert.match(app, /signals:p\.signals\|\|null,faults:Array\.isArray\(p\.faults\)\?p\.faults:null,connection:v\.connection\|\|null/);
+  const fleet = readFileSync(new URL('../api/fleet.js', import.meta.url), 'utf8');
+  assert.match(fleet, /signals: signalsFrom\(a, p\.fixTime \?\? null\),\s*faults: faultsFrom\(a\),\s*connection: connectionOf\(device\),/);
+  const ctx = { T: (a) => a, num: (v) => String(v), esc: (v) => String(v), kpi: (i, v, l) => l + '=' + v + ';' }; vm.createContext(ctx);
+  vm.runInContext(s, ctx);
+  assert.equal(vm.runInContext("snFault({code:'P0217'})+'|'+snFault({spn:110,fmi:0})", ctx), 'P0217|SPN 110 FMI 0');
+  const sig = vm.runInContext("snSig({signals:{coolantTemp:{value:250,unit:'°C',quality:'out_of_range'},engineRpm:{value:900,unit:'rpm',quality:'ok'}}})", ctx);
+  assert.match(sig, /sv-crit.*حرارة سائل التبريد: <bdi dir="ltr">250 °C/);
+  assert.doesNotMatch(sig.split('</span>')[1], /sv-crit/);
+  assert.equal(vm.runInContext("snSig({})", ctx), '');
+  assert.equal(vm.runInContext("snKpis([{live:{connection:'online',signals:{engineRpm:{quality:'ok'}},faults:[{code:'P0217'}]}},{live:{connection:'stale',signals:{coolantTemp:{quality:'out_of_range'}}}},{live:{status:'offline',lastUpdate:'x'}},{live:{}}])", ctx).replace(/<[^>]+>/g, ''),
+    'متصل=1;متأخر=1;غير متصل أو لم يتصل=2;يرسل بيانات محرك=2;عليها أكواد أعطال=1;قراءة خارج النطاق=1;');
+  assert.match(doc, /\| Vehicles and engine readings \(`vehicles`\) \| `sens` \| Moved \|/);
+});
+
+test('reports: the old fleet report as Driver behaviour, the live alert log from Traccar, the vehicle list follows the picker', () => {
+  assert.match(app, /driver:\['سلوك القيادة \(تقرير الأسطول\)','Driver behaviour \(fleet report\)'\]/);
+  assert.match(app, /var p=S\.source==='demo'\|\|type==='maint'\|\|type==='insp'\?Promise\.resolve\(demoRep/, 'live alerts are no longer this browser\'s own list');
+  assert.match(app, /if\(type==='alerts'\)return repGet\('events',base\)/);
+  assert.match(app, /repGet\('events',Object\.assign\(\{eventType:'deviceOverspeed'\},base\)\)\.then\(function\(a\)\{return a\},function\(\)\{return null\}\)/);
+  assert.match(app, /else if\(S\.view==='reports'\)repSync\(\);/, 'the vehicle list follows the picker');
+  const s0 = app.indexOf('function drvScore('), src = app.slice(s0, app.indexOf('return {H:H,rows:rows,tot:tot,note:note}}', s0) + 41);
+  const ctx = { T: (a) => a, S: { shiftH: 10 }, num: (v, d) => String(d ? Math.round(v * 10) / 10 : Math.round(v)) }; vm.createContext(ctx);
+  vm.runInContext(src, ctx);
+  assert.equal(vm.runInContext('drvScore(1,1)', ctx), 92);
+  assert.equal(vm.runInContext('drvScore(30,0)', ctx), 0, 'never below zero');
+  const R = "({days:['a','b']})", V = "[{name:'A',km:100,eng:4,mx:54,avg:27,fuel:null,ov:2,ha:1},{name:'B',km:50,eng:2,mx:40,avg:null,fuel:5,ov:0,ha:0}]";
+  assert.equal(vm.runInContext('JSON.stringify(drvRows(' + R + ',' + V + ').rows)', ctx), JSON.stringify([['A', '100', '4', '20', '54', '27', '—', 2, 1, 87], ['B', '50', '2', '10', '40', '—', '5', 0, 0, 100]]));
+  assert.equal(vm.runInContext('JSON.stringify(drvRows(' + R + ',' + V + ').tot)', ctx), JSON.stringify(['الإجمالي', '150', '6', '15', '', '', '5', 2, 1, '94']));
+  const noEv = vm.runInContext('drvRows(' + R + ',' + V + ',true)', ctx);
+  assert.deepEqual([noEv.rows[0][7], noEv.rows[0][8], noEv.rows[0][9], noEv.tot[9]], ['—', '—', '—', '—'], 'no events read, no score, not a perfect one');
+  assert.match(noEv.note, /فلا تظهر الدرجة/);
+  assert.match(doc, /\| Reports \(`reports`\) \| `reports` \| Moved \|/);
+});
+
+test('analytics and loads: productivity, reliability and loads from the server for a signed-in account, as the old screen', () => {
+  const r0 = app.indexOf('var AN2={'), r = app.slice(r0, app.indexOf('function rMaint(', r0));
+  assert.ok(r0 > 0);
+  assert.match(r, /function anOn\(\)\{return S\.source==='live'&&S\.via==='session'\}/);
+  assert.match(r, /fetch\('api\/analytics\?from='\+encodeURIComponent\(p\.fromD\.toISOString\(\)\)\+'&to='\+encodeURIComponent\(p\.endD\.toISOString\(\)\)/, 'the period to the day after the last one picked');
+  assert.match(r, /stGet\('\?c=loads'\+\(at\?'&before='\+encodeURIComponent\(at\):''\)\)/, 'loads are paged, newest first');
+  assert.match(r, /stPost\(\[\{c:'loads',r:r\}\]\)/);
+  assert.match(r, /return \(\(AN2\.r&&AN2\.r\.vehicles\)\|\|\[\]\)\.filter\(function\(v\)\{return cuvHas\(v\.deviceId\)\}\)/, 'rows follow the customer picker');
+  assert.match(r, /\(AN2\.loads\|\|\[\]\)\.filter\(function\(l\)\{return cuvHas\(l\.deviceId\)\}\)/);
+  assert.match(r, /never worked out from GPS/, 'loads are entered, not inferred');
+  assert.match(app, /h\+=relBlock\(r,T\('من أوامر العمل المفتوحة في الفترة/, 'reliability is the maintenance table, for the period');
+  assert.match(app, /else h\+=relBlock\(L\.r,T\('من أوامر العمل المفتوحة في آخر 30 يوم\.'/);
+  assert.match(app, /h:200\}\)\+'<\/div><\/div><div id="anSrv"><\/div>';anRender\(\);return\}/, 'the live snapshot stays and the server part follows it');
+  assert.match(app, /S\.view==='analytics'&&S\.source==='live'&&\$\('#anSrv'\)&&AN2\.uk!==atKey\(\)\)rAnalytics\(\)/, 'redrawn when the vehicles in view change');
+  // Dates as the user's own calendar: both picked days counted, 30 days with today by default
+  const ctx = { AN2: { from: '2026-12-01', to: '2026-12-10' } }; vm.createContext(ctx);
+  vm.runInContext(r.slice(r.indexOf('function anDay('), r.indexOf('var ANNOTE=')), ctx);
+  assert.equal(vm.runInContext('JSON.stringify([anRange().from,anRange().to,anRange().end])', ctx), '["2026-12-01","2026-12-10","2026-12-11"]');
+  vm.runInContext("AN2.from='';AN2.to=''", ctx);
+  assert.equal(vm.runInContext('Math.round((anRange().endD-anRange().fromD)/864e5)', ctx), 30);
+  const t1 = { T: (a) => a }; vm.createContext(t1);
+  vm.runInContext(r.slice(r.indexOf('var ANNOTE='), r.indexOf('function anOn(')), t1);
+  assert.equal(vm.runInContext("anReason('tonnage missing on 3 loads')", t1), '3 حمولة بدون وزن');
+  assert.equal(vm.runInContext("anNote('utilization only for periods up to 31 days')", t1), 'نسبة الاستغلال تُحسب لفترات حتى 31 يومًا فقط');
+  assert.match(doc, /\| Analytics and loads \(`analytics`\) \| `analytics` \| Moved \|/);
+});
+
+test('alerts: the Traccar event history, server rules, speed limit and customer WhatsApp numbers, as the old screen', () => {
+  const r0 = app.indexOf('var AT={'), r = app.slice(r0, app.indexOf('function rAlerts(', r0));
+  assert.ok(r0 > 0);
+  assert.match(r, /function atOn\(\)\{return S\.source==='live'&&S\.via==='session'\}/, 'only for an account signed in');
+  assert.match(r, /function atUnits\(\)\{return units\.filter\(function\(u\)\{return u\.devId!=null&&cuvHas\(u\.devId\)\}\)\}/, 'the vehicles in view, by their Traccar id');
+  assert.match(r, /repGet\('events',\{deviceId:ids\.join\(','\),from:from\.toISOString\(\),to:to\.toISOString\(\)\}\)/);
+  assert.match(r, /\.filter\(function\(e\)\{return cuvHas\(e\.deviceId\)\}\)/, 'rows follow the customer picker');
+  assert.match(r, /body:\{type:k,always:true,notificators:'web',attributes:k==='alarm'\?\{alarms:'powerCut,tampering,sos,hardBraking,hardAcceleration,lowBattery'\}:\{\}\}/, 'the same rule bodies as the old screen');
+  assert.match(r, /adm\?'<hr><h3>'/, 'speed limit and WhatsApp for a system administrator only');
+  assert.match(r, /trJson\('\/devices',\{q:'id='\+id\}\)\.then\(function\(l\)\{var d=Array\.isArray\(l\)\?l\[0\]:null;if\(!d\|\|d\.id!==id\)throw/, 'the device is read just before it is written');
+  assert.match(r, /trJson\('\/devices\/'\+id,\{method:'PUT',body:Object\.assign\(\{\},d,\{attributes:a\}\)\}\)/);
+  assert.match(r, /a\.speedLimit=kmh\/1\.852/, 'Traccar keeps the limit in knots');
+  assert.match(r, /a\.alertWhatsapp=ns\.join\(','\)/, 'the attribute the alert hook on the server reads');
+  assert.match(readFileSync(new URL('../api/events-hook.js', import.meta.url), 'utf8'), /dev\.attributes\?\.alertWhatsapp/);
+  // The event text, as the old screen
+  const ctx = { T: (a) => a, num: n => String(Math.round(n)), geos: [{ tid: 30, name: 'Yard' }] }; vm.createContext(ctx);
+  vm.runInContext(r.slice(r.indexOf('var ATEV='), r.indexOf('function atOn(')) + r.slice(r.indexOf('function atText('), r.indexOf('function atUnits(')), ctx);
+  assert.equal(vm.runInContext("atText({type:'deviceOverspeed',attributes:{speed:70}})", ctx), 'تجاوز السرعة (130 كم/س)');
+  assert.equal(vm.runInContext("atText({type:'alarm',attributes:{alarm:'powerCut'}})", ctx), 'إنذار: فصل الكهرباء');
+  assert.equal(vm.runInContext("atText({type:'geofenceEnter',geofenceId:30,attributes:{}})", ctx), 'دخول منطقة — Yard');
+  assert.equal(vm.runInContext("atText({type:'somethingNew',attributes:{}})", ctx), 'somethingNew', 'an unknown type is shown as it came');
+  const a0 = app.indexOf('function rAlerts(full){'), a = app.slice(a0, a0 + 600);
+  assert.match(a, /if\(!full&&\$\('#alTr'\)&&!AT\.loading&&\(AT\.gen!==GEN\|\|AT\.key!==atKey\(\)/, 'reloads when the vehicles in view change');
+  assert.match(app, /'\+T\('قواعد هذه الصفحة تعمل وهي مفتوحة فقط\./, 'the page rules say they work only while it is open');
+  assert.match(doc, /\| Alerts \(`alerts`\) \| `alerts` \| Moved \|/);
+});
+
+test('geofences: read from and saved in Traccar for a signed-in account, as the old screen; the browser list for the key alone', () => {
+  const r0 = app.indexOf('var GTR='), r = app.slice(r0, app.indexOf('function initGeo(', r0));
+  assert.ok(r0 > 0);
+  assert.match(r, /function geoLive\(\)\{return S\.source==='live'&&S\.via==='session'\}/);
+  assert.match(r, /trJson\('\/geofences'\)/);
+  assert.match(r, /trJson\('\/geofences',\{method:'POST',body:gtrBody\(g,null\)\}\)/);
+  assert.match(r, /trJson\('\/permissions',\{method:'POST',body:\{deviceId:id,geofenceId:tid\}\}\)/);
+  assert.match(r, /u\.devId!=null&&cuvHas\(u\.devId\)/, 'only the vehicles in view, by their Traccar id');
+  assert.match(app, /trJson\('\/geofences\/'\+z\.tid,\{method:'DELETE'\}\)/);
+  assert.match(app, /trJson\('\/geofences\/'\+g\.tid,\{method:'PUT',body:gtrBody\(g,g\.raw\)\}\)/);
+  assert.match(app, /S\.lastSync=Date\.now\(\);gtrSync\(\);geoCheck\(\);/, 'entry and exit checks run on the Traccar list');
+  assert.match(app, /SAMPLE_IN_LIVE\[S\.view\]&&!\(S\.view==='geo'&&geoLive\(\)\)/, 'the sample notice stays for the browser list only');
+  // Traccar's text form both ways: latitude first, ring closed, the closing point dropped when read
+  const ctx = { okGeo: g => g.kind === 'c' ? isFinite(g.lat) && isFinite(g.lon) && isFinite(g.r) : Array.isArray(g.pts) && g.pts.length > 2 };
+  vm.createContext(ctx);
+  vm.runInContext(r.slice(r.indexOf('function gtrParse('), r.indexOf('function gtrLocal(')), ctx);
+  assert.equal(vm.runInContext("gtrWkt({kind:'c',lat:24.7,lon:46.6,r:900.4})", ctx), 'CIRCLE (24.700000 46.600000, 900)');
+  assert.equal(vm.runInContext("gtrWkt({kind:'p',pts:[[1,2],[3,4],[5,6]]})", ctx), 'POLYGON((1.000000 2.000000, 3.000000 4.000000, 5.000000 6.000000, 1.000000 2.000000))');
+  assert.equal(vm.runInContext("JSON.stringify(gtrParse({id:7,name:'A',area:'POLYGON((1 2, 3 4, 5 6, 1 2))'}).pts)", ctx), '[[1,2],[3,4],[5,6]]');
+  assert.equal(vm.runInContext("gtrParse({id:8,name:'B',area:'CIRCLE (24.7 46.6, 900)',attributes:{alertExit:false}}).aout", ctx), false);
+  assert.equal(vm.runInContext("gtrParse({id:9,name:'C',area:'LINESTRING (1 2, 3 4)'})", ctx), null, 'another shape is not drawn');
+  // Moving the browser list asks first and keeps whatever did not save
+  assert.match(app, /if\(t\.id==='gMove'&&GTR\.on&&!GTR\.busy\)\{var lst=gtrLocal\(\);if\(lst\.length\)confirmBox\(/);
+  assert.match(app, /ls\('dtp-geo',left\)/);
+});
+
+test('maintenance: work orders, inspections, Traccar plans and reliability for a signed-in account, as the old screen', () => {
+  const r0 = app.indexOf('var MTL='), r = app.slice(r0, app.indexOf('function rMaint(full){', r0));
+  assert.ok(r0 > 0);
+  assert.match(app, /function rMaint\(full\)\{if\(S\.source==='live'&&!mlBrowserOnly\(\)\)\{rMaintLive\(full\);return\}/, 'live mode never shows the sample records');
+  // Review finding 72: with no database or with the key alone, live falls back to this browser's records, said in words, never samples
+  assert.match(app, /function mlBrowserOnly\(\)\{return S\.source==='live'&&\(S\.via!=='session'\|\|\(MTL\.gen===GEN&&!!MTL\.noStore\)\)\}/);
+  // The access key alone never reaches the server lists: it gets this browser's screen with a note (review finding 72)
+  assert.match(app, /if\(S\.source==='live'&&!mlBrowserOnly\(\)\)\{rMaintLive/, 'the access key alone gets nothing');
+  assert.ok([...app.matchAll(/mlOldNote\(\)/g)].length >= 4);
+  assert.doesNotMatch(r, /x-dashboard-key|S\.key/, 'the access key is never sent');
+  assert.doesNotMatch(app.match(/var SAMPLE_IN_LIVE=\{[^}]*\}/)[0], /maint:/);
+  // The store's own lists, every page, saved one record at a time as the server takes them
+  assert.match(r, /Promise\.all\(\[stAll\('workOrders'\),stAll\('inspections'\)\]\)/);
+  assert.match(r, /stPost\(\[\{c:c,r:r\}\]\)/);
+  assert.match(r, /deviceId:\+f\.get\('d'\)/); assert.match(r, /value="'\+u\.devId\+'"/, 'the Traccar device id, never the page id');
+  // Preventive plans: read and saved in Traccar as the account, linked by permission
+  assert.match(r, /trJson\('\/maintenance',\{q:'deviceId='\+u\.devId\}\)/);
+  assert.match(r, /trJson\('\/maintenance',\{method:'POST'/);
+  assert.match(r, /trJson\('\/permissions',\{method:'POST',body:\{deviceId:id,maintenanceId:m\.id\}\}\)/);
+  // Next due as the old screen: 1180 h with a 250 h plan from 0 is due at 1250 h, 70 h left
+  const f = r.match(/var next=(cur<m\.start\?m\.start:m\.start\+m\.period\*\(Math\.floor\(\(cur-m\.start\)\/m\.period\)\+1\)),left=next-cur/);
+  assert.ok(f); const ctx = {}; vm.createContext(ctx);
+  assert.equal(vm.runInContext('var cur=1180,m={start:0,period:250};' + f[1], ctx), 1250);
+  assert.equal(vm.runInContext('var cur=10,m={start:100,period:250};' + f[1], ctx), 100);
+  // Reliability from the server; a missing value is shown as missing, never zero; narrowed by the customer picker
+  assert.match(r, /fetch\('api\/analytics\?from='/);
+  assert.match(r, /cuvHas\(v\.deviceId\)/); assert.match(r, /cuvRecs\(/);
+  assert.match(r, /function mlUnits\(\)\{return units\.filter\(function\(u\)\{return u\.devId!=null&&cuvHas\(u\.devId\)\}\)\}/);
+  // A failed inspection offers a corrective work order and asks first
+  assert.match(r, /if\(fails\.length\)confirmBox\(/);
+  // A live refresh does not wipe an inspection being filled in or an open form
+  assert.match(app, /!\(S\.view==='maint'&&S\.source==='live'&&\(mlTab==='ins'\|\|\$\('#modal'\)\.classList\.contains\('on'\)\)\)/);
+});
+
+test('billing: invoices and plans from the company store for a signed-in account, as the old screen', () => {
+  const r0 = app.indexOf('var BLV='), r = app.slice(r0, app.indexOf('function rBilling(full){', r0));
+  assert.ok(r0 > 0);
+  assert.match(app, /function rBilling\(full\)\{if\(S\.source==='live'\)\{rBillingLive\(full\);return\}genBill\(\);/, 'live mode never shows the sample records');
+  assert.match(r, /if\(S\.via!=='session'\)\{el\.innerHTML=/, 'the access key alone gets nothing');
+  assert.doesNotMatch(r, /x-dashboard-key|S\.key/, 'the access key is never sent');
+  // Writes are for a system administrator only, and only the ones the server takes: plans, payment status, op invoice
+  assert.match(r, /if\(!adm\)return;/);
+  assert.match(r, /stPost\(\[\{c:'invoices',r:\{no:v\.no,paid:!v\.paid\}\}\]\)/);
+  assert.match(r, /stPost\(\[\{c:'plans',r:pl\}\]\)/);
+  assert.match(r, /JSON\.stringify\(\{op:'invoice',invoice:v\}\)/);
+  assert.match(r, /customerUserId:cu\.id/, 'the customer account decides the name on the server');
+  // Issuing asks first; a second invoice for the same customer and month asks again (review finding 75)
+  assert.equal([...r.matchAll(/confirmBox\(/g)].length, 2, 'issuing asks first');
+  assert.match(r, /if\(again===true\)v\.again=true;/);
+  // Every invoice the server keeps, page by page; narrowed by the customer picker on the account id, never the name
+  assert.match(r, /stAll\('invoices'\)/); assert.match(r, /x\.more&&x\.next\?page\(x\.next,acc,n\+1\):acc/);
+  assert.match(r, /cuvRecs\(d\.invoices,'inv'\)/); assert.match(app, /var u=by==='inv'\?r\.customerUserId:r\.userId;/);
+  // The quote works in halalas as the server does: 2 devices at 45.50 is 91.00 + 13.65 VAT
+  const ctx = {}; vm.createContext(ctx);
+  const q = r.match(/var subH=(Math\.round\(p\.price\*100\)\*cu\.qty),vatH=(Math\.floor\(\(subH\*15\+50\)\/100\))/);
+  assert.ok(q); vm.runInContext('var p={price:45.5},cu={qty:2};var subH=' + q[1] + ';var vatH=' + q[2], ctx);
+  assert.deepEqual([ctx.subH, ctx.vatH], [9100, 1365]);
+  // No ZATCA e-invoice claim: the screen and the printout both say so
+  assert.match(r, /ليست فواتير إلكترونية مرتبطة بمنصة فاتورة \(ZATCA\)/); assert.match(r, /ليست فاتورة إلكترونية مرتبطة بمنصة فاتورة \(ZATCA\)/);
+  assert.match(r, /'ar-SA-u-ca-gregory-nu-latn'/, 'the invoice date is Gregorian');
+  assert.doesNotMatch(app.match(/var SAMPLE_IN_LIVE=\{[^}]*\}/)[0], /billing/, 'no sample-records notice over real invoices');
+});
+
 test('devices: Excel export with the same columns as the CSV, every cell as text', () => {
   const r0 = app.indexOf('function rDevices(full){'), r = app.slice(r0, app.indexOf('\n}', app.indexOf("xlsxOut('devices'", r0)) + 2);
   assert.match(r, /id="dvXl"/);
@@ -439,9 +681,9 @@ test('old links: every screen the migration map marks Moved opens in the unified
   const moved = [...doc.matchAll(/^\| [^|]*\(`(\w+)`\) \| [^|]* \| Moved \|/gm)].map(m => m[1]).sort();
   const list = legacy.match(/const MOVED = \[([^\]]*)\]/)[1].match(/'(\w+)'/g).map(x => x.slice(1, -1)).sort();
   assert.equal(JSON.stringify(list), JSON.stringify(moved));
-  assert.equal(moved.length, 11);
+  assert.equal(moved.length, 22);
   assert.match(legacy, /if \(MOVED\.includes\(k\) && B\.modernLink\(k\)\) \{ location\.replace\(B\.modernLink\(k\)\); return; \}/, 'replace, so Back does not loop');
   const ctx = { B: {} }; vm.createContext(ctx); vm.runInContext(legacy.slice(legacy.indexOf('  const MODERN = {'), legacy.indexOf('  function modernNote(')), ctx);
   for (const k of moved) assert.ok(ctx.B.modernLink(k), k + ' has a place in the unified platform');
-  assert.equal(ctx.B.moved('map'), false, 'a screen still here is not redirected');
+  assert.equal(ctx.B.moved('nosuch'), false, 'only the screens listed are redirected');
 });

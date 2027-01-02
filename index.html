@@ -185,7 +185,7 @@ form .f{margin-bottom:14px}
 #f-msgout{margin-top:12px;font-size:14px;min-height:20px}
 footer{border-top:0;padding:50px 0 26px;background:var(--bg2)}
 .sadu+footer{margin-top:0}
-.fgrid{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:30px}
+.fgrid{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr 1fr;gap:30px}a.lnk{text-decoration:none}.pnote{font-size:12.5px;color:var(--mut);margin:10px 0 0}.pnote a{color:inherit;text-decoration:underline}a.lnk:hover{color:var(--tx)}
 footer h4{font-size:15px;margin-bottom:12px}
 footer .lnk{display:block;background:none;border:0;color:var(--mut);padding:4px 0;font-size:14.5px;text-align:start}
 footer .lnk:hover{color:var(--acc)}
@@ -607,6 +607,7 @@ table.cmp td:nth-child(3){color:var(--mut)}
       <div class="f"><label for="f-msg"><span class="ar">التفاصيل</span><span class="en">Details</span></label><textarea id="f-msg" rows="4"></textarea></div>
       <button class="btn p" type="submit" style="width:100%;justify-content:center"><span class="ar">إرسال الطلب</span><span class="en">Submit request</span></button>
       <div id="f-msgout" aria-live="polite"></div>
+      <p class="pnote"><span class="ar">نستخدم بياناتك للرد على طلبك فقط. التفاصيل في <a href="/privacy.html">سياسة الخصوصية</a>.</span><span class="en">We use your details only to answer your request. See the <a href="/privacy.html">privacy policy</a>.</span></p>
     </form>
   </div></section>
 </div>
@@ -621,6 +622,7 @@ table.cmp td:nth-child(3){color:var(--mut)}
       <div><h4><span class="ar">الشركة</span><span class="en">Company</span></h4><button class="lnk" type="button" data-go="about"><span class="ar">من نحن</span><span class="en">About</span></button><button class="lnk" type="button" data-go="industries"><span class="ar">القطاعات</span><span class="en">Industries</span></button><button class="lnk" type="button" data-go="contact"><span class="ar">تواصل معنا</span><span class="en">Contact</span></button></div>
       <div><h4><span class="ar">الحلول</span><span class="en">Solutions</span></h4><button class="lnk" type="button" data-go="solutions"><span class="ar">كل الحلول</span><span class="en">All solutions</span></button><button class="lnk" type="button" data-go="devices"><span class="ar">الأجهزة</span><span class="en">Devices</span></button><button class="lnk" type="button" data-go="packages"><span class="ar">الباقات</span><span class="en">Packages</span></button><button class="lnk" type="button" data-go="calc"><span class="ar">حاسبة التوفير</span><span class="en">Savings calculator</span></button><button class="lnk" type="button" data-go="why"><span class="ar">لماذا نحن</span><span class="en">Why us</span></button></div>
       <div><h4><span class="ar">المنصة</span><span class="en">Platform</span></h4><button class="lnk" type="button" data-go="platform"><span class="ar">النسخة التجريبية</span><span class="en">Demo</span></button><button class="lnk" type="button" data-go="platform" data-sub="live"><span class="ar">التتبع المباشر</span><span class="en">Live tracking</span></button></div>
+      <div><h4><span class="ar">المساعدة</span><span class="en">Help</span></h4><a class="lnk" href="/support.html"><span class="ar">الدعم الفني</span><span class="en">Support</span></a><a class="lnk" href="/status.html"><span class="ar">حالة الخدمة</span><span class="en">Service status</span></a><a class="lnk" href="/privacy.html"><span class="ar">سياسة الخصوصية</span><span class="en">Privacy policy</span></a></div>
     </div>
     <div class="copy"><span>© <span id="yr"></span> <span class="ar">Trackstations. جميع الحقوق محفوظة.</span><span class="en">Trackstations. All rights reserved.</span></span><span><!-- Visuals in this site were generated with Microsoft Copilot. --><span class="ar">منشأة سعودية · صُنع في المملكة العربية السعودية</span><span class="en">A Saudi company · Made in Saudi Arabia</span></span></div>
   </div>
@@ -851,7 +853,7 @@ table.cmp td:nth-child(3){color:var(--mut)}
     if(CONFIG.whatsapp){
       var wa="https://wa.me/"+CONFIG.whatsapp+"?text="+encodeURIComponent(body);
       var w=window.open(wa,"_blank","noopener");if(!w)location.href=wa;
-      o.style.color="var(--acc)";o.innerHTML=b("فتحنا واتساب برسالة فيها طلبك. اضغط إرسال هناك عشان يوصلنا.","WhatsApp opened with your request. Press send there so it reaches us.");
+      o.style.color="var(--acc)";o.innerHTML=b("فُتح واتساب برسالة تتضمن طلبك. اضغط «إرسال» هناك ليصلنا الطلب.","WhatsApp opened with your request. Press send there so it reaches us.");
     }else if(CONFIG.email){
       location.href="mailto:"+CONFIG.email+"?subject="+encodeURIComponent("طلب من موقع Trackstations")+"&body="+encodeURIComponent(body);
       o.style.color="var(--acc)";o.innerHTML=b("تم فتح برنامج البريد. اضغط إرسال لإكمال الطلب.","Your email app opened. Press send to complete.");

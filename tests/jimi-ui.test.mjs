@@ -41,7 +41,7 @@ function rulesSandbox(opts = {}) {
     T: a => a, esc: s => String(s ?? ''), num: v => String(v), clamp: (v, a, b) => { v = Number(v); return !isFinite(v) ? a : Math.min(b, Math.max(a, v)); },
     lsKey: k => k, lsRaw: k => (k in store ? store[k] : null), ls: (k, v) => { store[k] = JSON.stringify(v); },
     MK: k => (ctx.S.source === 'demo' ? k.replace('dtp-', 'dtp-demo-') : k),
-    st: u => (u.off ? 'offline' : u.speed > 3 ? 'moving' : 'stopped'), gpsLost: () => false,
+    st: u => (u.off ? 'offline' : u.speed > 3 ? 'moving' : u.run ? 'idle' : 'stopped'), gpsLost: () => false,
     inGeo: (g, lat) => lat >= g.lat0 && lat <= g.lat1,
     addEv: (u, type, data) => { const e = { unit: u.id, type, data }; fired.push(e); return e; },
     toast: () => {}, beep: () => {}, evText: () => 'base', geoCheck: () => {}, rAlerts: () => {}, $: () => null, $$: () => [], ic: () => '',
@@ -113,7 +113,7 @@ test('rules: geofence enter, engine on and no connection', () => {
 test('rules: e-mail and device commands are shown but cannot be chosen, and the page says where rules run', () => {
   const block = app.slice(app.indexOf('/* ---------- Customer rules (Jimi item 2)'), app.indexOf('/* ---------- Overrides ---------- */'));
   assert.equal((block.match(/name="crAct" disabled/g) || []).length, 2);
-  assert.match(block, /مقفل في النسخة التجريبية/);
+  assert.match(block, /موقوف في المنصة/);
   assert.match(block, /طالما الصفحة مفتوحة/);
   assert.doesNotMatch(block, /api\(|fetch\(|sendCmd|command\(/, 'a rule never sends anything to a device or the server');
   assert.match(block, /BKEYS\.push\('dtp-crules'\)/, 'rules are in the backup file');
@@ -131,7 +131,7 @@ test('rules made in the simulation keep their own saved copy (126)', () => {
 });
 
 test('rules: "engine on and standing" starts counting again after a gap or a lost connection (125)', () => {
-  const u = { id: 'u', speed: 0, ign: true, live: true };
+  const u = { id: 'u', speed: 0, ign: true, live: true, run: true }; // live: idling only when the engine is known to run (Dec 31)
   const sb = rulesSandbox({ units: [u] });
   sb.save([rule({ k: 'idle', v: 15, name: 'Idle' })]);
   sb.ctx.crCheck();
@@ -139,7 +139,7 @@ test('rules: "engine on and standing" starts counting again after a gap or a los
   assert.equal(sb.fired.length, 0, 'an hour unseen (the computer slept) is not counted as standing');
   for (let i = 0; i < 16; i++) { sb.now.t += 60000; sb.ctx.crCheck(); }
   assert.equal(sb.fired.length, 1, 'fires after 15 minutes that were seen');
-  const v = { id: 'v', speed: 0, ign: true, live: true };
+  const v = { id: 'v', speed: 0, ign: true, live: true, run: true };
   const sb2 = rulesSandbox({ units: [v] });
   sb2.save([rule({ k: 'idle', v: 15, name: 'Idle' })]);
   for (let i = 0; i < 10; i++) { sb2.now.t += 60000; sb2.ctx.crCheck(); }
@@ -172,7 +172,8 @@ test('unused vehicles: a silent device is "no data", not 0 km, and missing engin
   assert.equal(low.rows[0][3], '—');
   const live = app.slice(app.indexOf('var _useLive=liveRep'), app.indexOf('var _useDemo=demoRep'));
   assert.match(live, /nodata:true/);
-  assert.match(live, /startHours/, 'hours are unknown when Traccar has no hour counter for the device');
+  assert.match(live, /eng:engHrsRow\(r,fx\)/, 'hours are unknown when Traccar has no hour counter for the device, and Baseera\'s own where the ignition does not follow the key');
+  assert.match(app, /function engHrsRow\(r,fx\)\{var f=fx&&fx\[r\.deviceId\];if\(f\)return f\.h;if\(r\._dh!=null\)return r\._dh;return \(\+r\.startHours\|\|0\)>0/);
 });
 
 test('the low-use limit is kept per account (127)', () => {

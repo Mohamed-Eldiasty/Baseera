@@ -52,7 +52,10 @@ async function suite(t, env) {
   });
   await t.test('only the administrator bills; numbers are unique; amounts are fixed', async () => {
     assert.equal((await s.call('/api/store', { cookie: a, body: invoice('Company A') })).status, 403);
-    const made = await Promise.all(Array.from({ length: 8 }, (_, i) => s.call('/api/store', { cookie: admin, body: invoice(i % 2 ? 'Company A' : 'Company B') })));
+    // A tax invoice needs the seller's VAT number first (review finding 75)
+    assert.equal((await s.call('/api/store', { cookie: admin, body: invoice('Company A') })).status, 400);
+    assert.equal((await put(admin, { c: 'settings', r: { sellerName: 'Baseera', vatNo: '300000000000003' } })).status, 200);
+    const made = await Promise.all(Array.from({ length: 8 }, (_, i) => s.call('/api/store', { cookie: admin, body: invoice(i % 2 ? 'Company A' : 'Company B', { month: '2026-0' + (i + 1) }) })));
     assert.ok(made.every(r => r.status === 200));
     assert.equal(new Set(made.map(r => r.json.invoice.no)).size, 8);
     const v = made[1].json.invoice; assert.deepEqual([v.sub, v.vat, v.total, v.customerUserId], [225, 33.75, 258.75, 2]);
@@ -62,7 +65,7 @@ async function suite(t, env) {
     const now = (await get(admin)).invoices.find(x => x.no === v.no); assert.deepEqual([now.total, now.paid], [258.75, true]);
   });
   await t.test('the administrator can bill an account by id and open a ticket for a customer', async () => {
-    const r = await s.call('/api/store', { cookie: admin, body: invoice('any name', { customerUserId: 3 }) }); assert.deepEqual([r.json.invoice.customer, r.json.invoice.customerUserId], ['Company B', 3]);
+    const r = await s.call('/api/store', { cookie: admin, body: invoice('any name', { customerUserId: 3, month: '2026-10' }) }); assert.deepEqual([r.json.invoice.customer, r.json.invoice.customerUserId], ['Company B', 3]);
     assert.equal((await s.call('/api/store', { cookie: admin, body: invoice('x', { customerUserId: 99 }) })).status, 400);
     await put(admin, ticket('T-FOR-B', { userId: 3 })); await put(a, ticket('T-SPOOF', { userId: 3 }));
     assert.deepEqual((await get(b)).tickets.map(x => x.id), ['T-FOR-B']);
@@ -70,7 +73,7 @@ async function suite(t, env) {
   await t.test('settings and plans: administrator only; customers see only their own plan', async () => {
     const plans = { c: 'customerPlans', r: { 2: 'pro', 3: 'basic' } };
     assert.equal((await put(a, plans)).status, 403);
-    assert.equal((await put(admin, plans, { c: 'settings', r: { sellerName: 'Baseera', workHours: 99 } })).status, 200);
+    assert.equal((await put(admin, plans, { c: 'settings', r: { sellerName: 'Baseera', vatNo: '300000000000003', workHours: 99 } })).status, 200);
     assert.deepEqual((await get(a)).customerPlans, { 2: 'pro' });
     assert.equal((await get(a)).settings.workHours, 24);
   });
@@ -82,6 +85,13 @@ async function suite(t, env) {
     const all = await get(admin);
     assert.equal(all.workOrders.find(x => x.id === 'WO-A').desc, 'x'); assert.equal(all.invoices.find(x => x.no === 'INV-2026-00500').total, 11.5);
     assert.match((await s.call('/api/store', { cookie: admin, body: invoice('Company A') })).json.invoice.no, /-00501$/);
+    // One invoice a customer a month: the same month again is refused, unless the administrator confirms it (review finding 75)
+    const dup = await s.call('/api/store', { cookie: admin, body: invoice('Company A') });
+    assert.equal(dup.status, 409); assert.match(dup.json.error, /INV-\d{4}-00501/);
+    assert.match((await s.call('/api/store', { cookie: admin, body: invoice('Company A', { again: true }) })).json.invoice.no, /-00502$/);
+    // Two presses at the same moment for a new month make one invoice
+    const two = await Promise.all([1, 2].map(() => s.call('/api/store', { cookie: admin, body: invoice('Company A', { month: '2027-01' }) })));
+    assert.deepEqual(two.map(r => r.status).sort(), [200, 409]);
   });
   await t.test('website requests are stored with their delivery status, admin-only, and limited per visitor', async () => {
     const lead = { type: 'demo', name: 'Test <b>', phone: '0512345678', company: 'Co', package: 'Professional' };

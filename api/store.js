@@ -37,7 +37,8 @@ const pairs = v => (Array.isArray(v) ? v : []).slice(0, 40).map(x => [str(x?.[0]
 // Whitelist every field: these records are shown to other users.
 const CLEAN = {
   workOrders: r => ({ id: ident(r.id), deviceId: intId(r.deviceId), type: pick(r.type, ['PM', 'CM', 'BD', 'INS']), status: pick(r.status, ['open', 'progress', 'waiting', 'closed']),
-    assignee: str(r.assignee, 120), opened: date(r.opened), closed: r.closed ? date(r.closed) : null, downtimeH: opt(r.downtimeH, 0, 1e5), cost: opt(r.cost, 0, 1e9), desc: str(r.desc, 4000) }),
+    assignee: str(r.assignee, 120), opened: date(r.opened), closed: r.closed ? date(r.closed) : null, downtimeH: opt(r.downtimeH, 0, 1e5), cost: opt(r.cost, 0, 1e9), desc: str(r.desc, 4000),
+    vehicle: str(r.vehicle, 120) }), // the vehicle's name when saved, shown once the vehicle is no longer in the list (review finding 76)
   inspections: r => { const items = pairs(r.items); return { id: ident(r.id), deviceId: intId(r.deviceId), by: str(r.by, 120), date: date(r.date), items, fails: items.filter(x => !x[1]).length, notes: str(r.notes, 2000) }; },
   installs: r => ({ id: ident(r.id), deviceId: intId(r.deviceId), name: str(r.name, 120), date: date(r.date), done: num(r.done, 0, 100), photos: num(r.photos, 0, 1000),
     installer: str(r.installer, 120), receiver: str(r.receiver, 120), notes: str(r.notes, 2000), checklist: pairs(r.checklist) }),
@@ -268,6 +269,8 @@ async function calibrationChange(prev, r, me, deviceOf) {
 const CAL_KEPT = ['uniqueId', 'deviceName', 'savedBy', 'savedAt', 'cancelledAt', 'cancelledBy', 'cancelReason'];
 const keptOf = x => Object.fromEntries(CAL_KEPT.filter(k => typeof x?.[k] === 'string').map(k => [k, str(x[k], 300)]));
 
+// Review finding 94: a customer known by name only is the same customer whatever the spaces or letter case
+const nameKey = n => String(n ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
 async function issue(input, req, me) {
   const v = { ...cleanInvoice(input), paid: false };
   const find = await ownerFinder(req);
@@ -276,9 +279,17 @@ async function issue(input, req, me) {
     v.customerUserId = u.id; v.customer = str(u.name, 160);
   } else v.customerUserId = find(v.customer);
   return transaction(me.id, async t => { // number and invoice are stored together: no gaps, no duplicates
+    // Review finding 75. A tax invoice needs the seller's VAT number, and one customer gets one invoice a month unless the
+    // administrator confirms another (again: true). The lock makes two presses at the same moment wait for each other.
+    if (!/^\d{15}$/.test((await t.get('config', 'settings'))?.vatNo || '')) throw new Bad('سجّل الرقم الضريبي للمنشأة (15 رقمًا) في إعدادات الشركة قبل إصدار فاتورة ضريبية', 400);
+    await t.lock('invoice-issue');
+    const tenantOf = v.customerUserId ? (await t.membership(v.customerUserId))?.tenantId ?? null : null;
+    const same = (await t.all('invoices', tenantOf != null ? { tenant: tenantOf, owners: [v.customerUserId] } : v.customerUserId ? { owner: v.customerUserId } : undefined))
+      .find(i => i.month === v.month && (tenantOf != null || v.customerUserId ? true : i.customerUserId == null && nameKey(i.customer) === nameKey(v.customer)));
+    if (same && input.again !== true) throw new Bad(`صدرت فاتورة لهذا العميل عن شهر ${v.month}: ${same.no}`, 409);
     for (;;) {
       const inv = { no: 'INV-' + riyadhYear() + '-' + String(await t.next('invoice')).padStart(5, '0'), ...v };
-      const tenant = inv.customerUserId ? (await t.membership(inv.customerUserId))?.tenantId ?? null : null;
+      const tenant = tenantOf;
       if (await t.add('invoices', inv.no, inv, { owner: inv.customerUserId, tenant })) return { ok: true, invoice: inv };
     }
   });

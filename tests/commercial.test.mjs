@@ -64,7 +64,10 @@ async function suite(t, env) {
     for (const [to, extra] of [['assigned', { tenantId: coA }], ['installed', { assetId: truck.id }], ['active', {}]]) await ok(admin, '/api/registry', { op: 'move', deviceId: 1, to, ...extra });
     await ok(admin, '/api/registry', { op: 'move', deviceId: 2, to: 'assigned', tenantId: coB });
     assert.equal((await put(admin, { c: 'plans', r: [{ id: 'basic', name: 'Basic', price: 50 }] })).status, 200);
+    // With no seller VAT number in the company settings the run issues nothing and says why (review finding 75)
     await ok(admin, '/api/accounts', { op: 'saveSubscription', subscription: { tenantId: coA, planId: 'basic', status: 'active', startDate: '2026-11-01', vehicleLimit: 1 } });
+    assert.equal((await acc({ op: 'billIssue', month: '2026-11' })).json.lines.find(l => l.tenantId === coA).skip, 'seller VAT number missing');
+    assert.equal((await put(admin, { c: 'settings', r: { sellerName: 'Baseera', vatNo: '300000000000003' } })).status, 200);
     assert.equal((await acc({ op: 'saveSubscription', subscription: { tenantId: coA, planId: 'basic', status: 'active', startDate: '2026-12-01' } })).status, 409, 'one live subscription per company');
     await ok(admin, '/api/accounts', { op: 'saveSubscription', subscription: { tenantId: coB, unitPrice: 45, status: 'trial', trialEndsAt: '2026-12-31', startDate: '2026-12-01' } });
     assert.equal((await acc({ op: 'saveSubscription', subscription: { tenantId: 999, status: 'active', startDate: '2026-12-01' } })).status, 400);
@@ -136,6 +139,7 @@ test('billing run: three clicks at the same moment issue each month once', { ski
     const ok = async (path, body) => { const r = await s.call(path, { cookie: admin, body }); assert.equal(r.status, 200, path + ' ' + r.text); return r.json; };
     const imei = x => { let sum = 0; const d = x + '0'; for (let i = 0; i < 15; i++) { let v = +d[14 - i]; if (i % 2) { v *= 2; if (v > 9) v -= 9; } sum += v; } return x + ((10 - sum % 10) % 10); };
     const T = (await ok('/api/tenants', { op: 'save', tenant: { name: 'Co' } })).id;
+    await ok('/api/store', { op: 'put', changes: [{ c: 'settings', r: { sellerName: 'Baseera', vatNo: '300000000000003' } }] });
     const asset = (await ok('/api/registry', { op: 'saveAsset', asset: { tenantId: T, name: 'T1' } })).asset;
     const dev = (await ok('/api/registry', { op: 'saveDevice', device: { imei: imei('35000000000011'), model: 'FMC130' } })).device;
     await ok('/api/registry', { op: 'move', deviceId: dev.id, to: 'assigned', tenantId: T });

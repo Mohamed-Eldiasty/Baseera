@@ -65,6 +65,7 @@ test('/api/fleet reports check their input and return the route with io9', async
   const env = { TRACCAR_TOKEN: 'tok' }, day = 864e5, from = new Date(Date.now() - day).toISOString(), to = new Date().toISOString();
   const r = await call(env, { url: `/api/fleet?action=route&deviceId=1&from=${from}&to=${to}` });
   assert.equal(r.code, 200); assert.equal(r.body.points[0].io9, 2965); assert.equal(r.body.points[1].io9, null);
+  assert.equal(r.body.total, 2); assert.equal(r.body.thinned, false, 'a short route is sent whole');
   assert.equal((await call(env, { url: `/api/fleet?action=route&deviceId=1,2&from=${from}&to=${to}` })).code, 400);
   assert.equal((await call(env, { url: `/api/fleet?action=trips&deviceId=x&from=${from}&to=${to}` })).code, 400);
   assert.equal((await call(env, { url: `/api/fleet?action=trips&deviceId=1&from=${from}&to=${new Date(Date.now() + 40 * day).toISOString()}` })).code, 400);
