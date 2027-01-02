@@ -236,7 +236,7 @@ test('the ignition reading is judged by itself: right on a vehicle with input 1 
   assert.equal(ctx.engHrsBadIn(2, yesterday), true, '391: a period that starts before the fix is still worked out from the records');
   assert.equal(ctx.engHrsBadIn(2, sinceFix), false, '391: a period that starts after the fix uses the server hours');
   assert.equal(ctx.engHrsBadIn(2, null), true, '391: its total hours counter stays marked wrong for good');
-  assert.equal(store['dtp-engbad'][2].ok, b.ignFrom);
+  assert.equal(store['dtp-engbad3'][2].ok, b.ignFrom);
   assert.equal(ctx.engHrsBadIn(3, sinceFix), true, '406 before its fix: wrong for every period');
   // the server's ignition events follow the same judgement
   assert.equal(ctx.engIgnAt(U[0], Date.now()), true, '467: its ignition events count');
@@ -245,10 +245,48 @@ test('the ignition reading is judged by itself: right on a vehicle with input 1 
   assert.equal(ctx.engIgnAt(U[2], Date.now()), false, '406 before its fix: left out');
   // the same vehicle seen wrong first, then right after the fix: ok is the time after its last wrong record, not the check time
   const later = ctx.engCheck(day391({ start: t0 }).concat(Array.from({ length: 12 }, (_, i) => ({ t: fixAt + i * 5 * MIN, kmh: 0, valid: true, ign: false, in1: false, v: 25.2 }))));
-  assert.equal(later.ign, 'ok'); assert.equal(later.ignBadTo, c.ignBadTo, 'the same wrong records, seen again');
+  assert.equal(later.ign, 'ok'); assert.ok(later.ignBadTo >= c.ignBadTo, 'the same wrong records, seen again, now lasting until the next record');
   ctx.ENG.chk[3] = k(later);
   assert.equal(ctx.engHrsBadIn(3, later.ignFrom + MIN), false);
-  assert.equal(store['dtp-engbad'][3].ok, later.ignFrom);
+  assert.equal(store['dtp-engbad3'][3].ok, later.ignFrom);
   assert.equal(ctx.engHrsBadIn(3, c.ignBadTo - H), true);
   assert.equal(ctx.engHrsBadIn(3, null), true);
+});
+
+// Dec 31 review of #80, point 1: 467-30's ignition reading follows the key but lags input 1 by a second or two at each key
+// change. The device sends a burst of records around each change, so the two differ in many records (more than 3% of them)
+// and only about a minute in the day. It is judged by time: right. A reading that stays on with the key off is still wrong.
+function day467({ start = Date.now() - 20 * H, changes = 40 } = {}) {
+  const P = []; let t = start, on = false;
+  for (let c = 0; c < changes; c++) {
+    on = !on;
+    P.push({ t, kmh: 0, valid: true, ign: !on, in1: on, v: on ? 28.2 : 25.3 }); // input 1 changed, the reading two seconds late
+    t += 2000;
+    for (let i = 0; i < 3; i++) { P.push({ t, kmh: 0, valid: true, ign: on, in1: on, v: on ? 28.2 : 25.3 }); t += 10000; } // the burst
+    for (let i = 0; i < 6; i++) { P.push({ t, kmh: on ? 50 : 0, valid: true, ign: on, in1: on, v: on ? 28.2 : 25.3 }); t += 2 * MIN; }
+  }
+  return P;
+}
+test('467: a reading that lags input 1 by seconds at each key change is right, judged by time and not by the number of records', () => {
+  const { ctx } = engCtx([unit(1, {})]);
+  ctx.ENG.gen = 1; ctx.ENG.chk = {};
+  const P = day467();
+  const differ = P.filter(p => p.ign !== p.in1).length;
+  assert.ok(differ / P.length > 0.03, 'more than 3% of the records differ, which the old count called wrong');
+  const a = ctx.engCheck(P);
+  assert.equal(a.src, 'in1'); assert.equal(a.ign, 'ok'); assert.ok(a.ignFrom == null, 'right for the whole period, not only after the last change');
+  // the same truck with the reading stuck on while the key is off for hours: wrong
+  const stuck = P.map(p => ({ ...p, ign: true }));
+  assert.equal(ctx.engCheck(stuck).ign, 'bad');
+  // a check saved before this change is asked again: the version moved on
+  assert.match(app, /function engCheck\(P\)\{var o=\{v:3,/);
+});
+
+test('the dashboard names alerts as the alert log does, never a raw event name like ignitionOff', () => {
+  const at = app.indexOf("var sv=(EVT[k]||[0,0,'info'])[2];return {l:"); assert.ok(at > 0);
+  assert.match(app.slice(at, at + 120), /l:demo\?evName\(k\):atText\(\{type:k\}\)/);
+  const { ctx } = engCtx([]);
+  vm.runInContext(between('var ATEV={', 'function atOn(') + between('function atText(', 'function atUnits('), Object.assign(ctx, { T: (a, b) => a }));
+  assert.equal(ctx.atText({ type: 'ignitionOff' }), 'إيقاف المحرك');
+  assert.equal(ctx.atText({ type: 'ignitionOn' }), 'تشغيل المحرك');
 });
