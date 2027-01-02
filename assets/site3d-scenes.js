@@ -220,7 +220,7 @@ export function quarryScene({ env, tier }) {
   // one cycle: a truck rolls in, three buckets, the truck rolls out with its load
   const pose = [[.9, .34, -1.05, -.5], [.9, -.1, -1.0, -.75], [.9, .1, -1.55, -1.7], [.55, .62, -1.55, -1.75], [-1.571, .62, -1.25, -1.6], [-1.571, .6, -1.12, -.25], [-1.0, .56, -1.1, -.45]], at = [0, .18, .36, .48, .68, .82, .9];
   return {
-    scene, cam, look, glow: .95,
+    scene, cam, look, glow: .95, shift: (t, rtl) => rtl ? 1.34 : 1,
     update(t, time) {
       T = t; fly(t, cam, look); UT.uTime.value = time; if (since === null || t <= 0) since = time; cyc = t * 3.2 + (time - since) * .17; const n = Math.floor(cyc / 4), c = cyc - n * 4, work = clamp(c - .5, 0, 3), k = work >= 3 ? 1 : fract(work), load = work >= 3 ? 1 : (Math.floor(work) + sspan(k, .7, .84)) / 3;
       const going = D[n & 1], next = D[(n + 1) & 1], out = ease(span(c, 3.55, 4)), inn = ease(span(c, 0, .48)), X = 1.9; going.position.set(X + out * 34, 0, Z); going.roll(out * 34 + (1 - inn) * 0); going.fill(load); next.position.set(X - 46 + ease(span(c, 3.5, 4)) * 46 - 0, 0, Z); next.roll(ease(span(c, 3.5, 4)) * 46); next.fill(0);

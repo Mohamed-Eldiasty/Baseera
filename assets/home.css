@@ -61,6 +61,9 @@ html[dir="ltr"] .st-pic::after{background:linear-gradient(to right,rgba(1,4,3,.8
 #st-cv,.st-still{position:absolute;inset:0;width:100%;height:100%;display:block}
 #st-cv{opacity:0;transition:opacity .9s}
 .st-live #st-cv{opacity:1}
+.st-stage::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(to left,rgba(1,4,3,.46),rgba(1,4,3,.24) 30%,rgba(1,4,3,0) 56%)}
+html[dir="ltr"] .st-stage::after{background:linear-gradient(to right,rgba(1,4,3,.46),rgba(1,4,3,.24) 30%,rgba(1,4,3,0) 56%)}
+.st-tags,.st-hud{z-index:2}
 .st-still{object-fit:cover;object-position:88% 50%}
 html[dir="ltr"] .st-still{object-position:12% 50%}
 .st-still:not([src]){display:none}
@@ -129,6 +132,7 @@ header.over .sadu{visibility:hidden}
   .st-links{margin-top:12px}
   .st-pic img,html[dir="ltr"] .st-pic img,.st-still,html[dir="ltr"] .st-still{object-position:50% 30%}
   .st-pic::after,html[dir="ltr"] .st-pic::after{background:linear-gradient(to top,#010403 4%,rgba(1,4,3,.8) 30%,rgba(1,4,3,0) 58%)}
+  .st-stage::after,html[dir="ltr"] .st-stage::after{background:linear-gradient(to top,rgba(1,4,3,.8) 6%,rgba(1,4,3,.52) 32%,rgba(1,4,3,0) 56%)}
   .st-to3d{position:static;display:block;margin:0 22px 34px;width:calc(100% - 44px)}
   .st-to3d[hidden]{display:none}
   .tg{font-size:12.5px}.tg.up,.tg.card{padding:6px 11px}
