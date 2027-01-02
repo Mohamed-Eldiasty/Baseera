@@ -163,7 +163,7 @@
     $('#an-x').disabled = false;
     $('#an-x').onclick = () => B.exportSheet(r.vehicles.map(v => ({ 'المركبة': v.name, 'الحمولة (طن)': v.productivity.tonnage, 'الرحلات': v.productivity.trips, 'الهدف (طن)': v.productivity.targetTonnage,
       'الإنتاجية %': v.productivity.percent, 'ساعات المحرك': v.utilization.engineHours, 'المسافة (كم)': v.utilization.distanceKm, 'الاستغلال %': v.utilization.utilization,
-      'الأعطال': v.reliability.failures, 'الإتاحة %': v.reliability.availability, 'MTBF': v.reliability.mtbfH, 'MTTR': v.reliability.mttrH, 'تكلفة الصيانة': v.reliability.cost })), `baseera-analytics-${p.from}`);
+      'الأعطال': v.reliability.failures, 'الإتاحة %': v.reliability.availability, 'MTBF': v.reliability.mtbfH, 'MTTR': v.reliability.mttrH, 'تكلفة الصيانة': v.reliability.cost })), `trackstations-analytics-${p.from}`);
   };
 
   // Loads are many, so the screen reads the period's pages from the server (newest first) and saves one at a time.

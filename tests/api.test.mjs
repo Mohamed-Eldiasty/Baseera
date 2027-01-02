@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { startTraccar, startBaseera, migrations } from './helpers.mjs';
 
-const iso = '2026-12-01T08:00:00.000Z';
+// A day ago, so closed records stay inside the screens' recent window whatever today is
+const iso = new Date(Date.now() - 86400000).toISOString();
 const wo = (id, deviceId, x = {}) => ({ c: 'workOrders', r: { id, deviceId, type: 'CM', status: 'open', opened: iso, downtimeH: 2, cost: 100, desc: 'x', ...x } });
 const ticket = (id, x = {}) => ({ c: 'tickets', r: { id, name: 'n', phone: '0500000000', subject: 's', message: 'm', priority: 'normal', status: 'open', date: iso, ...x } });
 const invoice = (customer, x = {}) => ({ op: 'invoice', invoice: { customer, month: '2026-12', plan: 'Pro', unit: 75, qty: 3, date: iso, total: 1, ...x } });

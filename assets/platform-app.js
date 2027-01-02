@@ -8,7 +8,7 @@
   const NEEDS_DATA = ['onboard', 'maintenance', 'customers', 'billing', 'support', 'settings'];
 
   function shell() {
-    document.body.innerHTML = `<div class="app"><aside class="side" id="side"><div class="brand"><img src="/icons/icon-192.png" alt=""><div><b>بصيرة</b><small>Baseera Fleet</small></div></div>
+    document.body.innerHTML = `<div class="app"><aside class="side" id="side"><div class="brand"><img src="/icons/icon-192.png" alt=""><div><b>Trackstations</b><small>Fleet</small></div></div>
       <nav>${NAV.filter(n => (!['customers', 'onboard'].includes(n[0]) || B.isAdmin())
         && (!['companies', 'accounts'].includes(n[0]) || ['super_admin', 'tenant_admin'].includes(B.state.role) || (n[0] === 'accounts' && B.isAdmin()))
         && (n[0] !== 'readiness' || B.isAdmin() || ['tenant_admin', 'fleet_manager'].includes(B.state.role)) && (n[0] !== 'audit' || B.isAdmin()) && (n[0] !== 'registry' || B.state.role)).map(([k, i, t]) => `<a href="#${k}" data-k="${k}"><span>${i}</span>${t}</a>`).join('')}</nav>
@@ -96,12 +96,12 @@
 
   function login(msg) {
     window.removeEventListener('hashchange', route);
-    document.body.innerHTML = `<div class="login"><form id="lg" class="card"><img src="/icons/icon-192.png" alt="بصيرة" width="72" height="72"><h1>منصة بصيرة</h1><p class="muted">تتبع وإدارة الأساطيل والمعدات</p>
+    document.body.innerHTML = `<div class="login"><form id="lg" class="card"><img src="/icons/icon-192.png" alt="Trackstations" width="72" height="72"><h1>منصة Trackstations</h1><p class="muted">تتبع وإدارة الأساطيل والمعدات</p>
       <label>البريد الإلكتروني<input name="email" type="email" required autocomplete="username"></label><label>كلمة المرور<input name="password" type="password" required autocomplete="current-password"></label>
       <button class="btn" type="submit">دخول</button><button type="button" class="btn ghost" id="demo">تجربة المنصة ببيانات تجريبية</button><p id="lg-m" class="err" aria-live="polite">${B.esc(msg || '')}</p></form></div>`;
     $('#lg').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target); $('#lg-m').textContent = '';
       try { const u = await B.api('/session', { method: 'POST', body: { email: f.get('email'), password: f.get('password') } }); start(u); }
-      catch (err) { $('#lg-m').textContent = /401|Unauthorized/i.test(err.message) ? 'البريد أو كلمة المرور غير صحيحة' : /غير مصرّح/.test(err.message) ? 'هذا الحساب موقوف. تواصل مع إدارة بصيرة' : /محاولات/.test(err.message) ? err.message : /not configured|503/.test(err.message) ? 'الخادم غير مُعدّ بعد — جرّب الوضع التجريبي' : 'تعذّر الاتصال: ' + err.message; } };
+      catch (err) { $('#lg-m').textContent = /401|Unauthorized/i.test(err.message) ? 'البريد أو كلمة المرور غير صحيحة' : /غير مصرّح/.test(err.message) ? 'هذا الحساب موقوف. تواصل مع إدارة Trackstations' : /محاولات/.test(err.message) ? err.message : /not configured|503/.test(err.message) ? 'الخادم غير مُعدّ بعد — جرّب الوضع التجريبي' : 'تعذّر الاتصال: ' + err.message; } };
     $('#demo').onclick = () => { B.demo = true; sessionStorage.setItem('bsr_demo', '1'); B.api('/session').then(start); };
   }
 

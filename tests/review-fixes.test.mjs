@@ -41,7 +41,7 @@ test('68: with storage blocked, the platform is asked once per click, then the p
   ctx.setPlatform('live'); onload(); onload(); onload(); onload();
   assert.equal(asks, 1, 'asked once, then stopped');
   assert.equal(el.hidden, false, 'the note shows');
-  assert.equal(el.textContent, 'بصيرة · المنصة', 'the title matches the demo the frame still shows');
+  assert.equal(el.textContent, 'Trackstations · المنصة', 'the title matches the demo the frame still shows');
   shown = 'live'; asks = 0; ctx.setPlatform('live'); assert.equal(asks, 0); assert.equal(el.hidden, true, 'a working switch clears the note');
   assert.match(index, /id="p-nostore" role="alert" hidden/);
 });
