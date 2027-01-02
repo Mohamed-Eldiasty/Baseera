@@ -12,7 +12,8 @@ export const storeReady = () => !!(dbUrl() || file());
 // type: id = bigint read as a number, num = numeric read as a number, date = 'YYYY-MM-DD', time = ISO timestamp, text/int as they are.
 export const REGISTRY = {
   assets: { tenantId: 'id', kind: 'text', name: 'text', plate: 'text', vin: 'text', make: 'text', model: 'text', year: 'int', category: 'text', status: 'text', notes: 'text',
-    targetTonnagePerDay: 'num', plannedHoursPerDay: 'num', sequenceNo: 'text', plateType: 'text' },
+    targetTonnagePerDay: 'num', plannedHoursPerDay: 'num', sequenceNo: 'text', plateType: 'text',
+    plateLetterRight: 'text', plateLetterMiddle: 'text', plateLetterLeft: 'text' },  // db/migrations/013
   sims: { iccid: 'text', msisdn: 'text', operator: 'text', apn: 'text', holder: 'text', status: 'text', renewalDate: 'date', notes: 'text' },
   devices: { imei: 'text', model: 'text', serial: 'text', firmware: 'text', status: 'text', tenantId: 'id', assetId: 'id', simId: 'id', traccarId: 'id',
     purchasedAt: 'date', warrantyUntil: 'date', notes: 'text' },
@@ -133,6 +134,8 @@ async function pgTransaction(actor, fn) {
     async lock(name) { await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [name]); },
     async next(name) { return Number((await c.query('INSERT INTO counters VALUES ($1,1) ON CONFLICT (name) DO UPDATE SET value=counters.value+1 RETURNING value', [name])).rows[0].value); },
     async raise(name, min) { await c.query('INSERT INTO counters VALUES ($1,$2) ON CONFLICT (name) DO UPDATE SET value=GREATEST(counters.value, EXCLUDED.value)', [name, min]); },
+    /* Reads a counter without adding to it: 0 when there is none or it has run out */
+    async peek(key) { return (await c.query('SELECT hits FROM rate_limits WHERE key=$1 AND expires_at >= now()', [key])).rows[0]?.hits ?? 0; },
     async hit(key, seconds) {
       await c.query('DELETE FROM rate_limits WHERE expires_at < now()');
       return (await c.query(`INSERT INTO rate_limits VALUES ($1,1,now()+make_interval(secs=>$2)) ON CONFLICT (key) DO UPDATE SET hits=rate_limits.hits+1 RETURNING hits`, [key, seconds])).rows[0].hits;
@@ -187,6 +190,12 @@ async function pgTransaction(actor, fn) {
       p.push(q.limit);
       return (await c.query(`SELECT source, source_event_id AS "sourceId", device_id::int AS "deviceId", type, event_time AS time, latitude, longitude, speed_kmh AS "speedKmh", data
         FROM tracking_events WHERE ${w.join(' AND ')} ORDER BY event_time DESC LIMIT $${p.length}`, p)).rows.map(x => ({ ...x, time: x.time.toISOString() }));
+    },
+    /* Which kinds of event each device has sent in a span: {deviceId, type, alarm}, once each (review finding 103) */
+    async eventKinds(q) {
+      const w = ['event_time >= $1', 'event_time < $2', 'device_id = ANY($3::bigint[])'], p = [q.from, q.to, q.devices];
+      if ('within' in q) { p.push(q.within); w.push('(tenant_id = $' + p.length + ' OR (tenant_id IS NULL AND NOT EXISTS (SELECT 1 FROM devices d WHERE d.traccar_id = tracking_events.device_id)))'); }
+      return (await c.query(`SELECT DISTINCT device_id::int AS "deviceId", type, data->>'alarm' AS alarm FROM tracking_events WHERE ${w.join(' AND ')}`, p)).rows;
     },
     /* ---- registry: where = {column: value or null}; every insert and update is audited except history rows ---- */
     async rows(table, where = {}) {
@@ -264,6 +273,7 @@ function fileTransaction(actor, fn) {
       lock: async () => {}, // one transaction at a time already
       next: async n => { dirty = true; return db.counters[n] = (db.counters[n] || 0) + 1; },
       raise: async (n, min) => { dirty = true; db.counters[n] = Math.max(db.counters[n] || 0, min); },
+      peek: async k => { const l = db.limits[k]; return l && l.until >= Date.now() ? l.n : 0; },
       hit: async (k, s) => { dirty = true; const now = Date.now(); for (const x in db.limits) if (db.limits[x].until < now) delete db.limits[x];
         const l = db.limits[k] ??= { n: 0, until: now + s * 1000 }; return ++l.n; },
       membership: async u => { const m = db.members[u], t = m && db.tenants[m.tenantId]; if (!t) return db.former?.[u] ? FORMER : null;
@@ -285,6 +295,11 @@ function fileTransaction(actor, fn) {
         if (db.events.length > FILE_EVENTS) db.events.splice(0, db.events.length - FILE_EVENTS); return true; },
       events: async q => (db.events || []).filter(x => x.time >= q.from && x.time < q.to && (!q.devices || q.devices.includes(x.deviceId)) && (!q.type || x.type === q.type)
         && (!('within' in q) || (x.tenantId == null ? !Object.values(reg('devices')).some(d => d.traccarId === x.deviceId) : x.tenantId === q.within))).reverse().slice(0, q.limit).map(({ tenantId, ...x }) => x),
+      eventKinds: async q => { const seen = new Map();
+        for (const x of db.events || []) if (x.time >= q.from && x.time < q.to && q.devices.includes(x.deviceId)
+          && (!('within' in q) || (x.tenantId == null ? !Object.values(reg('devices')).some(d => d.traccarId === x.deviceId) : x.tenantId === q.within))) {
+          const k = { deviceId: x.deviceId, type: x.type, alarm: x.data?.alarm ?? null }; seen.set(JSON.stringify(k), k); }
+        return [...seen.values()]; },
       // Registry: same rules as the database, including unique IMEI, ICCID, SIM per device and Traccar link.
       rows: async (table, where = {}) => { checkTable(table); const k = columns(table, where);
         const list = Object.values(reg(table)).filter(r => k.every(x => (r[x] ?? null) === where[x])).map(r => ({ ...r }));

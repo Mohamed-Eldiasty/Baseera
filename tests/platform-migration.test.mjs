@@ -81,7 +81,7 @@ test('the migration map lists every old screen and redirects none before it is m
 test('device health reads only what the device last sent, and the screen is reachable from both platforms', () => {
   const ctx = { Date, T: (a, b) => a, TN: () => 'شاحنة', TYPES: { truck: { ar: 'شاحنة', en: 'Truck' } }, state: {} };
   vm.createContext(ctx);
-  vm.runInContext('function cc(u){return u.s}' + app.slice(app.indexOf('function devHealth('), app.indexOf('var dQ=')) + ';this.devHealth=devHealth;this.devCat=devCat;', ctx);
+  vm.runInContext('function cc(u){return u.s};var' + app.match(/ ALARMS=\{[^\n]*\};\n/)[0] + app.match(/var ALARM_INFO=[^\n]*\n/)[0] + app.match(/function alarmName\(c\)\{[^\n]*\n/)[0] + app.slice(app.indexOf('function devHealth('), app.indexOf('var dQ=')) + ';this.devHealth=devHealth;this.devCat=devCat;', ctx);
   const now = Date.now(), H = u => ctx.devHealth(u).map(x => x[1]);
   assert.equal(J(H({ s: 'stopped', last: now, volt: 12.6, sat: 9, live: { attributes: {} } })), J([]), 'a healthy device has no tags');
   assert.equal(J(H({ s: 'nodata', last: 0, volt: null, sat: null, live: { attributes: {} } })), J(['لم يرسل أي بيانات']), 'nothing else is said about a device that never sent');
@@ -257,7 +257,7 @@ test('the billing run names every reason the server gives for skipping a company
   const r0 = app.indexOf('var ACS='), r = app.slice(r0, app.indexOf('function rAccounts(', r0));
   const com = readFileSync(new URL('../api/_commercial.js', import.meta.url), 'utf8'), view = readFileSync(new URL('../api/_view-accounts.js', import.meta.url), 'utf8');
   const reasons = [...(com + view).matchAll(/(?:skip: |return )'([a-z][^']*)'/g)].map(m => m[1]).filter(x => !/^\w+$/.test(x) || ['ended'].includes(x));
-  const ctx = { T: (a, b) => a, esc: x => String(x), num: (v, d) => d ? Number(v).toFixed(d) : String(v), GEN: 1 }; vm.createContext(ctx);
+  const ctx = { T: (a, b) => a, esc: x => String(x), num: (v, d) => d ? Number(v).toFixed(d) : String(v), GEN: 1, BLPLANS: [] }; vm.createContext(ctx);
   vm.runInContext(r, ctx);
   for (const k of reasons) assert.ok(ctx.ACSK[k] || /^subscription /.test(k), 'reason has words: ' + k);
   assert.ok(reasons.includes('no active devices') && reasons.includes('already invoiced') && reasons.includes('in trial'));
@@ -427,7 +427,8 @@ test('equipment: each machine with the readings its device sent, and a work orde
   assert.match(app, /function hrsTxt\(u,sfx\)\{return u\.hours==null\?\(u\.hrsBad\?T\('غير صحيح','Wrong'\):'—'\):num\(u\.hours\)\+\(sfx\|\|''\)\}/);
   assert.match(e, /d\.power<lv\?'sv-crit'/);
   assert.match(e, /EQ\.lvSet=v>=5&&v<=30;EQ\.lv=EQ\.lvSet\?v:11\.5/, 'the company\'s low voltage limit, as the settings form shows it');
-  assert.match(e, /mlWoForm\(\{deviceId:id,type:'CM',desc:T\('أكواد أعطال: ','Fault codes: '\)\+eqDtc\(u\.live\)\}/);
+  assert.match(e, /data-eqdtc="'\+u\.devId\+'"/, 'each machine with fault codes opens their meanings (item 7, tests/dtc.test.mjs)');
+  assert.match(app, /mlWoForm\(\{deviceId:u\.devId,type:'CM',fault:i\.code,/, 'a work order from a fault code');
   assert.match(e, /var wo=S\.via==='session'|wo=S\.via==='session'/, 'work orders need an account signed in');
   assert.match(app, /function mlWoForm\(w,after\)/);
   assert.match(app, /var l=c==='workOrders'\?MTL\.wo:MTL\.ins;if\(l\)\{/, 'saving before the maintenance screen was opened');

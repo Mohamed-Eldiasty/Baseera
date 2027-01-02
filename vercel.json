@@ -40,6 +40,38 @@
     {
       "source": "/api/readiness",
       "destination": "/api/views?view=readiness"
+    },
+    {
+      "source": "/api/payload",
+      "destination": "/api/views?view=payload"
+    },
+    {
+      "source": "/api/drivers",
+      "destination": "/api/views?view=drivers"
+    },
+    {
+      "source": "/api/share",
+      "destination": "/api/views?view=share"
+    },
+    {
+      "source": "/api/equipment",
+      "destination": "/api/views?view=equipment"
+    },
+    {
+      "source": "/api/trips",
+      "destination": "/api/views?view=trips"
+    },
+    {
+      "source": "/api/fuel",
+      "destination": "/api/views?view=fuel"
+    },
+    {
+      "source": "/api/keys",
+      "destination": "/api/views?view=keys"
+    },
+    {
+      "source": "/api/v1/:r",
+      "destination": "/api/views?view=v1&r=:r"
     }
   ]
 }

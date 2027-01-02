@@ -14,8 +14,9 @@
 import { base, sessionHeaders } from './_lib.js';
 import { storeReady, transaction } from './_store.js';
 import { Bad, fail, traccarRead as tc } from './_auth.js';
-import { vehicleFrom, positionFrom, summaryOf, attributeMap, compactTrack, engineSeries } from './_tracking.js';
-import { blockedBy } from './_roles.js';
+import { vehicleFrom, positionFrom, summaryOf, attributeMap, compactTrack, engineSeries, withoutDriver } from './_tracking.js';
+import { blockedBy, roleOf } from './_roles.js';
+import { SEES } from './_view-drivers.js';
 import { currentFor, weightFrom, readingOf } from './_calibration.js';
 
 const HISTORY_DAYS = 7, MAX_POINTS = 20000, MAX_DETAIL = 3000, MAX_EVENTS = 2000; // 20,000 compact points are about 1.3 MB
@@ -38,7 +39,10 @@ async function calibrationsFor(me, co, devices) {
     const now = new Date().toISOString();
     const [list, registry] = await transaction(me.id, async t => [await t.latestPerDevice('calibrations', scope, now), await t.rows('devices')]);
     const companyOf = new Map(registry.filter(r => r.traccarId).map(r => [r.traccarId, r.tenantId ?? null]));
-    return new Map(devices.map(d => [d.id, currentFor(list, d.id, { now, tenant: companyOf.get(d.id) ?? null })]));
+    // A calibration with no company on it (one an administrator saved for a vehicle in stock) is never used for the live
+    // weight: it belongs to no customer, and the vehicle's company has not checked it.
+    const owned = list.filter(c => c.tenantId != null);
+    return new Map(devices.map(d => [d.id, currentFor(owned, d.id, { now, tenant: companyOf.get(d.id) ?? null })]));
   } catch (e) { console.error('vehicles: calibrations not read:', e.message); return null; }
 }
 const withWeight = (v, cals) => ({ ...v, weight: !cals ? { status: 'unavailable' }
@@ -52,12 +56,16 @@ export default async function handler(req, res) {
     if (!sessionHeaders(req).Cookie) throw new Bad('Unauthorized', 401);
     const me = await tc(req, '/session');
     if (!me?.id) throw new Bad('Unauthorized', 401);
-    let co = null;
+    let co = null, known = !storeReady();
     if (!me.administrator && storeReady()) { // a suspended company sees nothing
-      try { co = await transaction(me.id, t => t.membership(me.id)); }
+      try { co = await transaction(me.id, t => t.membership(me.id)); known = true; }
       catch (e) { if (e.code !== '42P01') console.error('vehicles: company not checked:', e.message); }
       const why = blockedBy(co); if (why) throw new Bad(why, 403);
     }
+    // finding 120: the driver's card number stays with the roles that see drivers; when the role cannot be read, it is hidden
+    const hide = !me.administrator && (!known || !SEES.includes(roleOf(me, co)));
+    const pos = (p, model) => { const x = positionFrom(p, extra, model); return hide ? withoutDriver(x) : x; };
+    const veh = (d, p) => { const v = vehicleFrom(d, p, now, extra); return hide ? { ...v, position: withoutDriver(v.position) } : v; };
     const q = req.query || {}, extra = attributeMap(), now = Date.now();
     const devices = await tc(req, '/devices');
 
@@ -79,15 +87,15 @@ export default async function handler(req, res) {
       if (q.from || q.to) {
         const w = span(q, HISTORY_DAYS);
         const raw = await tc(req, `/positions?deviceId=${id}&from=${encodeURIComponent(w.from)}&to=${encodeURIComponent(w.to)}`);
-        if (q.engine) return res.status(200).json({ id, ...w, ...engineSeries((Array.isArray(raw) ? raw : []).map(p => positionFrom(p, extra)), MAX_POINTS) });
+        if (q.engine) return res.status(200).json({ id, ...w, ...engineSeries((Array.isArray(raw) ? raw : []).map(p => positionFrom(p, extra, d.model)), MAX_POINTS) });
         if (q.detail) {
-          const all = Array.isArray(raw) ? raw : [], points = all.slice(0, MAX_DETAIL).map(p => positionFrom(p, extra));
+          const all = Array.isArray(raw) ? raw : [], points = all.slice(0, MAX_DETAIL).map(p => pos(p, d.model));
           return res.status(200).json({ id, ...w, count: points.length, total: all.length, truncated: all.length > MAX_DETAIL, points });
         }
-        return res.status(200).json({ id, ...w, ...compactTrack((Array.isArray(raw) ? raw : []).map(p => positionFrom(p, extra)), MAX_POINTS) });
+        return res.status(200).json({ id, ...w, ...compactTrack((Array.isArray(raw) ? raw : []).map(p => positionFrom(p, extra, d.model)), MAX_POINTS) });
       }
       const [p] = await tc(req, `/positions?id=${Number(d.positionId) || 0}`).catch(e => { if (e.code === 401) throw e; return []; });
-      return res.status(200).json(withWeight(vehicleFrom(d, d.positionId && p?.deviceId === id ? p : null, now, extra), await calibrationsFor(me, co, [d])));
+      return res.status(200).json(withWeight(veh(d, d.positionId && p?.deviceId === id ? p : null), await calibrationsFor(me, co, [d])));
     }
 
     // Latest positions of all the user's vehicles. If Traccar fails here, vehicles still come back without positions.
@@ -95,7 +103,7 @@ export default async function handler(req, res) {
     try { positions = await tc(req, '/positions'); } catch (e) { if (e.code === 401) throw e; partial = true; }
     const byDevice = new Map((Array.isArray(positions) ? positions : []).map(p => [p.deviceId, p]));
     const cals = await calibrationsFor(me, co, devices);
-    const vehicles = devices.map(d => withWeight(vehicleFrom(d, byDevice.get(d.id), now, extra), cals));
+    const vehicles = devices.map(d => withWeight(veh(d, byDevice.get(d.id)), cals));
     // account: whose vehicles these are, so a page keeps each account's local data apart (only the id, nothing else).
     return res.status(200).json({ updated: new Date(now).toISOString(), account: { id: me.id }, partial, summary: summaryOf(vehicles), vehicles });
   } catch (e) { return fail(res, e, 'vehicles'); }

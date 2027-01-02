@@ -20,6 +20,9 @@ export const POSITIONS = [
   { id: 11, deviceId: 1, valid: true, latitude: 26.42, longitude: 50.09, speed: 27, course: 90, fixTime: '2026-12-23T10:00:00.000Z',
     attributes: { ignition: true, motion: true, sat: 12, rpm: 1450, hours: 3600000 * 1250.5, engineLoad: 61, coolantTemp: 88, fuel: 140, power: 27.6, odometer: 152345000, io89: 47, io4135: 412, io9: 2965, dtcs: 'P0300, P0171 junk' } },
   { id: 12, deviceId: 2, valid: false, latitude: 0, longitude: 0, speed: 0, fixTime: '2026-01-01T00:00:00.000Z', attributes: { ignition: false, power: 0 } }];
+export const TRIPS = [
+  { deviceId: 1, startTime: '2026-12-22T05:00:00.000Z', endTime: '2026-12-22T06:00:00.000Z', distance: 42300, duration: 3600000, maxSpeed: 43.2, averageSpeed: 22.8, startLat: 26.4, startLon: 50.1, endLat: 26.6, endLon: 50.0 },
+  { deviceId: 1, startTime: '2026-12-22T09:00:00.000Z', endTime: '2026-12-22T09:30:00.000Z', distance: 15000, duration: 1800000, maxSpeed: 30, averageSpeed: 16, startLat: 26.6, startLon: 50.0, endLat: 26.4, endLon: 50.1 }];
 const HISTORY = [0, 1, 2].map(i => ({ ...POSITIONS[0], id: 100 + i, fixTime: `2026-12-22T0${i}:00:00.000Z`, attributes: { ignition: true, rpm: 1000 + i } }));
 
 const listen = s => new Promise(r => s.listen(0, '127.0.0.1', () => r(s.address().port)));
@@ -74,13 +77,24 @@ export async function startTraccar() {
       return send(200, want.map(d => d === 1 ? { deviceId: 1, engineHours: 100 * 3600000, distance: 2000000, spentFuel: 300, maxSpeed: 54 }
         : { deviceId: d, engineHours: 0, distance: 50000, spentFuel: 0, maxSpeed: 40 }));
     }
+    if (u.pathname === '/api/reports/trips') { // set server.trips in a test; each trip only for an account linked to its vehicle
+      const want = u.searchParams.getAll('deviceId').map(Number).filter(d => me.devices.includes(d)), from = u.searchParams.get('from'), to = u.searchParams.get('to');
+      return send(200, (server.trips || []).filter(t => want.includes(t.deviceId) && t.startTime < to && t.endTime > from));
+    }
     if (u.pathname === '/api/positions') {
       if (server.slow) await new Promise(r => setTimeout(r, server.slow));
       if (server.broken) return send(500, {});
       const q = u.searchParams, dev = +q.get('deviceId');
-      if (dev) return me.devices.includes(dev) ? send(200, HISTORY.filter(p => p.fixTime >= q.get('from') && p.fixTime < q.get('to'))) : send(403, {});
+      // Without a period, as Traccar: the latest position of that device
+      if (dev && !q.get('from')) return me.devices.includes(dev) ? send(200, POSITIONS.filter(p => p.deviceId === dev)) : send(403, {});
+      if (dev) return me.devices.includes(dev) ? send(200, (server.history || HISTORY).filter(p => p.fixTime >= q.get('from') && p.fixTime < q.get('to'))) : send(403, {});
       const mine = POSITIONS.filter(p => me.devices.includes(p.deviceId));
       return send(200, q.get('id') ? mine.filter(p => p.id === +q.get('id')) : mine);
+    }
+    if (u.pathname === '/api/reports/route') { // server.route: positions to answer with, only of the account's devices and the period
+      const want = u.searchParams.getAll('deviceId').map(Number).filter(d => me.devices.includes(d)), q = u.searchParams;
+      if (server.routeBroken) return send(500, {});
+      return send(200, (server.route || []).filter(p => want.includes(p.deviceId) && p.fixTime >= q.get('from') && p.fixTime < q.get('to')));
     }
     if (u.pathname === '/api/users') return send(200, me.administrator ? USERS.map(pub) : [pub(me)]);
     if (u.pathname === '/api/statistics') { res.writeHead(400, { 'Content-Type': 'text/plain' }); return res.end('java.lang.SecurityException: Administrator access required\n\tat org.traccar.X'); }
@@ -118,4 +132,14 @@ export async function freshDatabase(url, name) {
   const u = new URL(url); u.pathname = '/' + name;
   const c = new pg.Client({ connectionString: u.toString() }); await c.connect(); await c.query(await migrations()); await c.end();
   return u.toString();
+}
+
+// Registers Traccar device 1 (IMEI 350000000000014) to a company in the device registry, as the Baseera team does before a
+// company may calibrate its weight sensor (review finding 87). `json` is the test's checked call, `admin` the staff cookie.
+export async function registerDevice1(json, admin, tenantId) {
+  const reg = body => json(admin, '/api/registry', body);
+  const dev = (await reg({ op: 'saveDevice', device: { imei: '350000000000014', model: 'FMC130' } })).device.id;
+  await reg({ op: 'link' });
+  await reg({ op: 'move', deviceId: dev, to: 'assigned', tenantId });
+  return dev;
 }
