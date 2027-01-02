@@ -699,7 +699,7 @@ test('the phone menu opens the six sections from a button and closes after a pic
 });
 
 test('the tracking server admin card keeps groups, drivers, distance and hours on the tracking server, for administrators only', () => {
-  const at = app.indexOf('/* ---------- Tracking-server admin from Baseera'), js = app.slice(at, app.indexOf('var baseRender=render;', at));
+  const at = app.indexOf('/* ---------- Tracking-server admin from Baseera'), js = app.slice(at, app.indexOf('/* ================= Jan 2027: dashboard and report drafts', at));
   assert.ok(at > 0, 'the block is there');
   assert.match(js, /function saLoad\(full\)\{if\(!dvEdOn\(\)\)return null;/, 'only a signed-in system administrator loads it');
   assert.match(js, /function saCard\(\)\{[^]*?if\(!v\|\|!ed\|\|!dvEdOn\(\)\)return;/, 'only a signed-in system administrator sees it');

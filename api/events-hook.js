@@ -12,6 +12,15 @@ const AR = {
   commandResult: 'نتيجة أمر'
 };
 
+// Who gets an event on WhatsApp: WA_TO, the device's alertWhatsapp (every alert), and the device's alertWhatsapp_<type>
+// for that type only (a recipient per alert type, set from the alerts screen). Each number once.
+export function alertTargets(ev, dev, waTo = process.env.WA_TO) {
+  const targets = new Set(), add = v => String(v ?? '').split(',').map(n => n.trim()).filter(Boolean).forEach(n => targets.add(n));
+  add(waTo); add(dev?.attributes?.alertWhatsapp);
+  if (/^[A-Za-z]{1,40}$/.test(ev?.type || '')) add(dev?.attributes?.['alertWhatsapp_' + ev.type]);
+  return targets;
+}
+
 export default async function handler(req, res) {
   if (!process.env.FORWARD_SECRET) return res.status(503).json({ error: 'FORWARD_SECRET is not configured' });
   if (!sameSecret(req.query.secret, process.env.FORWARD_SECRET))
@@ -40,8 +49,7 @@ export default async function handler(req, res) {
   const map = pos.latitude ? `\nhttps://maps.google.com/?q=${pos.latitude},${pos.longitude}` : '';
   const text = `🔔 Trackstations | ${what}\nالمركبة: ${dev.name || dev.uniqueId || '-'}\nالوقت: ${time}${map}`;
 
-  const targets = new Set((process.env.WA_TO || '').split(',').map(s => s.trim()).filter(Boolean));
-  if (dev.attributes?.alertWhatsapp) String(dev.attributes.alertWhatsapp).split(',').forEach(n => targets.add(n.trim()));
+  const targets = alertTargets(ev, dev);
   const results = [];
   for (const t of targets) results.push(await sendWhatsApp(t, text).catch(() => false));
   results.push(await sendTelegram(text).catch(() => false));
