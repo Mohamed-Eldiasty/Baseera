@@ -90,8 +90,23 @@ the whole disk read-only except its state folder, no access to `/root` or the re
 If it fails, systemd restarts it after 30 seconds; the receiver does not depend on it in any way.
 
 It reads the receiver with its own account `rules-reader@localhost`: read only, no commands, linked to the devices it must see.
-A device added later is seen after `bash rules-service.sh reader` runs again. The administrator account is used only by the
-install script, as root, to make that account; the service never has it. It only sends GET requests to the receiver.
+The service never has the receiver's administrator account, and it only sends GET requests to the receiver.
+
+### A vehicle added later, from the platform
+
+Vehicles are added from the platform, so nothing on the server has to run again:
+
+- Every rules refresh (10 minutes), the service compares the platform's vehicles in companies that saved rules with the
+  vehicles its receiver account can see, and posts the ids it cannot see to `POST /api/events-hook?link=1` (same secret).
+- The platform links each of them to `rules-reader@localhost` with the administrator account it already has for the receiver
+  (`TRACCAR_ADMIN_USER`), only for ids it lists itself in such a company, at most 500 a time, and only when that account is
+  read only and not an administrator. A new vehicle gets rule alerts within about 10 minutes.
+- What could not be linked (no administrator account set, the read-only account missing, a receiver error) is saved, and the
+  alerts screen shows it: to the company, how many of its vehicles the service cannot read; to platform staff, the count
+  across companies. It also goes to the service's log. The warning clears at the next refresh once they are linked.
+- The check runs in a trial run too, so linking happens before `on`.
+
+The install script makes the account, as root, with the receiver's administrator account from the server's secrets file.
 
 ## Install, trial, switch off, remove (each needs his yes)
 

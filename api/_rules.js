@@ -25,6 +25,11 @@
 // Old records: a record older than FRESH_MS when it is read (a device sending a stored batch after a dead zone) is never judged,
 // so a late batch or a restart never sends an old alert again.
 
+// Kept by the platform (api/events-hook.js) in collection 'config': when the service last asked for the rules (it counts as
+// running for 30 minutes after), and which devices its receiver account could not read at its last check.
+export const WORKER_KEY = 'rulesWorker', WORKER_FRESH_MS = 30 * 60000, READER_KEY = 'rulesReader';
+// The service's own receiver account, made by its install script: read-only, no commands. The only account devices are linked to.
+export const READER_EMAIL = 'rules-reader@localhost';
 export const FRESH_MS = 10 * 60000;
 export const MOVING_KMH = 3;
 const LOW_V_MS = 10 * 60000, TEMP_MS = 5 * 60000, QUIET_SHARE = 0.5, QUIET_MIN_DEVICES = 10;

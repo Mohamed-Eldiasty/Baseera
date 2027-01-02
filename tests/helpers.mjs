@@ -36,8 +36,21 @@ export async function startTraccar() {
     const u = new URL(req.url, 'http://x'); seen.push(req.method + ' ' + u.pathname);
     const send = (c, o, h = {}) => { res.writeHead(c, { 'Content-Type': 'application/json', ...h }); res.end(JSON.stringify(o)); };
     const basic = Buffer.from((req.headers.authorization || '').replace(/^Basic /, ''), 'base64').toString();
-    const me = USERS.find(x => 'sess' + x.id + '.node0' === (req.headers.cookie || '').match(/JSESSIONID=([^;]+)/)?.[1] || x.email + ':' + x.password === basic);
+    // server.moreUsers: accounts a test adds for itself (the rules service's read-only account), on top of USERS
+    const everyone = [...USERS, ...(server.moreUsers || [])];
+    const me = everyone.find(x => 'sess' + x.id + '.node0' === (req.headers.cookie || '').match(/JSESSIONID=([^;]+)/)?.[1] || x.email + ':' + x.password === basic);
     if (u.pathname === '/hook') { server.hooks.push(JSON.parse(body)); return send(200, {}); }
+    // Linking a device to an account a test added (server.moreUsers), administrators only: 204, or 400 for an unknown
+    // device or one in server.failLink. Links to USERS keep the plain answer below, so no test changes another's USERS.
+    const link = u.pathname === '/api/permissions' && req.method === 'POST' && /"userId"/.test(body) ? JSON.parse(body) : null;
+    const who = link && (server.moreUsers || []).find(x => x.id === link.userId);
+    if (who) {
+      const b = link;
+      if (!me?.administrator) return send(403, {});
+      if (!DEVICES.some(d => d.id === b.deviceId) || server.failLink?.includes(b.deviceId)) return send(400, {});
+      if (who.devices.includes(b.deviceId)) { res.writeHead(204); return res.end(); }
+      who.devices.push(b.deviceId); res.writeHead(204); return res.end();
+    }
     if (u.pathname === '/api/session') {
       if (req.method === 'POST') { const f = new URLSearchParams(body), x = USERS.find(x => x.email === f.get('email') && x.password === f.get('password'));
         return x ? send(200, pub(x), { 'Set-Cookie': `JSESSIONID=sess${x.id}.node0; Path=/` }) : send(401, {}); }
@@ -96,7 +109,7 @@ export async function startTraccar() {
       if (server.routeBroken) return send(500, {});
       return send(200, (server.route || []).filter(p => want.includes(p.deviceId) && p.fixTime >= q.get('from') && p.fixTime < q.get('to')));
     }
-    if (u.pathname === '/api/users') return send(200, me.administrator ? USERS.map(pub) : [pub(me)]);
+    if (u.pathname === '/api/users') return send(200, me.administrator ? everyone.map(pub) : [pub(me)]);
     if (u.pathname === '/api/statistics') { res.writeHead(400, { 'Content-Type': 'text/plain' }); return res.end('java.lang.SecurityException: Administrator access required\n\tat org.traccar.X'); }
     send(200, []);
   });

@@ -16,7 +16,8 @@ const MIN = 60000;
 
 async function suite(t, env) {
   const traccar = await startTraccar(); traccar.hooks = [];
-  const s = await startBaseera({ TRACCAR_URL: 'http://127.0.0.1:' + traccar.port, FORWARD_SECRET: 'fwd', ALERT_WEBHOOK: `http://127.0.0.1:${traccar.port}/hook`, ...env });
+  const s = await startBaseera({ TRACCAR_URL: 'http://127.0.0.1:' + traccar.port, FORWARD_SECRET: 'fwd', ALERT_WEBHOOK: `http://127.0.0.1:${traccar.port}/hook`,
+    TRACCAR_ADMIN_USER: 'admin@test', TRACCAR_ADMIN_PASS: 'pw-test-1', ...env });
   t.after(() => { s.stop(); traccar.close(); });
   const [admin, a, b, disp] = await Promise.all([1, 2, 3, 5].map(s.login));
   const json = async (cookie, path, body) => { const r = await s.call(path, { cookie, body }); assert.equal(r.status, 200, path + ' ' + JSON.stringify(r.json)); return r.json; };
@@ -51,7 +52,9 @@ async function suite(t, env) {
     assert.deepEqual([mine.canEdit, mine.rules.idle.v, mine.saved], [true, 10, null]);
     assert.equal((await json(disp, '/api/alertrules')).canEdit, false);
     assert.equal((await s.call('/api/alertrules', { cookie: disp, body: { rules: { idle: { on: true, v: 1 } } } })).status, 403);
-    assert.equal((await s.call('/api/alertrules', { cookie: admin })).status, 403, 'platform staff have no company');
+    const staff = await s.call('/api/alertrules', { cookie: admin });
+    assert.deepEqual([staff.status, staff.json.staff, staff.json.rules], [200, true, undefined], 'platform staff have no company rules, only the service\'s state');
+    assert.equal((await s.call('/api/alertrules', { cookie: admin, body: { rules: {} } })).status, 403);
     assert.equal((await s.call('/api/alertrules')).status, 401);
     assert.equal((await s.call('/api/alertrules', { cookie: a, body: { rules: [1] } })).status, 400);
     const r = await json(a, '/api/alertrules', { rules: { idle: { on: true, v: 5 }, lowVolt: { on: true, v24: 24 }, harsh: { on: true }, geo: { on: true } } });
@@ -115,6 +118,27 @@ async function suite(t, env) {
     assert.equal(sent(), n + 1);
   });
 
+  await t.test('a vehicle the service cannot read is linked to its read-only account, and what is not linked shows as a warning', async () => {
+    const link = (missing, secret = 'fwd') => s.call('/api/events-hook?link=1', { body: { missing }, headers: { 'x-forward-secret': secret } });
+    const reader = { id: 9, name: 'Rules service', email: 'rules-reader@localhost', password: 'pw-r', administrator: false, readonly: true, deviceReadonly: true, devices: [] };
+    assert.equal((await link([1], 'nope')).status, 401);
+    traccar.moreUsers = [{ ...reader, readonly: false }];
+    let r = await link([1]);
+    assert.deepEqual([r.status, r.json.linked, r.json.missing], [200, 0, [1]], 'never linked to an account that can change things');
+    assert.match(r.json.error, /missing/);
+    traccar.moreUsers = [reader]; traccar.failLink = [1];
+    r = await link([1, 2, 999]);
+    assert.deepEqual([r.json.linked, r.json.missing], [0, [1]], 'only vehicles of a company with rules, and 999 is not the platform\'s');
+    assert.deepEqual([(await json(a, '/api/alertrules')).service, (await json(b, '/api/alertrules')).service.missing].map(x => x.missing ?? x), [1, 0]);
+    assert.equal((await json(a, '/api/alertrules')).service.running, true);
+    assert.equal((await json(admin, '/api/alertrules')).service.missing, 1, 'platform staff see it too');
+    traccar.failLink = [];
+    r = await link([1]);
+    assert.deepEqual([r.json.linked, r.json.missing, reader.devices], [1, [], [1]]);
+    assert.equal((await json(a, '/api/alertrules')).service.missing, 0, 'the warning goes once it is linked');
+    reader.devices.length = 0;
+  });
+
   await t.test('geofence: the company switch and each area\'s own boxes are kept', async () => {
     const gf = (id, type, attributes) => hook({ event: { id, type, deviceId: 1, eventTime: new Date(now).toISOString() }, device: { id: 1, name: 'x' }, geofence: { name: 'Made-up yard', attributes } });
     let n = sent();
@@ -126,14 +150,15 @@ async function suite(t, env) {
 
   await t.test('the rules service, end to end against a made-up receiver: an alert once, nothing old after a restart', async () => {
     const dev = { id: 1, name: 'Made-up truck 1', uniqueId: '350000000000014', category: 'truck', lastUpdate: null, attributes: { engineSource: 'in1' } };
-    let at = 0, kmh = 0;
+    let at = 0, kmh = 0, hideOne = false;
     const fake = http.createServer((req, res) => {
       const u = new URL(req.url, 'http://x');
       if (req.headers.authorization !== 'Basic ' + Buffer.from('reader:pw').toString('base64')) { res.writeHead(401); return res.end(); }
       dev.lastUpdate = new Date(at).toISOString();
       const p = { id: at, deviceId: 1, valid: true, latitude: 26.4, longitude: 50.1, speed: kmh / 1.852, deviceTime: new Date(at).toISOString(), attributes: { in1: true, power: 28.2 } };
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(u.pathname === '/api/devices' ? [dev, { id: 2, name: 'B', category: 'truck', lastUpdate: new Date().toISOString(), attributes: {} }] : u.pathname === '/api/positions' ? [p] : []));
+      const other = { id: 2, name: 'B', category: 'truck', lastUpdate: new Date().toISOString(), attributes: {} };
+      res.end(JSON.stringify(u.pathname === '/api/devices' ? (hideOne ? [other] : [dev, other]) : u.pathname === '/api/positions' ? (hideOne ? [] : [p]) : []));
     });
     await new Promise(r => fake.listen(0, '127.0.0.1', r)); t.after(() => fake.close());
     const once = dir => new Promise((ok, no) => {
@@ -164,6 +189,11 @@ async function suite(t, env) {
     at = Date.now(); kmh = 120; await once(dir2);
     assert.equal(sent(), n + 2, 'a new episode is sent');
     assert.match(traccar.hooks.at(-1).text, /تجاوز حد السرعة \(120 كم\/س، الحد 90\)/);
+    // a vehicle added from the platform that its receiver account cannot read yet: the platform links it, no step on the server
+    hideOne = true; out = await once(dir2);
+    assert.match(out, /vehicles this service could not read: 1 linked now: 1/);
+    assert.deepEqual(traccar.moreUsers[0].devices, [1]);
+    hideOne = false;
   });
 }
 

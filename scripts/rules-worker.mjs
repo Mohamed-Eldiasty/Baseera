@@ -16,6 +16,10 @@
 //   CHECKS_PER_POLL   vehicles whose own two days of records are read per pass to learn which signal follows the key, default 1
 //                     (the heaviest read on the receiver; a vehicle with engineSource set on it is never read this way)
 //   DRY_RUN=1         write the alerts to the log and send nothing (the platform is not told the service runs)
+//
+// Vehicles added later: each time it reads the rules it compares the platform's vehicles (in companies with rules) with the
+// ones its receiver account can read, and sends the missing ones to the platform (POST /api/events-hook?link=1), which links
+// them to that read-only account. What could not be linked shows as a warning on the alerts screen. Nothing to do on the server.
 //   ONCE=1            one pass and stop (tests)
 //   VERBOSE=1         one line per pass: vehicles, alerts, how long it took
 import { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync } from 'node:fs';
@@ -90,6 +94,22 @@ async function engineChecks(devices) {
   }
 }
 
+// The platform's vehicles that this service's receiver account cannot read yet: the platform links them (and warns if it can't)
+let readerFor = null, lastMissing = null;
+async function checkReader(devices) {
+  if (readerFor === RULES.at) return;
+  readerFor = RULES.at;
+  const visible = new Set((Array.isArray(devices) ? devices : []).map(d => Number(d.id)));
+  const missing = Object.keys(RULES.devices).map(Number).filter(id => !visible.has(id));
+  if (!missing.length && lastMissing === 0) return; // nothing new to tell
+  try {
+    const r = await platform('POST', '/api/events-hook?link=1', { missing });
+    if (!r.ok) throw new Error(String(r.status));
+    lastMissing = r.j.missing?.length ?? missing.length;
+    if (missing.length) log('vehicles this service could not read:', missing.length, 'linked now:', r.j.linked ?? 0, r.j.error ? '(' + r.j.error + ')' : '');
+  } catch (e) { log('vehicles not reported to the platform:', e.message); readerFor = null; }
+}
+
 async function send(a, device, pos) {
   const body = { source: 'rules', id: a.id, event: { type: a.type, deviceId: device.id, eventTime: new Date(a.time).toISOString(), attributes: a.attributes },
     device: { id: device.id, name: device.name, uniqueId: device.uniqueId, attributes: device.attributes || {} }, position: pos || null };
@@ -112,6 +132,7 @@ async function pass() {
     if (!r || r.status >= 500) S.outbox.push(x);
   }
   const [devices, positions] = await Promise.all([receiver('/api/devices'), receiver('/api/positions')]);
+  await checkReader(devices);
   const posOf = new Map((Array.isArray(positions) ? positions : []).map(p => [p.deviceId, p]));
   const mine = (Array.isArray(devices) ? devices : []).filter(d => RULES.devices[d.id] != null && RULES.companies[RULES.devices[d.id]] && !d.disabled);
   await engineChecks(mine);

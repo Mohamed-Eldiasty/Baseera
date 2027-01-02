@@ -5807,16 +5807,26 @@ var _dxDash=rDash;rDash=function(full){var r=_dxDash.apply(this,arguments);dPerB
 /* Gap 17 (Jan 2027): the company's alert rules are kept on the server (api/alertrules) and judged round the clock beside the
    receiver (api/_rules.js, scripts/rules-worker.mjs), with nobody's screen open. A company account reads them from the server;
    its account admin and fleet manager change them there. Platform staff and the simulation keep them in this browser, as before. */
-var SRV_R={gen:-1,busy:false,state:'',canEdit:false,saved:null};
+var SRV_R={gen:-1,busy:false,state:'',canEdit:false,saved:null,svc:null};
 function srvRulesLoad(){if(!atOn()||SRV_R.busy||SRV_R.gen===GEN)return;SRV_R.busy=true;var g=GEN;
  fetch('api/alertrules',{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}}).then(function(r){return r.json().catch(function(){return {}}).then(function(j){return {ok:r.ok,code:r.status,j:j}})})
  .then(function(x){SRV_R.busy=false;if(g!==GEN)return;SRV_R.gen=g;
-  if(!x.ok||!x.j||!x.j.rules){SRV_R.state=x.code===403?'none':'err'}
+  SRV_R.svc=x.ok&&x.j&&x.j.service||null;
+  if(x.ok&&x.j&&x.j.staff){SRV_R.state='staff'}
+  else if(!x.ok||!x.j||!x.j.rules){SRV_R.state=x.code===403?'none':'err'}
   else{SRV_R.state='on';SRV_R.canEdit=!!x.j.canEdit;SRV_R.saved=x.j.saved||null;var r=x.j.rules;
    Object.keys(r).forEach(function(k){if(R[k]&&r[k]&&typeof r[k]==='object')Object.keys(r[k]).forEach(function(y){if(y in R[k])R[k][y]=r[k][y]})});ls('dtp-rules',R)}
   if($('#alTbl'))rAlerts(true)},function(){SRV_R.busy=false;SRV_R.gen=g;SRV_R.state='err';if($('#alTbl'))rAlerts(true)})}
+// The service beside the receiver: not running, or vehicles its receiver account cannot read (they get no rule alerts)
+function rulesSvcNote(){var s=SRV_R.svc;if(!s)return '';
+ if(!s.running)return SRV_R.state==='on'?'<p class="small" style="color:var(--warn)">'+T('خدمة فحص القواعد على مدار الساعة لا تعمل الآن، فهذه القواعد تعمل والشاشة مفتوحة فقط.','The round-the-clock rules service is not running now, so these rules work only while this screen is open.')+'</p>':'<p class="small muted">'+T('خدمة فحص القواعد على مدار الساعة لا تعمل الآن.','The round-the-clock rules service is not running now.')+'</p>';
+ if(s.missing>0)return '<p class="small" style="color:var(--warn)">'+(SRV_R.state==='staff'?T(num(s.missing)+' مركبة في شركات حفظت قواعدها لا تقرؤها خدمة القواعد، فلن تصلها تنبيهات القواعد.',num(s.missing)+' vehicles in companies with saved rules cannot be read by the rules service, so they get no rule alerts.')
+  :T(num(s.missing)+' من مركبات الشركة لا تقرؤها خدمة القواعد، فلن تصلها تنبيهات القواعد حتى تُربط بها.',num(s.missing)+' of the company\'s vehicles cannot be read by the rules service, so they get no rule alerts until they are linked.'))+'</p>';
+ return ''}
 function rulesNote(){if(!atOn())return '';
- if(SRV_R.state==='on')return '<p class="small muted">'+(SRV_R.canEdit?T('تُحفظ هذه القواعد على الخادم لحساب الشركة، وتُفحص على مدار الساعة ولو لم تكن الشاشة مفتوحة.','These rules are saved on the server for the company and checked round the clock, even with no screen open.')
+ if(SRV_R.state==='staff')return rulesSvcNote();
+ if(SRV_R.state==='on'&&SRV_R.svc&&!SRV_R.svc.running)return rulesSvcNote();
+ if(SRV_R.state==='on')return rulesSvcNote()+'<p class="small muted">'+(SRV_R.canEdit?T('تُحفظ هذه القواعد على الخادم لحساب الشركة، وتُفحص على مدار الساعة ولو لم تكن الشاشة مفتوحة.','These rules are saved on the server for the company and checked round the clock, even with no screen open.')
   :T('تُفحص هذه القواعد على الخادم على مدار الساعة. يحددها مدير حساب الشركة أو مدير الأسطول.','These rules are checked on the server round the clock. The company admin or fleet manager sets them.'))+'</p>';
  if(SRV_R.state==='none')return '<p class="small muted">'+T('قواعد هذه الصفحة تعمل وهي مفتوحة فقط. تُحفظ على الخادم من حساب الشركة.','The rules on this page work only while it is open. They are saved on the server from a company account.')+'</p>';
  if(SRV_R.state==='err')return '<p class="small" style="color:var(--warn)">'+T('تعذّرت قراءة قواعد الشركة من الخادم. القواعد المعروضة محفوظة في هذا المتصفح فقط.','The company rules could not be read from the server. The rules shown are kept in this browser only.')+'</p>';

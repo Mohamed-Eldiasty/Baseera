@@ -4,17 +4,21 @@
 //                                     their alert rules on the server and are not suspended; marks the service as running
 //                                     (not with &dry=1: a trial run that sends nothing leaves the receiver's own alerts on)
 //   POST {source:'rules', id, event, device, position}   -> one alert of a company rule: kept once by its id, sent once
+//   POST ?link=1 {missing:[receiver ids]} -> the devices of those companies that the service's read-only receiver account
+//                                     cannot see yet: linked to that account with the platform's administrator account, so a
+//                                     vehicle added from the platform gets the rules with no step on the server. What could not
+//                                     be linked is kept and shown as a warning on the alerts screen.
 // The secret comes as ?secret= (the receiver's forward address) or in the x-forward-secret header (the rules service).
-import { readBody, sameSecret, sendWhatsApp, sendTelegram, postWebhook } from './_lib.js';
+import { readBody, sameSecret, sendWhatsApp, sendTelegram, postWebhook, base, adminAuth, adminGet } from './_lib.js';
 import { storeReady, transaction } from './_store.js';
 import { eventFrom } from './_tracking.js';
 import { alarmName } from './_alarms.js';
-import { rulesOf } from './_rules.js';
+import { rulesOf, WORKER_KEY, WORKER_FRESH_MS, READER_KEY, READER_EMAIL } from './_rules.js';
 import { rulesKey } from './_view-alertrules.js';
 
 // The rules service asks for the rules every 10 minutes (RULES_REFRESH_MIN); it counts as running for 30 minutes after.
 // The mark is written at most every 5 minutes, so the service keeps no database awake between its asks.
-const WORKER_KEY = 'rulesWorker', WORKER_FRESH_MS = 30 * 60000, WORKER_MARK_MS = 5 * 60000;
+const WORKER_MARK_MS = 5 * 60000, LINK_MAX = 500;
 const RULE_TYPES = ['ruleOverspeed', 'ruleIdle', 'ruleSilent', 'ruleLowVoltage', 'ruleLowFuel', 'ruleTemp'];
 // Receiver events that a company's own rule replaces while the rules service runs, so one happening is one message
 const REPLACED = { deviceOverspeed: 'ruleOverspeed', deviceOffline: 'ruleSilent' };
@@ -58,6 +62,40 @@ async function rulesFor(res, dry) {
   });
   return res.status(200).json(out);
 }
+// Links the devices the service cannot see to its read-only account, and keeps what is still not readable
+async function linkReader(res, body) {
+  if (!storeReady()) return res.status(503).json({ error: 'store-not-configured' });
+  const asked = [...new Set((Array.isArray(body?.missing) ? body.missing : []).map(Number).filter(n => Number.isInteger(n) && n > 0))].slice(0, LINK_MAX);
+  // Only devices the platform itself lists in a company that saved rules: never an id the caller made up
+  const known = await transaction(null, async t => {
+    const withRules = new Set((await t.all('config')).map(r => /^alertRules:(\d+)$/.exec(r?.id || '')).filter(Boolean).map(m => Number(m[1])));
+    return new Set((await t.rows('devices')).filter(d => d.traccarId != null && withRules.has(d.tenantId)).map(d => Number(d.traccarId)));
+  });
+  const want = asked.filter(id => known.has(id));
+  let missing = want, error = null;
+  if (want.length && !(base() && adminAuth())) error = 'no administrator account for the tracking server';
+  else if (want.length) {
+    try {
+      const reader = (await adminGet('/users')).find(u => String(u?.email || '').toLowerCase() === READER_EMAIL && u.readonly && u.deviceReadonly && !u.administrator);
+      if (!reader) error = 'the rules service account is missing on the tracking server';
+      else {
+        missing = [];
+        for (const deviceId of want) {
+          const r = await fetch(base() + '/permissions', { method: 'POST', headers: { Authorization: adminAuth(), 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: reader.id, deviceId }) }).catch(() => null);
+          if (!r?.ok) missing.push(deviceId);
+        }
+        if (missing.length) error = 'some devices could not be linked';
+      }
+    } catch (e) { error = 'the tracking server did not answer'; console.error('rules reader not linked:', e.message); }
+  }
+  const at = new Date().toISOString(), linked = want.length - missing.length;
+  await transaction(null, async t => {
+    const prev = await t.get('config', READER_KEY);
+    // written when what it says changes, so a check every 10 minutes keeps no database busy
+    if (!prev || JSON.stringify(prev.missing) !== JSON.stringify(missing) || prev.error !== error) await t.set('config', READER_KEY, { id: READER_KEY, missing, error, at }, {}, prev);
+  });
+  return res.status(200).json({ linked, missing, error });
+}
 // Whether a company saved rules on the server and the rules service has asked for them lately
 async function ruleOf(t, tenantId) {
   if (tenantId == null) return null;
@@ -88,6 +126,9 @@ export default async function handler(req, res) {
     try { return await rulesFor(res, req.query.dry === '1'); } catch (e) { console.error('rules not read:', e.code || '', e.message); return res.status(502).json({ error: 'rules not read' }); }
   }
   const b = await readBody(req);
+  if (req.method === 'POST' && req.query.link === '1') {
+    try { return await linkReader(res, b); } catch (e) { console.error('rules reader check not kept:', e.message); return res.status(502).json({ error: 'not kept' }); }
+  }
   const ev = b.event || {}, dev = b.device || {}, pos = b.position || {};
   const fromRules = b.source === 'rules';
   // A company rule's alert comes only from the rules service, with its own id; the receiver's events never use these types
