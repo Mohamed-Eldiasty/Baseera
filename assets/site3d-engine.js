@@ -28,7 +28,7 @@ export function createEngine({ renderer, tier = 2, makeCanvas }) {
   // the camera: wider on a narrow screen, and the subject moved away from the text
   const aim = (s, t, time) => {
     s.update(t, time); const c = s.cam, asp = w / h, half = Math.tan(c.fov * Math.PI / 360) * (asp < 1.5 ? Math.pow(1.5 / asp, asp < 1 ? .74 : .9) : 1); c.fov = Math.atan(half) * 360 / Math.PI; c.aspect = asp; c.lookAt(s.look);
-    const wide = asp > 1.05, dx = wide && !mid ? (rtl ? 1 : -1) * w * (s.shift ? s.shift(t, rtl) : 1) * .165 : 0, dy = wide ? 0 : h * .13; c.setViewOffset(w, h, dx, dy, w, h); c.updateProjectionMatrix(); c.updateMatrixWorld(true);
+    const wide = asp > 1.05, dx = wide && !mid ? (rtl ? 1 : -1) * w * (s.shift ? s.shift(t, rtl) : 1) * .165 : 0, dy = wide ? 0 : h * (s.lift ? s.lift(t) : .13); c.setViewOffset(w, h, dx, dy, w, h); c.updateProjectionMatrix(); c.updateMatrixWorld(true);
     setPointScale(h * dpr / (2 * half));
   };
   const shot = (cut, p, time, to) => { const s = place(cut[2]); aim(s, clamp(cut[3] + (p - cut[0]), cut[3], cut[4]), time); renderer.setRenderTarget(to); renderer.clear(); renderer.render(s.scene, s.cam); return s; };
